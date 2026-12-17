@@ -8,10 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"mime"
 	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -60,10 +62,46 @@ func cleanName(name string) (string, error) {
 	return name, nil
 }
 
-// Upload describes a file an agent sends.
+// Upload describes a file an agent sends, perhaps in parts: Offset is where
+// this part starts, and Size is the whole file's size.
 type Upload struct {
 	Category, Kind, Name, MediaType, Description, SHA256 string
-	Size                                                 int64
+	Size, Offset                                         int64
+}
+
+// ErrOffset is returned when a part does not start where the stored part
+// ends; Have says where it does.
+type ErrOffset struct{ Have int64 }
+
+func (e *ErrOffset) Error() string {
+	return fmt.Sprintf("the server has %d bytes of this file; send the rest from there", e.Have)
+}
+
+// partial is where a file's parts gather. It is named after the file and what
+// the agent announced, so a different file under the same name starts over.
+func partial(dir string, u Upload) string {
+	h := sha256.Sum256([]byte(u.Category + "\x00" + u.Name + "\x00" + strings.ToLower(u.SHA256) + "\x00" + strconv.FormatInt(u.Size, 10)))
+	return filepath.Join(dir, ".partial-"+hex.EncodeToString(h[:12]))
+}
+
+// Received says how much of a file the server holds, for an agent that
+// resumes an upload.
+func (s *Service) Received(ctx context.Context, agentID, attemptID string, u Upload) (int64, error) {
+	c, err := s.current(ctx, s.st.Read(), agentID, attemptID)
+	if err != nil {
+		return 0, err
+	}
+	if u.Name, err = cleanName(u.Name); err != nil {
+		return 0, err
+	}
+	st, err := os.Stat(partial(filepath.Join(s.Dir(c.runID), "attempts", attemptID, u.Category), u))
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	return st.Size(), nil
 }
 
 // Keep stores a file of an attempt. It is written next to its final place,
@@ -88,29 +126,57 @@ func (s *Service) Keep(ctx context.Context, agentID, attemptID string, u Upload,
 	if u.Kind == "" {
 		u.Kind = "file"
 	}
+	if u.Offset < 0 || u.Offset > u.Size {
+		return Artifact{}, apperr.New(apperr.CodeInvalid, "the part starts at %d, outside the file's %d bytes", u.Offset, u.Size)
+	}
 	dir := filepath.Join(s.Dir(c.runID), "attempts", attemptID, u.Category)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return Artifact{}, err
+	}
 	final := filepath.Join(dir, filepath.FromSlash(u.Name))
 	if err := os.MkdirAll(filepath.Dir(final), 0o700); err != nil {
 		return Artifact{}, err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(final), ".upload-*")
+	// The parts gather in one file; what arrived of a part cut off stays, and
+	// the agent resumes from its end.
+	part := partial(dir, u)
+	flag := os.O_WRONLY | os.O_CREATE | os.O_APPEND
+	if u.Offset == 0 {
+		flag |= os.O_TRUNC
+	}
+	tmp, err := os.OpenFile(part, flag, 0o600)
 	if err != nil {
 		return Artifact{}, err
 	}
-	defer func() { _ = os.Remove(tmp.Name()) }()
-	h := sha256.New()
-	n, err := io.Copy(io.MultiWriter(tmp, h), io.LimitReader(body, u.Size+1))
-	if err == nil {
-		err = tmp.Sync()
+	if st, err := tmp.Stat(); err != nil || st.Size() != u.Offset {
+		_ = tmp.Close()
+		if err != nil {
+			return Artifact{}, err
+		}
+		return Artifact{}, &ErrOffset{Have: st.Size()}
 	}
-	if err = errors.Join(err, tmp.Close()); err != nil {
+	got, err := io.Copy(tmp, io.LimitReader(body, u.Size-u.Offset+1))
+	err = errors.Join(err, tmp.Sync(), tmp.Close())
+	if err != nil {
 		return Artifact{}, fmt.Errorf("receive %s: %w", u.Name, err)
 	}
-	sum := hex.EncodeToString(h.Sum(nil))
-	if n != u.Size || (u.SHA256 != "" && !strings.EqualFold(sum, u.SHA256)) {
+	if u.Offset+got > u.Size {
+		_ = os.Remove(part)
+		return Artifact{}, apperr.New(apperr.CodeInvalid, "%s is longer than the %d bytes announced", u.Name, u.Size)
+	}
+	if u.Offset+got < u.Size {
+		return Artifact{}, &ErrOffset{Have: u.Offset + got}
+	}
+	sum, err := fileSHA256(part)
+	if err != nil {
+		return Artifact{}, err
+	}
+	n := u.Size
+	if u.SHA256 != "" && !strings.EqualFold(sum, u.SHA256) {
+		_ = os.Remove(part)
 		return Artifact{}, apperr.New(apperr.CodeInvalid, "%s arrived with %d bytes and checksum %s, not as announced", u.Name, n, sum)
 	}
-	if err := os.Rename(tmp.Name(), final); err != nil {
+	if err := os.Rename(part, final); err != nil {
 		return Artifact{}, err
 	}
 	id, err := ulid.NewPrefixed("art")
@@ -133,6 +199,19 @@ func (s *Service) Keep(ctx context.Context, agentID, attemptID string, u Upload,
 		return Artifact{}, err
 	}
 	return Artifact{ID: id, AttemptID: attemptID, Category: u.Category, Kind: u.Kind, Name: u.Name, MediaType: u.MediaType, Size: n, SHA256: sum, Description: u.Description, CreatedAt: s.now()}, nil
+}
+
+func fileSHA256(name string) (string, error) {
+	f, err := os.Open(name)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = f.Close() }()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 const artifactColumns = `id, attempt_id, category, kind, name, media_type, size, sha256, description, created_at, deleted_at`

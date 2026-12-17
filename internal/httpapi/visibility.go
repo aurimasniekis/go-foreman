@@ -19,6 +19,8 @@ var visibility = map[string]rbac.Permission{
 	"run":        identity.RunsRead,
 	"agent":      identity.AgentsRead,
 	"credential": identity.CredentialsRead,
+	"pool":       identity.CredentialsRead,
+	"price":      identity.SettingsRead,
 	"mcp_server": identity.MCPRead,
 	"trigger":    identity.TasksRead,
 }

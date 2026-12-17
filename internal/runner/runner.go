@@ -93,6 +93,7 @@ type Runner struct {
 	mu      sync.Mutex
 	status  Status
 	results *Results
+	archive archiver
 	stop    context.CancelCauseFunc
 	stopped *spec.Outcome // asked to stop before the start
 }
@@ -207,6 +208,7 @@ func (r *Runner) control(ctx context.Context, redactor *redact.Redactor) http.Ha
 	})
 	mux.HandleFunc("GET /v1/events", r.events)
 	mux.HandleFunc("GET /v1/terminal", r.terminalHandler())
+	r.archiveHandlers(mux)
 	mux.HandleFunc("GET /v1/files/{name...}", func(w http.ResponseWriter, q *http.Request) {
 		r.mu.Lock()
 		results := r.results

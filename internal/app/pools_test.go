@@ -79,6 +79,10 @@ func TestPools(t *testing.T) {
 	}
 
 	admin.Want(http.StatusConflict, "DELETE", "/api/v1/pools/"+pool.ID, nil, nil)
+	// A credential a task names is kept too.
+	admin.Want(http.StatusCreated, "POST", "/api/v1/tasks", map[string]any{"slug": "pinned", "enabled": true,
+		"spec": map[string]any{"name": "Pinned", "prompt": "Hi.", "runtime": map[string]any{"credential": ids["outside"]}}}, nil)
+	admin.Want(http.StatusConflict, "DELETE", "/api/v1/credentials/"+ids["outside"], nil, nil)
 	var p credentials.Pool
 	admin.Want(http.StatusOK, "GET", "/api/v1/pools/main", nil, &p)
 	if len(p.Tasks) != 1 || p.Tasks[0] != "hello" {
@@ -109,7 +113,7 @@ func TestPrices(t *testing.T) {
 	admin.Want(http.StatusUnprocessableEntity, "PUT", "/api/v1/prices/claude-sonnet-4-6", map[string]any{"input": "three", "output": "15", "cache_read": "", "cache_write": "", "cache_write_1h": ""}, nil)
 	var p runs.ModelPrice
 	admin.Want(http.StatusOK, "PUT", "/api/v1/prices/claude-sonnet-4-6", map[string]any{"input": "2.5", "output": "12", "cache_read": "0.25", "cache_write": "3", "cache_write_1h": "5"}, &p)
-	if !p.Custom || p.Input != "2.5" {
+	if !p.Custom || !p.ListPrice || p.Input != "2.5" {
 		t.Fatalf("%+v", p)
 	}
 	got, ok, err := runs.Price(t.Context(), s.Store.Read(), "claude-sonnet-4-6")

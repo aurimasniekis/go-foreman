@@ -37,7 +37,7 @@ type recovery struct {
 func newRecovery(t *testing.T, wait int) *recovery {
 	t.Helper()
 	s := apptest.New(t)
-	r := &recovery{s: s, admin: s.Admin(), log: slog.New(slog.NewTextHandler(t.Output(), &slog.HandlerOptions{Level: slog.LevelInfo}))}
+	r := &recovery{s: s, admin: s.Admin(), log: slog.New(slog.NewTextHandler(t.Output(), &slog.HandlerOptions{Level: slog.LevelDebug}))}
 	provider := httptest.NewServer(&fakeclaude.Server{Key: providerKey})
 	t.Cleanup(provider.Close)
 	r.admin.Want(http.StatusCreated, "POST", "/api/v1/images", map[string]any{"ref": testImage(), "name": "Claude Code", "default": true}, nil)
@@ -68,6 +68,13 @@ func newRecovery(t *testing.T, wait int) *recovery {
 	}
 	t.Cleanup(func() { _ = d.Close() })
 	r.d, r.host = d, host
+	// A test leaves no containers behind, whatever its agents did.
+	t.Cleanup(func() {
+		cs, _ := d.List(context.WithoutCancel(t.Context()))
+		for _, c := range cs {
+			_ = d.Remove(context.WithoutCancel(t.Context()), c.ID)
+		}
+	})
 	return r
 }
 
@@ -133,6 +140,8 @@ func TestAgentRestart(t *testing.T) {
 	r.admin.Want(http.StatusCreated, "POST", "/api/v1/tasks/slow/runs", map[string]any{}, &run)
 	r.waitFor(t, run.ID, 2*time.Minute, "the run did not start", func(d runs.Detail) bool { return d.State == runs.StateRunning && r.waiting(t, run.ID) })
 	stop()
+	// The worker's cleanup may still be running: the container must stay.
+	time.Sleep(2 * time.Second)
 	if cs, err := r.d.List(t.Context()); err != nil || len(cs) != 1 {
 		t.Fatalf("the container did not outlive the agent: %+v %v", cs, err)
 	}

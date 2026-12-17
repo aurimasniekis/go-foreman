@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/aurimasniekis/go-x/term/recording"
@@ -116,7 +117,64 @@ func (c *Client) Terminal(ctx context.Context, attemptID string, recs []recordin
 
 // Upload sends a file of an attempt.
 func (c *Client) Upload(ctx context.Context, attemptID, category string, f spec.File, body io.Reader) error {
+	return c.put(ctx, attemptID, category, f, 0, body)
+}
+
+// Resume sends a file the server may hold part of: it asks how much, then
+// sends the rest from there. open gives the file from an offset. A call cut
+// off midway leaves what arrived, so calling Resume again goes on from it.
+func (c *Client) Resume(ctx context.Context, attemptID, category string, f spec.File, open func(offset int64) (io.ReadCloser, error)) error {
+	for range 3 {
+		have, err := c.received(ctx, attemptID, category, f)
+		if err != nil {
+			return err
+		}
+		body, err := open(have)
+		if err != nil {
+			return err
+		}
+		err = c.put(ctx, attemptID, category, f, have, body)
+		_ = body.Close()
+		var e *Error
+		if errors.As(err, &e) && e.Status == http.StatusConflict && e.Code == "offset" {
+			continue // the server holds another part than it said: ask again
+		}
+		return err
+	}
+	return errors.New("the server's part of " + f.Name + " kept changing")
+}
+
+func (c *Client) fileURL(attemptID, category, name string) string {
+	segments := strings.Split(name, "/")
+	for i, s := range segments {
+		segments[i] = url.PathEscape(s)
+	}
+	return c.url(attempt(attemptID) + "/files/" + category + "/" + strings.Join(segments, "/"))
+}
+
+func (c *Client) received(ctx context.Context, attemptID, category string, f spec.File) (int64, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, c.fileURL(attemptID, category, f.Name), nil)
+	if err != nil {
+		return 0, err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.Token)
+	req.Header.Set(HeaderSHA256, f.SHA256)
+	req.Header.Set(HeaderSize, strconv.FormatInt(f.Size, 10))
+	res, err := c.HTTP.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	_ = res.Body.Close()
+	if res.StatusCode >= 300 {
+		return 0, &Error{Status: res.StatusCode, Problem: Problem{Message: res.Status}}
+	}
+	return strconv.ParseInt(res.Header.Get(HeaderOffset), 10, 64)
+}
+
+func (c *Client) put(ctx context.Context, attemptID, category string, f spec.File, offset int64, body io.Reader) error {
 	h := http.Header{}
+	h.Set(HeaderSize, strconv.FormatInt(f.Size, 10))
+	h.Set(HeaderOffset, strconv.FormatInt(offset, 10))
 	h.Set(HeaderSHA256, f.SHA256)
 	h.Set(HeaderKind, f.Kind)
 	if f.Description != "" {
@@ -127,15 +185,11 @@ func (c *Client) Upload(ctx context.Context, attemptID, category string, f spec.
 	} else {
 		h.Set("Content-Type", "application/octet-stream")
 	}
-	segments := strings.Split(f.Name, "/")
-	for i, s := range segments {
-		segments[i] = url.PathEscape(s)
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, c.url(attempt(attemptID)+"/files/"+category+"/"+strings.Join(segments, "/")), body)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, c.fileURL(attemptID, category, f.Name), body)
 	if err != nil {
 		return err
 	}
-	req.ContentLength = f.Size
+	req.ContentLength = f.Size - offset
 	req.Header = h
 	req.Header.Set("Authorization", "Bearer "+c.Token)
 	res, err := c.HTTP.Do(req)

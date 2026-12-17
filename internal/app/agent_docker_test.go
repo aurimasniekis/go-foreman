@@ -3,6 +3,8 @@
 package app_test
 
 import (
+	"archive/tar"
+	"compress/gzip"
 	"context"
 	"io"
 	"log/slog"
@@ -62,6 +64,7 @@ func TestAgentEndToEnd(t *testing.T) {
 	admin.Want(http.StatusCreated, "POST", "/api/v1/agents", map[string]any{"name": "docker-1", "max_runs": 2, "enabled": true}, &created)
 	script := fakeclaude.Script{
 		{Text: "Looking it up.", Tool: "mcp__docs__search", Input: map[string]string{"query": "feeds"}},
+		{Text: "Noting what I did.", Tool: "Write", Input: map[string]string{"file_path": "/workspace/notes.md", "content": "searched feeds\n"}},
 		{Text: "Writing the report.", Tool: "Write", Input: map[string]string{"file_path": "/output/report.md", "content": "# Feed\n\n- one\n"}},
 		{Tool: "mcp__foreman__submit_report", Input: map[string]string{"path": "/output/report.md"}},
 		{Text: "Done."},
@@ -72,8 +75,9 @@ func TestAgentEndToEnd(t *testing.T) {
 		"container": map[string]any{"image": testImage(), "pull": "never"},
 		"tools": map[string]any{"builtin": []string{"Write", "Read"},
 			"mcp": []map[string]any{{"server": "docs", "tools": []string{"search"}}}},
-		"result": map[string]any{"type": "report", "required": []string{"report.md"}},
-		"limits": map[string]any{"timeout_seconds": 180},
+		"result":    map[string]any{"type": "report", "required": []string{"report.md"}},
+		"limits":    map[string]any{"timeout_seconds": 180},
+		"retention": map[string]any{"keep_workspace": true},
 	}}, nil)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Minute)
@@ -138,18 +142,41 @@ func TestAgentEndToEnd(t *testing.T) {
 	if dt.Tokens == 0 || dt.Cost == "" || dt.Cost == "0" {
 		t.Errorf("no usage counted: %+v", dt.Run)
 	}
-	var report *runs.Artifact
+	var report, workspace *runs.Artifact
 	logs := 0
 	for i, f := range dt.Artifacts {
 		switch {
 		case f.Category == runs.CategoryResult && f.Name == "report.md":
 			report = &dt.Artifacts[i]
+		case f.Category == runs.CategoryWorkspace && f.Name == "workspace.tar.gz":
+			workspace = &dt.Artifacts[i]
 		case f.Category == runs.CategoryLog:
 			logs++
 		}
 	}
-	if report == nil || logs == 0 {
+	if report == nil || workspace == nil || logs == 0 {
 		t.Fatalf("files: %+v", dt.Artifacts)
+	}
+	// The workspace archive holds what the model wrote there.
+	ws := admin.Do(ctx, "GET", "/api/v1/runs/"+run.ID+"/artifacts/"+workspace.ID+"/content", nil, nil)
+	gz, err := gzip.NewReader(ws.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	notes := ""
+	for tr := tar.NewReader(gz); ; {
+		h, err := tr.Next()
+		if err != nil {
+			break
+		}
+		if h.Name == "notes.md" {
+			b, _ := io.ReadAll(tr)
+			notes = string(b)
+		}
+	}
+	_ = ws.Body.Close()
+	if notes != "searched feeds\n" {
+		t.Errorf("notes.md in the workspace archive: %q", notes)
 	}
 	res := admin.Do(ctx, "GET", "/api/v1/runs/"+run.ID+"/artifacts/"+report.ID+"/content", nil, nil)
 	b, _ := io.ReadAll(res.Body)

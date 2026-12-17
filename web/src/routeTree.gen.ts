@@ -24,6 +24,7 @@ import { Route as AppSettingsGeneralRouteImport } from './routes/_app/settings.g
 import { Route as AppSettingsHealthRouteImport } from './routes/_app/settings.health'
 import { Route as AppSettingsImagesRouteImport } from './routes/_app/settings.images'
 import { Route as AppSettingsMcpRouteImport } from './routes/_app/settings.mcp'
+import { Route as AppSettingsPricesRouteImport } from './routes/_app/settings.prices'
 import { Route as AppSettingsPulseRouteImport } from './routes/_app/settings.pulse'
 import { Route as AppSettingsRetentionRouteImport } from './routes/_app/settings.retention'
 import { Route as AppSettingsRunsRouteImport } from './routes/_app/settings.runs'
@@ -110,6 +111,11 @@ const AppSettingsMcpRoute = AppSettingsMcpRouteImport.update({
   path: '/mcp',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const AppSettingsPricesRoute = AppSettingsPricesRouteImport.update({
+  id: '/prices',
+  path: '/prices',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
 const AppSettingsPulseRoute = AppSettingsPulseRouteImport.update({
   id: '/pulse',
   path: '/pulse',
@@ -175,6 +181,7 @@ export interface FileRoutesByFullPath {
   '/settings/health': typeof AppSettingsHealthRoute
   '/settings/images': typeof AppSettingsImagesRoute
   '/settings/mcp': typeof AppSettingsMcpRoute
+  '/settings/prices': typeof AppSettingsPricesRoute
   '/settings/pulse': typeof AppSettingsPulseRoute
   '/settings/retention': typeof AppSettingsRetentionRoute
   '/settings/runs': typeof AppSettingsRunsRoute
@@ -200,6 +207,7 @@ export interface FileRoutesByTo {
   '/settings/health': typeof AppSettingsHealthRoute
   '/settings/images': typeof AppSettingsImagesRoute
   '/settings/mcp': typeof AppSettingsMcpRoute
+  '/settings/prices': typeof AppSettingsPricesRoute
   '/settings/pulse': typeof AppSettingsPulseRoute
   '/settings/retention': typeof AppSettingsRetentionRoute
   '/settings/runs': typeof AppSettingsRunsRoute
@@ -228,6 +236,7 @@ export interface FileRoutesById {
   '/_app/settings/health': typeof AppSettingsHealthRoute
   '/_app/settings/images': typeof AppSettingsImagesRoute
   '/_app/settings/mcp': typeof AppSettingsMcpRoute
+  '/_app/settings/prices': typeof AppSettingsPricesRoute
   '/_app/settings/pulse': typeof AppSettingsPulseRoute
   '/_app/settings/retention': typeof AppSettingsRetentionRoute
   '/_app/settings/runs': typeof AppSettingsRunsRoute
@@ -256,6 +265,7 @@ export interface FileRouteTypes {
     | '/settings/health'
     | '/settings/images'
     | '/settings/mcp'
+    | '/settings/prices'
     | '/settings/pulse'
     | '/settings/retention'
     | '/settings/runs'
@@ -281,6 +291,7 @@ export interface FileRouteTypes {
     | '/settings/health'
     | '/settings/images'
     | '/settings/mcp'
+    | '/settings/prices'
     | '/settings/pulse'
     | '/settings/retention'
     | '/settings/runs'
@@ -308,6 +319,7 @@ export interface FileRouteTypes {
     | '/_app/settings/health'
     | '/_app/settings/images'
     | '/_app/settings/mcp'
+    | '/_app/settings/prices'
     | '/_app/settings/pulse'
     | '/_app/settings/retention'
     | '/_app/settings/runs'
@@ -433,6 +445,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsMcpRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/_app/settings/prices': {
+      id: '/_app/settings/prices'
+      path: '/prices'
+      fullPath: '/settings/prices'
+      preLoaderRoute: typeof AppSettingsPricesRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
     '/_app/settings/pulse': {
       id: '/_app/settings/pulse'
       path: '/pulse'
@@ -516,6 +535,7 @@ interface AppSettingsRouteChildren {
   AppSettingsHealthRoute: typeof AppSettingsHealthRoute
   AppSettingsImagesRoute: typeof AppSettingsImagesRoute
   AppSettingsMcpRoute: typeof AppSettingsMcpRoute
+  AppSettingsPricesRoute: typeof AppSettingsPricesRoute
   AppSettingsPulseRoute: typeof AppSettingsPulseRoute
   AppSettingsRetentionRoute: typeof AppSettingsRetentionRoute
   AppSettingsRunsRoute: typeof AppSettingsRunsRoute
@@ -534,6 +554,7 @@ const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsHealthRoute: AppSettingsHealthRoute,
   AppSettingsImagesRoute: AppSettingsImagesRoute,
   AppSettingsMcpRoute: AppSettingsMcpRoute,
+  AppSettingsPricesRoute: AppSettingsPricesRoute,
   AppSettingsPulseRoute: AppSettingsPulseRoute,
   AppSettingsRetentionRoute: AppSettingsRetentionRoute,
   AppSettingsRunsRoute: AppSettingsRunsRoute,

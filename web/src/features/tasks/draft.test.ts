@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { McpServer } from '@/lib/api/types'
-import { fieldFor, fromDraft, getIn, grantView, prune, setGrant, setIn, tabOf, toDraft, withGrant } from './draft'
+import { credentialChoice, fieldFor, fromDraft, getIn, grantView, prune, setGrant, setIn, tabOf, toDraft, withCredentialChoice, withGrant } from './draft'
 
 const task = {
   slug: 'parse-feed',
@@ -144,5 +144,28 @@ describe('MCP grants', () => {
   it('shows grant problems on the Tools tab', () => {
     expect(fieldFor('body.spec.tools.mcp.1')).toBe('spec.tools.mcp')
     expect(tabOf('spec.tools.mcp')).toBe('tools')
+  })
+
+  it('chooses a pool, one credential, or the default pool', () => {
+    const base = { name: 'claude-code' as const, model: 'claude-opus-5-5' }
+    expect(credentialChoice(base)).toBe('')
+    expect(credentialChoice(undefined)).toBe('')
+    expect(credentialChoice({ ...base, pool: 'pol_1' })).toBe('pool:pol_1')
+    expect(credentialChoice({ ...base, credential: 'crd_1' })).toBe('credential:crd_1')
+
+    const pool = withCredentialChoice(base, 'pool:pol_1')
+    expect(pool).toEqual({ ...base, pool: 'pol_1' })
+    // At most one is set.
+    const one = withCredentialChoice({ ...base, pool: 'pol_1' }, 'credential:crd_1')
+    expect(one).toEqual({ ...base, credential: 'crd_1' })
+    // Back to the default leaves the runtime as it was, so the draft is not changed.
+    expect(JSON.stringify(withCredentialChoice(one, ''))).toBe(JSON.stringify(base))
+    expect(withCredentialChoice(undefined, '')).toEqual({})
+    expect(withCredentialChoice(base, 'other:x')).toEqual(base)
+  })
+
+  it('shows pool and credential problems on the Agent tab', () => {
+    expect(fieldFor('body.spec.runtime.pool')).toBe('spec.runtime.pool')
+    expect(tabOf('spec.runtime.credential')).toBe('agent')
   })
 })

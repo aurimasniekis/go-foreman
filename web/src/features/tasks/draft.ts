@@ -244,3 +244,25 @@ export function grantView(grants: readonly McpGrant[] | null | undefined, server
     .map((g) => ({ slug: g.server, tools: (g.tools ?? []).map((name) => ({ name, granted: true, missing: true })) }))
   return [...known, ...gone]
 }
+
+/**
+ * A task signs in with its own pool, one credential, or neither: then the
+ * default pool. The choice is one value for a select: '', 'pool:<id>' or
+ * 'credential:<id>'.
+ */
+export function credentialChoice(runtime: TaskSpec['runtime']): string {
+  if (runtime?.pool) return `pool:${runtime.pool}`
+  if (runtime?.credential) return `credential:${runtime.credential}`
+  return ''
+}
+
+/** withCredentialChoice is the runtime with a choice of credentialChoice; at most one of pool and credential is set. */
+export function withCredentialChoice(runtime: TaskSpec['runtime'], choice: string): TaskSpec['runtime'] {
+  const rest = Object.fromEntries(Object.entries(runtime ?? {}).filter(([k]) => k !== 'pool' && k !== 'credential')) as NonNullable<TaskSpec['runtime']>
+  const [kind, ...id] = choice.split(':')
+  const value = id.join(':')
+  if (!value) return rest
+  if (kind === 'pool') return { ...rest, pool: value }
+  if (kind === 'credential') return { ...rest, credential: value }
+  return rest
+}

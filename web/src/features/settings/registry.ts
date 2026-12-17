@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
-import { Activity, Archive, Container, Gauge, Info, KeyRound, LockKeyhole, Plug, Radio, ScrollText, Server, ShieldCheck, ShieldHalf, Users } from 'lucide-react'
+import { Activity, Archive, CircleDollarSign, Container, Gauge, Info, KeyRound, LockKeyhole, Plug, Radio, ScrollText, Server, ShieldCheck, ShieldHalf, Users } from 'lucide-react'
 import type { FileRouteTypes } from '@/routeTree.gen'
 import type { Permission } from '@/lib/session'
 
@@ -45,8 +45,8 @@ export const settingsPages: SettingsEntry[] = [
     icon: LockKeyhole,
     group: 'Execution',
     perm: 'credentials:read',
-    description: 'AI provider keys and tokens for runs',
-    keywords: ['anthropic', 'claude', 'api key', 'oauth', 'setup-token', 'secrets', 'provider'],
+    description: 'AI provider keys and tokens for runs, and their pools',
+    keywords: ['anthropic', 'claude', 'api key', 'oauth', 'setup-token', 'secrets', 'provider', 'pool', 'pools', 'round robin', 'priority', 'fallback'],
   },
   {
     id: 'mcp',
@@ -97,6 +97,16 @@ export const settingsPages: SettingsEntry[] = [
     perm: 'settings:read',
     description: 'Budgets, retries and result sizes',
     keywords: ['timeout', 'tokens', 'cost', 'budget', 'usd', 'turns', 'retry', 'attempts', 'backoff', 'results', 'limits'],
+  },
+  {
+    id: 'prices',
+    to: '/settings/prices',
+    label: 'Model Prices',
+    icon: CircleDollarSign,
+    group: 'Execution',
+    perm: 'settings:read',
+    description: 'What usage of each model costs',
+    keywords: ['price', 'pricing', 'cost', 'usd', 'dollars', 'tokens', 'cache', 'model', 'list price', 'anthropic'],
   },
   { id: 'users', to: '/settings/users', label: 'Users & Access', icon: Users, group: 'Access', perm: 'users:manage', description: 'Who can sign in and what they may do', keywords: ['roles', 'accounts', 'admin', 'permissions'] },
   {

@@ -10,14 +10,14 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { EmptyState, ErrorState } from '@/components/ui/feedback'
 import { Notice } from '@/components/ui/notice'
 import { RelativeTime } from '@/components/ui/time'
-import { Tooltip } from '@/components/ui/tooltip'
 import { CredentialDialog, KINDS } from '@/features/credentials/CredentialDialog'
+import { Health } from '@/features/credentials/Health'
+import { Pools } from '@/features/credentials/PoolList'
 import { Meta, SettingsPage } from '@/features/settings/SettingsPage'
 import { announce } from '@/lib/announce'
 import { api, errorMessage, type Versioned } from '@/lib/api/client'
 import { credentialsQuery } from '@/lib/api/queries'
 import type { Credential } from '@/lib/api/types'
-import { formatDateTime } from '@/lib/format'
 import { useAppMutation } from '@/lib/mutation'
 import { requirePermission } from '@/lib/require'
 import { useCan } from '@/lib/session'
@@ -25,39 +25,6 @@ import { useCan } from '@/lib/session'
 export const Route = createFileRoute('/_app/settings/credentials')({ beforeLoad: requirePermission('credentials:read'), component: Credentials })
 
 type Open = { kind: 'create' } | { kind: 'edit'; credential: Versioned<Credential> } | { kind: 'delete'; credential: Credential }
-
-/** Health is what the provider last said about the credential, with its reason. */
-function Health({ c }: { c: Credential }) {
-  const [tone, label] =
-    c.health === 'ok'
-      ? (['success', 'Healthy'] as const)
-      : c.health === 'rejected'
-        ? (['danger', 'Rejected'] as const)
-        : c.health === 'cooldown'
-          ? (['warning', 'Cooling down'] as const)
-          : (['neutral', 'Not used yet'] as const)
-  const detail = [c.health_reason, c.health === 'cooldown' && c.cooldown_until && `Until ${formatDateTime(c.cooldown_until)}`].filter(Boolean).join('. ')
-  const badge = <Badge tone={tone}>{label}</Badge>
-  return (
-    <span className="flex min-w-0 flex-col items-start gap-0.5">
-      {detail ? (
-        <Tooltip content={detail}>
-          <button type="button" className="cursor-default rounded-xs" aria-label={`${label}: ${detail}`}>
-            {badge}
-          </button>
-        </Tooltip>
-      ) : (
-        badge
-      )}
-      {c.health === 'cooldown' && c.cooldown_until && (
-        <span className="text-meta font-normal text-muted">
-          until <RelativeTime value={c.cooldown_until} />
-        </span>
-      )}
-      {c.health === 'rejected' && c.health_reason && <span className="max-w-full truncate text-meta font-normal text-muted">{c.health_reason}</span>}
-    </span>
-  )
-}
 
 function Credentials() {
   const q = useQuery(credentialsQuery)
@@ -76,7 +43,8 @@ function Credentials() {
   })
   const remove = useAppMutation({
     mutationFn: (c: Credential) => api.delete('/credentials/{id}', { path: { id: c.id } }),
-    invalidate: [['credentials']],
+    // A removed credential leaves the pools it was in.
+    invalidate: [['credentials'], ['pools']],
     success: (_, c) => `${c.name} was removed.`,
   })
 
@@ -179,6 +147,8 @@ function Credentials() {
         />
       )}
 
+      <Pools />
+
       {open?.kind === 'create' && <CredentialDialog onClose={close} />}
       {open?.kind === 'edit' && <CredentialDialog credential={open.credential} onClose={close} />}
       {open?.kind === 'delete' && (
@@ -187,7 +157,7 @@ function Credentials() {
           onOpenChange={close}
           tone="danger"
           title={`Remove ${open.credential.name}?`}
-          description="The stored secret is deleted and runs can no longer use it. This cannot be undone."
+          description="The stored secret is deleted, runs can no longer use it and it leaves the pools it is in. This cannot be undone."
           confirmLabel="Remove credential"
           onConfirm={() => remove.mutateAsync(open.credential)}
         />

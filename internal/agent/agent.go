@@ -133,7 +133,7 @@ func (a *Agent) reconcile(ctx context.Context, want []runs.Assignment) {
 		container := a.orphans[as.AttemptID]
 		delete(a.orphans, as.AttemptID)
 		wctx, cancel := context.WithCancel(ctx)
-		w := &worker{agent: a, as: as, cancel: cancel, container: container, stop: make(chan spec.Outcome, 1),
+		w := &worker{agent: a, agentCtx: ctx, as: as, cancel: cancel, container: container, stop: make(chan spec.Outcome, 1),
 			log: a.Log.With("run", as.Run.Name(), "attempt", as.AttemptID)}
 		w.lastEvent.Store(as.LastEvent)
 		if as.Stop != nil {
@@ -166,6 +166,7 @@ func (a *Agent) reconcile(ctx context.Context, want []runs.Assignment) {
 
 type worker struct {
 	agent     *Agent
+	agentCtx  context.Context // the agent's own: ended when the agent stops
 	as        runs.Assignment
 	cancel    context.CancelFunc
 	container string
@@ -221,7 +222,9 @@ func (w *worker) run(ctx context.Context) {
 		if w.container == "" {
 			return
 		}
-		if w.keep.Load() {
+		// The worker's context ends with the agent's, so the agent's own stop
+		// may reach here before it marks the worker kept.
+		if w.keep.Load() || w.agentCtx.Err() != nil {
 			w.log.Info("the agent is stopping; the container stays for its next start", "container", w.container)
 			return
 		}
@@ -306,14 +309,10 @@ func (w *worker) execute(ctx context.Context) (spec.Outcome, error) {
 	if err := w.progress(ctx, runs.StateFinalizing, "Collecting the result.", nil); err != nil {
 		return spec.Outcome{}, err
 	}
+	// Each upload resumes from what the server holds when a call is cut off.
 	for _, f := range out.Files {
 		err := w.call(ctx, "upload "+f.Name, func() error {
-			body, err := c.File(ctx, f.Name, 0)
-			if err != nil {
-				return err
-			}
-			defer func() { _ = body.Close() }()
-			return a.Server.Upload(ctx, w.as.AttemptID, runs.CategoryResult, f, body)
+			return a.Server.Resume(ctx, w.as.AttemptID, runs.CategoryResult, f, func(off int64) (io.ReadCloser, error) { return c.File(ctx, f.Name, off) })
 		})
 		if err != nil {
 			return spec.Outcome{}, err
@@ -324,7 +323,27 @@ func (w *worker) execute(ctx context.Context) (spec.Outcome, error) {
 			w.log.Warn("upload a log", "name", name, "error", err)
 		}
 	}
+	if w.as.KeepWorkspace {
+		if err := w.uploadWorkspace(ctx, c); err != nil {
+			w.log.Warn("keep the workspace", "error", err)
+			_ = w.progress(ctx, runs.StateFinalizing, "The workspace could not be kept: "+err.Error(), nil)
+		}
+	}
 	return out, nil
+}
+
+// uploadWorkspace has the runner archive /workspace and sends the archive.
+func (w *worker) uploadWorkspace(ctx context.Context, c *runner.Client) error {
+	if err := w.progress(ctx, runs.StateFinalizing, "Archiving the workspace.", nil); err != nil {
+		return err
+	}
+	f, err := c.Archive(ctx)
+	if err != nil {
+		return err
+	}
+	return w.call(ctx, "upload the workspace", func() error {
+		return w.agent.Server.Resume(ctx, w.as.AttemptID, runs.CategoryWorkspace, f, func(off int64) (io.ReadCloser, error) { return c.ArchiveFile(ctx, off) })
+	})
 }
 
 // start hands the run to the runner, which may still be starting.
@@ -469,10 +488,9 @@ func (w *worker) uploadLog(ctx context.Context, c *runner.Client, name string) e
 	}
 	file := spec.File{Name: name, Kind: "log", Size: n, SHA256: hex.EncodeToString(h.Sum(nil)), MediaType: logType(name)}
 	return w.call(ctx, "upload "+name, func() error {
-		if _, err := f.Seek(0, io.SeekStart); err != nil {
-			return err
-		}
-		return w.agent.Server.Upload(ctx, w.as.AttemptID, runs.CategoryLog, file, io.LimitReader(f, n))
+		return w.agent.Server.Resume(ctx, w.as.AttemptID, runs.CategoryLog, file, func(off int64) (io.ReadCloser, error) {
+			return io.NopCloser(io.NewSectionReader(f, off, n-off)), nil
+		})
 	})
 }
 

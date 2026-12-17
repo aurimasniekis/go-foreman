@@ -215,11 +215,24 @@ func (s *Service) Update(ctx context.Context, key string, in Input, match func(C
 	return s.Get(ctx, cur.ID)
 }
 
-// Delete removes a credential. Runs that use it fail at their next request.
+// Delete removes a credential no task names. Runs that use it fail at their
+// next request.
 func (s *Service) Delete(ctx context.Context, key string) error {
 	cur, err := s.Get(ctx, key)
 	if err != nil {
 		return err
+	}
+	rows, err := s.st.Read().QueryContext(ctx, `SELECT t.slug FROM tasks t JOIN task_revisions r ON r.task_id = t.id AND r.revision = t.revision
+		WHERE t.deleted_at = 0 AND json_extract(r.spec, '$.runtime.credential') IN (?, ?) ORDER BY t.slug`, cur.ID, cur.Name)
+	tasks, err := store.Collect(rows, err, func(r *sql.Rows) (string, error) {
+		var slug string
+		return slug, r.Scan(&slug)
+	})
+	if err != nil {
+		return err
+	}
+	if len(tasks) > 0 {
+		return apperr.New(apperr.CodeConflict, "tasks use this credential: %s; choose another for them first", strings.Join(tasks, ", "))
 	}
 	return s.st.Tx(ctx, "credential.delete", func(tx *sqlitedb.Tx) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM credentials WHERE id = ?`, cur.ID); err != nil {

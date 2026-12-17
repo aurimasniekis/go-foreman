@@ -129,3 +129,15 @@ export const deliveriesQuery = (id: string, limit: number) =>
     queryKey: ['triggers', 'deliveries', id, limit],
     queryFn: async ({ signal }) => (await api.get('/triggers/{id}/deliveries', { path: { id }, query: { limit }, signal })).items ?? [],
   })
+
+/** poolsQuery lists the credential pools, the default first. */
+export const poolsQuery = queryOptions({
+  queryKey: ['pools', 'list'],
+  queryFn: async ({ signal }) => (await api.get('/pools', { signal })).items ?? [],
+})
+
+/** pricesQuery lists stored prices and the list prices of the other models, by model. */
+export const pricesQuery = queryOptions({
+  queryKey: ['prices', 'list'],
+  queryFn: async ({ signal }) => (await api.get('/prices', { signal })).items ?? [],
+})

@@ -1348,6 +1348,8 @@ components:
           type: boolean
         input:
           type: string
+        list_price:
+          type: boolean
         model:
           maxLength: 200
           type: string
@@ -1358,6 +1360,7 @@ components:
           type: string
       required:
         - custom
+        - list_price
         - model
         - input
         - output

@@ -14,6 +14,7 @@ const pages = [
   ['/settings/images', 'Docker Images'],
   ['/settings/containers', 'Container Policies'],
   ['/settings/runs', 'Run Defaults'],
+  ['/settings/prices', 'Model Prices'],
   ['/settings/pulse', 'Pulse'],
   ['/settings/retention', 'Storage & Retention'],
   ['/runs', 'Runs'],

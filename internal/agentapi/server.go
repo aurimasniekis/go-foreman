@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -97,6 +98,11 @@ const (
 	HeaderSHA256      = "X-Foreman-Sha256"
 	HeaderKind        = "X-Foreman-Kind"
 	HeaderDescription = "X-Foreman-Description"
+	// HeaderSize is the whole file's size and HeaderOffset where the body
+	// starts, for an upload sent in parts. The server's answers carry
+	// HeaderOffset too: how much of the file it holds.
+	HeaderSize   = "X-Foreman-Size"
+	HeaderOffset = "X-Foreman-Offset"
 )
 
 // Server serves the protocol.
@@ -119,6 +125,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST "+Prefix+"/attempts/{attempt}/events", s.events)
 	mux.HandleFunc("POST "+Prefix+"/attempts/{attempt}/terminal", s.terminal)
 	mux.HandleFunc("PUT "+Prefix+"/attempts/{attempt}/files/{category}/{name...}", s.file)
+	mux.HandleFunc("HEAD "+Prefix+"/attempts/{attempt}/files/{category}/{name...}", s.received)
 	mux.HandleFunc("POST "+Prefix+"/attempts/{attempt}/finish", s.finish)
 	mux.HandleFunc(Prefix+"/attempts/{attempt}/llm/{path...}", s.llm)
 	mux.HandleFunc(Prefix+"/attempts/{attempt}/mcp/{server}", s.mcp)
@@ -277,25 +284,71 @@ func (s *Server) terminal(w http.ResponseWriter, r *http.Request) {
 	reply(w, http.StatusOK, TerminalResponse{Stored: stored})
 }
 
-func (s *Server) file(w http.ResponseWriter, r *http.Request) {
-	if r.ContentLength < 0 {
-		problem(w, apperr.New(apperr.CodeInvalid, "send the size of the file as Content-Length"))
-		return
-	}
-	if r.ContentLength > MaxFile {
-		problem(w, apperr.New(apperr.CodeInvalid, "the file is larger than %d bytes", MaxFile))
-		return
-	}
-	art, err := s.Runs.Keep(r.Context(), agentOf(r).ID, r.PathValue("attempt"), runs.Upload{
+// upload reads what an upload request says about its file.
+func upload(r *http.Request) (runs.Upload, error) {
+	u := runs.Upload{
 		Category: r.PathValue("category"), Name: r.PathValue("name"), Kind: r.Header.Get(HeaderKind),
 		MediaType: r.Header.Get("Content-Type"), Description: r.Header.Get(HeaderDescription),
 		SHA256: r.Header.Get(HeaderSHA256), Size: r.ContentLength,
-	}, http.MaxBytesReader(w, r.Body, MaxFile))
+	}
+	var err error
+	if v := r.Header.Get(HeaderSize); v != "" {
+		if u.Size, err = strconv.ParseInt(v, 10, 64); err != nil || u.Size < 0 {
+			return u, apperr.New(apperr.CodeInvalid, "%s must be the file's size in bytes", HeaderSize)
+		}
+	}
+	if v := r.Header.Get(HeaderOffset); v != "" {
+		if u.Offset, err = strconv.ParseInt(v, 10, 64); err != nil || u.Offset < 0 {
+			return u, apperr.New(apperr.CodeInvalid, "%s must be a byte offset", HeaderOffset)
+		}
+	}
+	if u.Size > MaxFile {
+		return u, apperr.New(apperr.CodeInvalid, "the file is larger than %d bytes", MaxFile)
+	}
+	return u, nil
+}
+
+func (s *Server) file(w http.ResponseWriter, r *http.Request) {
+	if r.ContentLength < 0 {
+		problem(w, apperr.New(apperr.CodeInvalid, "send the size of the body as Content-Length"))
+		return
+	}
+	u, err := upload(r)
+	if err == nil && r.ContentLength != u.Size-u.Offset {
+		err = apperr.New(apperr.CodeInvalid, "the body has %d bytes; from offset %d of a %d-byte file it needs %d", r.ContentLength, u.Offset, u.Size, u.Size-u.Offset)
+	}
+	if err != nil {
+		problem(w, err)
+		return
+	}
+	art, err := s.Runs.Keep(r.Context(), agentOf(r).ID, r.PathValue("attempt"), u, http.MaxBytesReader(w, r.Body, MaxFile))
+	var off *runs.ErrOffset
+	if errors.As(err, &off) {
+		w.Header().Set(HeaderOffset, strconv.FormatInt(off.Have, 10))
+		reply(w, http.StatusConflict, Problem{Code: "offset", Message: off.Error()})
+		return
+	}
 	if err != nil {
 		s.fail(w, r, "store a file", err)
 		return
 	}
 	reply(w, http.StatusCreated, art)
+}
+
+// received answers how much of a file the server holds, in HeaderOffset.
+func (s *Server) received(w http.ResponseWriter, r *http.Request) {
+	u, err := upload(r)
+	if err != nil {
+		problem(w, err)
+		return
+	}
+	have, err := s.Runs.Received(r.Context(), agentOf(r).ID, r.PathValue("attempt"), u)
+	if err != nil {
+		s.fail(w, r, "read a file's upload", err)
+		return
+	}
+	w.Header().Set(HeaderOffset, strconv.FormatInt(have, 10))
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) finish(w http.ResponseWriter, r *http.Request) {

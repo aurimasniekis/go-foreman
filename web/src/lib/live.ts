@@ -10,12 +10,16 @@ import { createWatch, watchStore, type ChangeEvent } from './watch'
  */
 const affected: Record<string, (id: string) => QueryKey[]> = {
   user: () => [['users']],
-  task: () => [['tasks']],
+  // Pools list the tasks that name them.
+  task: () => [['tasks'], ['pools']],
   image: () => [['images']],
   settings: () => [['settings']],
   run: () => [['runs']],
   agent: () => [['agents']],
-  credential: () => [['credentials']],
+  // Pools show their members' names and health.
+  credential: () => [['credentials'], ['pools']],
+  pool: () => [['pools']],
+  price: () => [['prices']],
   mcp_server: () => [['mcp-servers']],
   // Also when one is called: the deliveries and the last outcome change.
   trigger: () => [['triggers']],

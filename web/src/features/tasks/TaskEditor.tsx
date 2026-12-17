@@ -4,17 +4,19 @@ import { useBlocker, useNavigate } from '@tanstack/react-router'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import { Input } from '@/components/ui/input'
+import { Input, NativeSelect } from '@/components/ui/input'
+import { Field } from '@/components/ui/field'
 import { Notice } from '@/components/ui/notice'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ApiError, api, errorMessage, type Versioned } from '@/lib/api/client'
-import { containerSettingsQuery, imagesQuery, runSettingsQuery, triggersQuery } from '@/lib/api/queries'
+import { containerSettingsQuery, credentialsQuery, imagesQuery, poolsQuery, runSettingsQuery, triggersQuery } from '@/lib/api/queries'
 import type { Task } from '@/lib/api/types'
 import { announce } from '@/lib/announce'
 import { EFFORTS, MODELS } from '@/lib/models'
 import { useIsMobile } from '@/lib/platform'
+import { useCan } from '@/lib/session'
 import { cn } from '@/lib/utils'
-import { COMMON_TOOLS, TABS, fieldFor, fromDraft, setIn, tabOf, toDraft, type Errors, type TabId } from './draft'
+import { COMMON_TOOLS, TABS, credentialChoice, fieldFor, fromDraft, setIn, tabOf, toDraft, withCredentialChoice, type Errors, type TabId } from './draft'
 import { CheckList, CodeField, EditorProvider, Group, NumberField, Row, SelectField, SwitchField, TextAreaField, TextField, useEditor } from './fields'
 import { TaskTriggers } from '@/features/triggers/TaskTriggers'
 import { McpGrants } from './McpGrants'
@@ -337,6 +339,9 @@ function Agent() {
           <SelectField path="spec.runtime.effort" label="Effort" empty="The model's default" options={EFFORTS.map((e) => ({ value: e, label: e }))} hint="How long the model thinks: more effort costs more tokens." />
         </Row>
       </Group>
+      <Group title="Credentials" description="What runs sign in to the model provider with.">
+        <CredentialChoice />
+      </Group>
       <Group title="Container" description="Each run gets a new container from this image, removed when the run ends.">
         {fixed ? (
           <SelectField path="spec.container.image" label="Image" empty={def ? `Default (${def.name || def.ref})` : 'Default'} options={images.data!.map((i) => ({ value: i.ref, label: i.name ? `${i.name} · ${i.ref}` : i.ref }))} hint="Only approved images can be used." />
@@ -378,6 +383,59 @@ function Agent() {
         {draft.spec.container?.network?.policy === 'allowlist' && <TextAreaField path="text.hosts" label="Hosts" mono minRows={2} placeholder={'hnrss.org\n*.githubusercontent.com'} hint="One host per line; *.example.com includes its subdomains." />}
       </Group>
     </div>
+  )
+}
+
+/**
+ * CredentialChoice picks the task's pool, one credential, or neither: then
+ * runs use the default pool, or any usable credential when there is none.
+ */
+function CredentialChoice() {
+  const { draft, set, errors, readOnly } = useEditor()
+  const canRead = useCan('credentials:read')
+  const pools = useQuery({ ...poolsQuery, enabled: canRead, retry: false })
+  const credentials = useQuery({ ...credentialsQuery, enabled: canRead, retry: false })
+  const runtime = draft.spec.runtime
+  const value = credentialChoice(runtime)
+  const def = pools.data?.find((p) => p.default)
+  const pool = runtime?.pool ? pools.data?.find((p) => p.id === runtime.pool) : undefined
+  const credential = runtime?.credential ? credentials.data?.find((c) => c.id === runtime.credential) : undefined
+  // A pool or credential the lists do not have, or that this person may not see, keeps its ID.
+  const unknown = value && !pool && !credential ? (runtime?.pool ? `Pool ${runtime.pool}` : `Credential ${runtime?.credential}`) : undefined
+  const hint = runtime?.pool
+    ? 'A run takes one usable member of this pool; disabled, cooling-down, rejected or busy members are skipped.'
+    : runtime?.credential
+      ? 'Runs use only this credential, not a pool.'
+      : def
+        ? 'A run takes one usable member of the default pool; disabled, cooling-down, rejected or busy members are skipped.'
+        : 'There is no default pool, so a run takes any usable credential.'
+  return (
+    <Field label="Sign in with" hint={hint} error={errors['spec.runtime.pool'] ?? errors['spec.runtime.credential']}>
+      {(fp) => (
+        <NativeSelect {...fp} disabled={readOnly} value={value} onChange={(e) => set('spec.runtime', withCredentialChoice(runtime, e.target.value))}>
+          <option value="">{def ? `Default pool (${def.name})` : canRead && pools.data ? 'Default: any usable credential' : 'Default pool'}</option>
+          {unknown && <option value={value}>{unknown}</option>}
+          {!!pools.data?.length && (
+            <optgroup label="Pools">
+              {pools.data.map((p) => (
+                <option key={p.id} value={`pool:${p.id}`}>
+                  {p.default ? `${p.name} (the default)` : p.name}
+                </option>
+              ))}
+            </optgroup>
+          )}
+          {!!credentials.data?.length && (
+            <optgroup label="One credential">
+              {credentials.data.map((c) => (
+                <option key={c.id} value={`credential:${c.id}`}>
+                  {c.enabled ? c.name : `${c.name} (disabled)`}
+                </option>
+              ))}
+            </optgroup>
+          )}
+        </NativeSelect>
+      )}
+    </Field>
   )
 }
 

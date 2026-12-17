@@ -20,7 +20,10 @@ type ModelPrice struct {
 	money.Price
 	// Custom is set for a price stored here; the rest are Anthropic's list
 	// prices that ship with Foreman.
-	Custom    bool       `json:"custom"`
+	Custom bool `json:"custom"`
+	// ListPrice says the model has a list price: removing a stored price
+	// brings it back.
+	ListPrice bool       `json:"list_price"`
 	UpdatedAt *time.Time `json:"updated_at,omitempty"`
 }
 
@@ -41,6 +44,9 @@ func (s *Service) Prices(ctx context.Context) ([]ModelPrice, error) {
 		if !slices.ContainsFunc(out, func(p ModelPrice) bool { return p.Model == d.Model }) {
 			out = append(out, ModelPrice{Price: d})
 		}
+	}
+	for i := range out {
+		_, out[i].ListPrice = money.DefaultPrice(out[i].Model)
 	}
 	slices.SortFunc(out, func(a, b ModelPrice) int { return strings.Compare(a.Model, b.Model) })
 	return out, nil
@@ -81,7 +87,8 @@ func (s *Service) SetPrice(ctx context.Context, p money.Price) (ModelPrice, erro
 		return ModelPrice{}, err
 	}
 	now := time.Now().UTC()
-	return ModelPrice{Price: p, Custom: true, UpdatedAt: &now}, nil
+	_, listed := money.DefaultPrice(p.Model)
+	return ModelPrice{Price: p, Custom: true, ListPrice: listed, UpdatedAt: &now}, nil
 }
 
 // DeletePrice removes a stored price; the list price, if any, applies again.

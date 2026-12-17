@@ -1695,6 +1695,7 @@ export interface components {
             cache_write_1h: string;
             custom: boolean;
             input: string;
+            list_price: boolean;
             model: string;
             output: string;
             /** Format: date-time */

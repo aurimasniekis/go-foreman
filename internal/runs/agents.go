@@ -66,6 +66,8 @@ type Assignment struct {
 	Secrets   spec.Secrets `json:"secrets"`
 	// Egress are the hosts the container may reach through the agent.
 	Egress []string `json:"egress,omitempty"`
+	// KeepWorkspace asks for an archive of /workspace after the run.
+	KeepWorkspace bool `json:"keep_workspace,omitempty"`
 	// Stop asks the agent to end the attempt with this outcome.
 	Stop *spec.Outcome `json:"stop,omitempty"`
 }
@@ -90,14 +92,15 @@ func (s *Service) Sync(ctx context.Context, a Agent, reports []Report, creds Cre
 				return err
 			}
 		}
-		rows, err := tx.QueryContext(ctx, `SELECT a.id, r.id, a.number, a.last_event, r.spec, r.stop, r.reason, r.message, a.credential_id
+		rows, err := tx.QueryContext(ctx, `SELECT a.id, r.id, a.number, a.last_event, r.spec, r.stop, r.reason, r.message, a.credential_id,
+			COALESCE(json_extract(r.policy, '$.retention.keep_workspace'), 0)
 			FROM run_attempts a JOIN runs r ON r.attempt_id = a.id
 			WHERE a.agent_id = ? AND a.finished_at = 0 AND r.state IN (?, ?, ?, ?, ?)`,
 			a.ID, StateAssigned, StatePreparing, StateStarting, StateRunning, StateFinalizing)
 		out, err = store.Collect(rows, err, func(rs *sql.Rows) (Assignment, error) {
 			var as Assignment
 			var sp, stop, reason, message, cred string
-			if err := rs.Scan(&as.AttemptID, &as.RunID, &as.Attempt, &as.LastEvent, &sp, &stop, &reason, &message, &cred); err != nil {
+			if err := rs.Scan(&as.AttemptID, &as.RunID, &as.Attempt, &as.LastEvent, &sp, &stop, &reason, &message, &cred, &as.KeepWorkspace); err != nil {
 				return as, err
 			}
 			if stop != "" {

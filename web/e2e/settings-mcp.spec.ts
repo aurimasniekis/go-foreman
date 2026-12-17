@@ -87,6 +87,7 @@ test('an MCP server is added with its tools, keeps its headers hidden, is checke
         'Docker Images',
         'Container Policies',
         'Run Defaults',
+        'Model Prices',
       ])
     await expect(page.getByText('No MCP servers yet')).toBeVisible()
     await expect(page.getByText(/Tools for runs, reached through Foreman so their credentials never enter a container/)).toBeVisible()
