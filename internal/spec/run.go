@@ -60,7 +60,7 @@ type Container struct {
 	DiskMB    int64             `json:"disk_mb,omitempty" minimum:"0"`
 	TmpMB     int64             `json:"tmp_mb,omitempty" minimum:"0"`
 	PIDs      int64             `json:"pids,omitempty" minimum:"0"`
-	Network   Network           `json:"network"`
+	Network   Network           `json:"network,omitzero"`
 	Env       map[string]string `json:"env,omitempty" doc:"Not for secrets: values are shown to everyone who may see the task"`
 }
 

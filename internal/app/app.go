@@ -215,6 +215,9 @@ func (a *App) routes(info buildinfo.Info) error {
 	}
 	ops := &httpapi.Operations{}
 	httpapi.AddUsers(ops, a.Users)
+	httpapi.AddTasks(ops, a.Tasks)
+	httpapi.AddImages(ops, a.Images)
+	httpapi.AddSettings(ops, a.Store)
 	httpapi.AddSystem(ops, info, a.health, a.Store.Chain)
 
 	api := http.NewServeMux()

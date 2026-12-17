@@ -74,11 +74,11 @@ type Pulse struct {
 }
 
 // sections maps types to rows.
-type section interface {
+type Section interface {
 	General | Containers | Runs | Retention | Pulse
 }
 
-func name[T section]() string {
+func name[T Section]() string {
 	var v T
 	switch any(v).(type) {
 	case General:
@@ -94,7 +94,7 @@ func name[T section]() string {
 }
 
 // Default returns the values of a new installation.
-func Default[T section]() T {
+func Default[T Section]() T {
 	var v T
 	switch p := any(&v).(type) {
 	case *Containers:
@@ -119,7 +119,7 @@ type querier interface {
 }
 
 // Get reads a section.
-func Get[T section](ctx context.Context, q querier) (T, error) {
+func Get[T Section](ctx context.Context, q querier) (T, error) {
 	v := Default[T]()
 	var raw string
 	err := q.QueryRowContext(ctx, `SELECT value FROM settings WHERE section = ?`, name[T]()).Scan(&raw)
@@ -134,7 +134,7 @@ func Get[T section](ctx context.Context, q querier) (T, error) {
 
 // Put replaces a section. check sees the current value in the same
 // transaction.
-func Put[T section](ctx context.Context, st *store.Store, v T, check func(T) error) (T, error) {
+func Put[T Section](ctx context.Context, st *store.Store, v T, check func(T) error) (T, error) {
 	if err := validate(v); err != nil {
 		return v, err
 	}

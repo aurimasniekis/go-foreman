@@ -64,6 +64,314 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List approved images
+         * @description Requires `settings:read`.
+         */
+        get: operations["list-images"];
+        put?: never;
+        /**
+         * Approve an image
+         * @description Requires `settings:manage`.
+         */
+        post: operations["create-image"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/images/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change an approved image
+         * @description Requires `settings:manage`.
+         */
+        put: operations["update-image"];
+        post?: never;
+        /**
+         * Remove an approved image
+         * @description Requires `settings:manage`.
+         */
+        delete: operations["delete-image"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/containers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the container policy
+         * @description Requires `settings:read`.
+         */
+        get: operations["get-settings-containers"];
+        /**
+         * Change the container policy
+         * @description Requires `settings:manage`.
+         */
+        put: operations["update-settings-containers"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/general": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get general settings
+         * @description Requires `settings:read`.
+         */
+        get: operations["get-settings-general"];
+        /**
+         * Change general settings
+         * @description Requires `settings:manage`.
+         */
+        put: operations["update-settings-general"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/pulse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the Pulse connection
+         * @description Requires `settings:read`.
+         */
+        get: operations["get-settings-pulse"];
+        /**
+         * Change the Pulse connection
+         * @description Requires `settings:manage`.
+         */
+        put: operations["update-settings-pulse"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/retention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get retention defaults
+         * @description Requires `settings:read`.
+         */
+        get: operations["get-settings-retention"];
+        /**
+         * Change retention defaults
+         * @description Requires `settings:manage`.
+         */
+        put: operations["update-settings-retention"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get run defaults
+         * @description Requires `settings:read`.
+         */
+        get: operations["get-settings-runs"];
+        /**
+         * Change run defaults
+         * @description Requires `settings:manage`.
+         */
+        put: operations["update-settings-runs"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List tasks
+         * @description Requires `tasks:read`.
+         */
+        get: operations["list-tasks"];
+        put?: never;
+        /**
+         * Create a task
+         * @description Requires `tasks:write`.
+         */
+        post: operations["create-task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check and render a specification
+         * @description Validates a specification and shows the prompt and system instructions a run would get, without saving.
+         *
+         *     Requires `tasks:read`.
+         */
+        post: operations["preview-task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/{task}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a task
+         * @description Requires `tasks:read`.
+         */
+        get: operations["get-task"];
+        /**
+         * Update a task
+         * @description A changed specification becomes a new revision. Runs that started keep the revision they started with.
+         *
+         *     Requires `tasks:write`.
+         */
+        put: operations["update-task"];
+        post?: never;
+        /**
+         * Delete a task
+         * @description Its runs stay readable; its slug can be used again.
+         *
+         *     Requires `tasks:write`.
+         */
+        delete: operations["delete-task"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/{task}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a task's revisions
+         * @description Requires `tasks:read`.
+         */
+        get: operations["list-task-revisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/{task}/revisions/{revision}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get one revision of a task
+         * @description Requires `tasks:read`.
+         */
+        get: operations["get-task-revision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/{task}/revisions/{revision}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore a revision
+         * @description The old specification becomes a new revision.
+         *
+         *     Requires `tasks:write`.
+         */
+        post: operations["restore-task-revision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users": {
         parameters: {
             query?: never;
@@ -237,6 +545,13 @@ export interface components {
             /** Format: date-time */
             time?: string;
         };
+        HttpapiPreviewBody: {
+            /** @description Input to render the prompt with; defaults are filled in */
+            input?: unknown;
+            /** @description Used for the run name in the preview */
+            slug?: string;
+            spec: components["schemas"]["SpecTask"];
+        };
         HttpapiUserBody: {
             disabled?: boolean;
             display_name?: string;
@@ -259,6 +574,34 @@ export interface components {
             updated_at: string;
             username: string;
         };
+        ImagesImage: {
+            /** Format: date-time */
+            created_at: string;
+            /** @description Used by tasks that name no image */
+            default: boolean;
+            description: string;
+            id: string;
+            name: string;
+            /** @description Name with tag or digest, such as ghcr.io/acme/agent:1.4 or …@sha256:… */
+            ref: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ImagesInput: {
+            default?: boolean;
+            description?: string;
+            name: string;
+            ref: string;
+        };
+        ListImageBody: {
+            items: components["schemas"]["ImagesImage"][] | null;
+        };
+        ListRevisionBody: {
+            items: components["schemas"]["TaskRevision"][] | null;
+        };
+        ListTaskBody: {
+            items: components["schemas"]["Task"][] | null;
+        };
         ListUserBody: {
             items: components["schemas"]["IdentityUser"][] | null;
         };
@@ -278,6 +621,312 @@ export interface components {
             title: string;
             /** @description URI identifying the problem type */
             type: string;
+        };
+        SettingsContainerMax: {
+            /** Format: int64 */
+            cpu_millis: number;
+            /** Format: int64 */
+            disk_mb: number;
+            /** Format: int64 */
+            memory_mb: number;
+        };
+        SettingsContainers: {
+            /** @description Lets tasks use the full network policy */
+            allow_full_network: boolean;
+            /** @description For tasks that do not say otherwise */
+            defaults: components["schemas"]["SpecContainer"];
+            /**
+             * @description approved: only listed images; registries: any image of the listed registries; any: every image
+             * @enum {string}
+             */
+            image_policy: "approved" | "registries" | "any";
+            /** @description What a task may ask for at most */
+            maximum: components["schemas"]["SettingsContainerMax"];
+            /** @description Private address ranges tasks may list hosts of, such as 10.0.0.0/8 */
+            private_networks: string[] | null;
+            /** @description Image name prefixes such as ghcr.io/acme/ for the registries policy */
+            registries: string[] | null;
+        };
+        SettingsGeneral: {
+            /** @description Model of tasks that name none; empty: Claude Code's own default */
+            default_model: string;
+            /** @description Added to the system instructions of every run */
+            instructions: string;
+            /**
+             * Format: int64
+             * @description Runs at once on all agents together; 0: no limit
+             */
+            max_runs: number;
+        };
+        SettingsPulse: {
+            enabled: boolean;
+            /** @description Publish an event when a run starts and ends */
+            publish: boolean;
+            /** @description Subject prefix of published events */
+            subject: string;
+            /** @description NATS URL of Pulse */
+            url: string;
+        };
+        SettingsRetention: {
+            /**
+             * Format: int64
+             * @description Submitted results
+             */
+            artifacts_days?: number;
+            /** @description Archive /workspace after the run */
+            keep_workspace?: boolean;
+            /**
+             * Format: int64
+             * @description Events, transcript and terminal recording
+             */
+            logs_days?: number;
+            /**
+             * Format: int64
+             * @description After how many days a run is deleted with everything it has; 0: never
+             */
+            runs_days: number;
+            /**
+             * Format: int64
+             * @description Archive of /workspace, when one is kept
+             */
+            workspace_days?: number;
+        };
+        SettingsRuns: {
+            limits: components["schemas"]["SpecLimits"];
+            /** Format: int64 */
+            result_max_bytes: number;
+            /** Format: int64 */
+            result_max_files: number;
+            retry: components["schemas"]["SpecRetry"];
+        };
+        SpecConcurrency: {
+            /**
+             * Format: int64
+             * @description Runs of this task at once; 0: one, or no limit with the parallel policy
+             */
+            max_runs?: number;
+            /**
+             * @description queue: wait; parallel: run together; skip: start nothing; replace: cancel the older runs
+             * @enum {string}
+             */
+            overlap?: "queue" | "parallel" | "skip" | "replace";
+        };
+        SpecContainer: {
+            /**
+             * Format: int64
+             * @description Thousandths of a CPU core
+             */
+            cpu_millis?: number;
+            /** Format: int64 */
+            disk_mb?: number;
+            /** @description Not for secrets: values are shown to everyone who may see the task */
+            env?: {
+                [key: string]: string;
+            };
+            image?: string;
+            /** Format: int64 */
+            memory_mb?: number;
+            network?: components["schemas"]["SpecNetwork"];
+            /** Format: int64 */
+            pids?: number;
+            /** @enum {string} */
+            pull?: "missing" | "always" | "never";
+            /** Format: int64 */
+            tmp_mb?: number;
+        };
+        SpecLimits: {
+            cost_usd?: string;
+            /** Format: int64 */
+            input_tokens?: number;
+            /** Format: int64 */
+            max_turns?: number;
+            /** Format: int64 */
+            mcp_calls?: number;
+            /** Format: int64 */
+            output_tokens?: number;
+            /** Format: int64 */
+            timeout_seconds?: number;
+            /**
+             * Format: int64
+             * @description Input, output and cache writes; cache reads are not counted
+             */
+            total_tokens?: number;
+        };
+        SpecMCPGrant: {
+            server: string;
+            tools: string[] | null;
+        };
+        SpecNetwork: {
+            /** @description Reachable hosts with the allowlist policy; a leading *. matches subdomains */
+            hosts?: string[] | null;
+            /** @enum {string} */
+            policy?: "gateway" | "allowlist" | "full";
+        };
+        SpecPlacement: {
+            /** @description IDs of allowed execution agents; empty: any */
+            agents?: string[] | null;
+            /** @description Labels the agent must have */
+            labels?: {
+                [key: string]: string;
+            };
+        };
+        SpecResult: {
+            /** @description Tells the runtime what the result should contain */
+            description?: string;
+            /**
+             * Format: int64
+             * @description Largest size of all submissions together
+             */
+            max_bytes?: number;
+            /** Format: int64 */
+            max_files?: number;
+            required?: string[] | null;
+            /** @description JSON Schema (draft 2020-12 or draft-07) for type json */
+            schema?: unknown;
+            /** @enum {string} */
+            type?: "none" | "text" | "markdown" | "json" | "file" | "files" | "report";
+        };
+        SpecRetention: {
+            /**
+             * Format: int64
+             * @description Submitted results
+             */
+            artifacts_days?: number;
+            /** @description Archive /workspace after the run */
+            keep_workspace?: boolean;
+            /**
+             * Format: int64
+             * @description Events, transcript and terminal recording
+             */
+            logs_days?: number;
+            /**
+             * Format: int64
+             * @description Archive of /workspace, when one is kept
+             */
+            workspace_days?: number;
+        };
+        SpecRetry: {
+            /**
+             * Format: int64
+             * @description Pause before the second attempt; it doubles each time
+             */
+            backoff_seconds?: number;
+            /**
+             * Format: int64
+             * @description Attempts in total
+             */
+            max_attempts?: number;
+        };
+        SpecRun: {
+            container: components["schemas"]["SpecContainer"];
+            harness: string;
+            input?: unknown;
+            limits: components["schemas"]["SpecLimits"];
+            /** Format: int64 */
+            number: number;
+            prompt: string;
+            result: components["schemas"]["SpecResult"];
+            /** Format: int64 */
+            revision: number;
+            run_id: string;
+            runtime: components["schemas"]["SpecRuntime"];
+            task_id: string;
+            task_name: string;
+            task_slug: string;
+            tools: components["schemas"]["SpecTools"];
+        };
+        SpecRuntime: {
+            /** @enum {string} */
+            effort?: "low" | "medium" | "high" | "xhigh" | "max";
+            /** @description Model ID; empty uses the default of the settings */
+            model?: string;
+            /** @enum {string} */
+            name?: "claude-code";
+        };
+        SpecTask: {
+            concurrency?: components["schemas"]["SpecConcurrency"];
+            container?: components["schemas"]["SpecContainer"];
+            description?: string;
+            icon?: string;
+            /** @description JSON Schema (draft 2020-12 or draft-07) of an object; empty: the task takes no input */
+            input_schema?: unknown;
+            /** @description Added to Foreman's system instructions */
+            instructions?: string;
+            labels?: {
+                [key: string]: string;
+            };
+            limits?: components["schemas"]["SpecLimits"];
+            name: string;
+            placement?: components["schemas"]["SpecPlacement"];
+            /** @description Markdown. {{ input.name }}, {{ run.id }}, {{ task.slug }} and {{ trigger.kind }} are replaced. */
+            prompt: string;
+            result?: components["schemas"]["SpecResult"];
+            retention?: components["schemas"]["SpecRetention"];
+            retry?: components["schemas"]["SpecRetry"];
+            runtime?: components["schemas"]["SpecTaskRuntime"];
+            tools?: components["schemas"]["SpecTools"];
+        };
+        SpecTaskRuntime: {
+            /** @description One credential's ID, instead of a pool */
+            credential?: string;
+            /** @enum {string} */
+            effort?: "low" | "medium" | "high" | "xhigh" | "max";
+            /** @description Model ID; empty uses the default of the settings */
+            model?: string;
+            /** @enum {string} */
+            name?: "claude-code";
+            /** @description Credential pool ID; empty: the default pool */
+            pool?: string;
+        };
+        SpecTools: {
+            /** @description Claude Code tools, optionally with a specifier such as Bash(git *) */
+            builtin?: string[] | null;
+            mcp?: components["schemas"]["SpecMCPGrant"][] | null;
+        };
+        Task: {
+            /** Format: date-time */
+            created_at: string;
+            created_by: string;
+            enabled: boolean;
+            id: string;
+            /** Format: int64 */
+            revision: number;
+            slug: string;
+            spec: components["schemas"]["SpecTask"];
+            /** Format: date-time */
+            updated_at: string;
+            updated_by: string;
+        };
+        TaskInput: {
+            /** @description A disabled task starts no runs */
+            enabled: boolean;
+            /** @description What changed, for the history */
+            note?: string;
+            /** @description Short unique name, used in run numbers such as parse-feed/11 */
+            slug: string;
+            spec: components["schemas"]["SpecTask"];
+        };
+        TaskPreview: {
+            /** @description The complete system instructions */
+            harness: string;
+            /** @description The input with defaults filled in */
+            input: unknown;
+            /** @description The prompt with placeholders replaced */
+            prompt: string;
+            /** @description The whole configuration a run would get */
+            run: components["schemas"]["SpecRun"];
+            /** @description Placeholders used by the prompt and instructions */
+            variables: string[] | null;
+        };
+        TaskRevision: {
+            /** Format: date-time */
+            created_at: string;
+            created_by: string;
+            note?: string;
+            /** Format: int64 */
+            revision: number;
+            /** @description Only when one revision is read */
+            spec?: components["schemas"]["SpecTask"];
         };
     };
     responses: never;
@@ -375,6 +1024,770 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthReport"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "list-images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListImageBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "create-image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImagesInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImagesImage"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "update-image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImagesInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImagesImage"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "delete-image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "get-settings-containers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsContainers"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "update-settings-containers": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Entity tag of the resource version this update is based on */
+                "If-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsContainers"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsContainers"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "get-settings-general": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsGeneral"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "update-settings-general": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Entity tag of the resource version this update is based on */
+                "If-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsGeneral"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsGeneral"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "get-settings-pulse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsPulse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "update-settings-pulse": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Entity tag of the resource version this update is based on */
+                "If-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsPulse"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsPulse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "get-settings-retention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsRetention"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "update-settings-retention": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Entity tag of the resource version this update is based on */
+                "If-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsRetention"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsRetention"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "get-settings-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsRuns"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "update-settings-runs": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Entity tag of the resource version this update is based on */
+                "If-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsRuns"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsRuns"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "list-tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListTaskBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "create-task": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "preview-task": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HttpapiPreviewBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskPreview"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "get-task": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Task ID or slug */
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "update-task": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Entity tag of the resource version this update is based on */
+                "If-Match"?: string;
+            };
+            path: {
+                /** @description Task ID or slug */
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "delete-task": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Task ID or slug */
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "list-task-revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Task ID or slug */
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListRevisionBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "get-task-revision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Task ID or slug */
+                task: string;
+                revision: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskRevision"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "restore-task-revision": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Entity tag of the resource version this update is based on */
+                "If-Match"?: string;
+            };
+            path: {
+                /** @description Task ID or slug */
+                task: string;
+                revision: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
                 };
             };
             /** @description Error */

@@ -89,14 +89,15 @@ func validateInput(t *spec.Task, v *apperr.Validation) {
 		t.InputSchema = nil
 	}
 	var names []string
-	open := false
 	if len(t.InputSchema) > 0 {
 		s, err := schema.CompileObject(t.InputSchema)
 		if err != nil {
 			v.Add("spec.input_schema", "%s", err.Error())
 			return
 		}
-		names, open = s.Properties()
+		// Placeholders must name declared fields, even when the schema allows
+		// others: a typo would otherwise render as nothing.
+		names, _ = s.Properties()
 	}
 	for field, text := range map[string]string{"spec.prompt": t.Prompt, "spec.instructions": t.Instructions} {
 		vars, err := template.Vars(text)
@@ -108,7 +109,7 @@ func validateInput(t *spec.Task, v *apperr.Validation) {
 			root, rest, _ := strings.Cut(p, ".")
 			first, _, _ := strings.Cut(rest, ".")
 			switch {
-			case root == "input" && (first == "" || slices.Contains(names, first) || open && len(names) > 0):
+			case root == "input" && (first == "" || slices.Contains(names, first)):
 			case root == "input":
 				v.Add(field, "{{ %s }} is not declared in the input schema", p)
 			case !slices.Contains(knownVars, p):

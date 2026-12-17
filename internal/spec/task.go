@@ -16,15 +16,15 @@ type Task struct {
 	Instructions string          `json:"instructions,omitempty" doc:"Added to Foreman's system instructions"`
 	InputSchema  json.RawMessage `json:"input_schema,omitempty" doc:"JSON Schema (draft 2020-12 or draft-07) of an object; empty: the task takes no input"`
 
-	Runtime     TaskRuntime `json:"runtime"`
-	Container   Container   `json:"container"`
-	Placement   Placement   `json:"placement"`
-	Tools       Tools       `json:"tools"`
-	Result      Result      `json:"result"`
-	Limits      Limits      `json:"limits"`
-	Concurrency Concurrency `json:"concurrency"`
-	Retry       Retry       `json:"retry"`
-	Retention   Retention   `json:"retention"`
+	Runtime     TaskRuntime `json:"runtime,omitzero"`
+	Container   Container   `json:"container,omitzero"`
+	Placement   Placement   `json:"placement,omitzero"`
+	Tools       Tools       `json:"tools,omitzero"`
+	Result      Result      `json:"result,omitzero"`
+	Limits      Limits      `json:"limits,omitzero"`
+	Concurrency Concurrency `json:"concurrency,omitzero"`
+	Retry       Retry       `json:"retry,omitzero"`
+	Retention   Retention   `json:"retention,omitzero"`
 }
 
 // TaskRuntime adds the choice of a credential to Runtime.

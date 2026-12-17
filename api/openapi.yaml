@@ -169,6 +169,19 @@ components:
         - seq
         - action
       type: object
+    HttpapiPreviewBody:
+      additionalProperties: false
+      properties:
+        input:
+          description: Input to render the prompt with; defaults are filled in
+        slug:
+          description: Used for the run name in the preview
+          type: string
+        spec:
+          $ref: "#/components/schemas/SpecTask"
+      required:
+        - spec
+      type: object
     HttpapiUserBody:
       additionalProperties: false
       properties:
@@ -233,6 +246,92 @@ components:
         - created_at
         - updated_at
       type: object
+    ImagesImage:
+      additionalProperties: false
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        default:
+          description: Used by tasks that name no image
+          type: boolean
+        description:
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        ref:
+          description: Name with tag or digest, such as ghcr.io/acme/agent:1.4 or …@sha256:…
+          type: string
+        updated_at:
+          format: date-time
+          type: string
+      required:
+        - id
+        - ref
+        - name
+        - description
+        - default
+        - created_at
+        - updated_at
+      type: object
+    ImagesInput:
+      additionalProperties: false
+      properties:
+        default:
+          type: boolean
+        description:
+          maxLength: 1000
+          type: string
+        name:
+          maxLength: 100
+          minLength: 1
+          type: string
+        ref:
+          maxLength: 255
+          minLength: 1
+          type: string
+      required:
+        - ref
+        - name
+      type: object
+    ListImageBody:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/ImagesImage"
+          type:
+            - array
+            - "null"
+      required:
+        - items
+      type: object
+    ListRevisionBody:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/TaskRevision"
+          type:
+            - array
+            - "null"
+      required:
+        - items
+      type: object
+    ListTaskBody:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/Task"
+          type:
+            - array
+            - "null"
+      required:
+        - items
+      type: object
     ListUserBody:
       additionalProperties: false
       properties:
@@ -289,6 +388,626 @@ components:
         - title
         - status
         - code
+      type: object
+    SettingsContainerMax:
+      additionalProperties: false
+      properties:
+        cpu_millis:
+          format: int64
+          minimum: 0
+          type: integer
+        disk_mb:
+          format: int64
+          minimum: 0
+          type: integer
+        memory_mb:
+          format: int64
+          minimum: 0
+          type: integer
+      required:
+        - cpu_millis
+        - memory_mb
+        - disk_mb
+      type: object
+    SettingsContainers:
+      additionalProperties: false
+      properties:
+        allow_full_network:
+          description: Lets tasks use the full network policy
+          type: boolean
+        defaults:
+          $ref: "#/components/schemas/SpecContainer"
+          description: For tasks that do not say otherwise
+        image_policy:
+          description: "approved: only listed images; registries: any image of the listed registries; any: every image"
+          enum:
+            - approved
+            - registries
+            - any
+          type: string
+        maximum:
+          $ref: "#/components/schemas/SettingsContainerMax"
+          description: What a task may ask for at most
+        private_networks:
+          description: Private address ranges tasks may list hosts of, such as 10.0.0.0/8
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        registries:
+          description: Image name prefixes such as ghcr.io/acme/ for the registries policy
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+      required:
+        - image_policy
+        - registries
+        - allow_full_network
+        - private_networks
+        - defaults
+        - maximum
+      type: object
+    SettingsGeneral:
+      additionalProperties: false
+      properties:
+        default_model:
+          description: "Model of tasks that name none; empty: Claude Code's own default"
+          type: string
+        instructions:
+          description: Added to the system instructions of every run
+          type: string
+        max_runs:
+          description: "Runs at once on all agents together; 0: no limit"
+          format: int64
+          minimum: 0
+          type: integer
+      required:
+        - default_model
+        - max_runs
+        - instructions
+      type: object
+    SettingsPulse:
+      additionalProperties: false
+      properties:
+        enabled:
+          type: boolean
+        publish:
+          description: Publish an event when a run starts and ends
+          type: boolean
+        subject:
+          description: Subject prefix of published events
+          type: string
+        url:
+          description: NATS URL of Pulse
+          type: string
+      required:
+        - enabled
+        - url
+        - publish
+        - subject
+      type: object
+    SettingsRetention:
+      additionalProperties: false
+      properties:
+        artifacts_days:
+          description: Submitted results
+          format: int64
+          minimum: -1
+          type: integer
+        keep_workspace:
+          description: Archive /workspace after the run
+          type: boolean
+        logs_days:
+          description: Events, transcript and terminal recording
+          format: int64
+          minimum: -1
+          type: integer
+        runs_days:
+          description: "After how many days a run is deleted with everything it has; 0: never"
+          format: int64
+          minimum: 0
+          type: integer
+        workspace_days:
+          description: Archive of /workspace, when one is kept
+          format: int64
+          minimum: -1
+          type: integer
+      required:
+        - runs_days
+      type: object
+    SettingsRuns:
+      additionalProperties: false
+      properties:
+        limits:
+          $ref: "#/components/schemas/SpecLimits"
+        result_max_bytes:
+          format: int64
+          minimum: 1
+          type: integer
+        result_max_files:
+          format: int64
+          minimum: 1
+          type: integer
+        retry:
+          $ref: "#/components/schemas/SpecRetry"
+      required:
+        - limits
+        - retry
+        - result_max_bytes
+        - result_max_files
+      type: object
+    SpecConcurrency:
+      additionalProperties: false
+      properties:
+        max_runs:
+          description: "Runs of this task at once; 0: one, or no limit with the parallel policy"
+          format: int64
+          minimum: 0
+          type: integer
+        overlap:
+          description: "queue: wait; parallel: run together; skip: start nothing; replace: cancel the older runs"
+          enum:
+            - queue
+            - parallel
+            - skip
+            - replace
+          type: string
+      type: object
+    SpecContainer:
+      additionalProperties: false
+      properties:
+        cpu_millis:
+          description: Thousandths of a CPU core
+          format: int64
+          minimum: 0
+          type: integer
+        disk_mb:
+          format: int64
+          minimum: 0
+          type: integer
+        env:
+          additionalProperties:
+            type: string
+          description: "Not for secrets: values are shown to everyone who may see the task"
+          type: object
+        image:
+          type: string
+        memory_mb:
+          format: int64
+          minimum: 0
+          type: integer
+        network:
+          $ref: "#/components/schemas/SpecNetwork"
+        pids:
+          format: int64
+          minimum: 0
+          type: integer
+        pull:
+          enum:
+            - missing
+            - always
+            - never
+          type: string
+        tmp_mb:
+          format: int64
+          minimum: 0
+          type: integer
+      type: object
+    SpecLimits:
+      additionalProperties: false
+      properties:
+        cost_usd:
+          pattern: ^(-1|[0-9]{1,6}(\.[0-9]{1,6})?)$
+          type: string
+        input_tokens:
+          format: int64
+          minimum: -1
+          type: integer
+        max_turns:
+          format: int64
+          minimum: -1
+          type: integer
+        mcp_calls:
+          format: int64
+          minimum: -1
+          type: integer
+        output_tokens:
+          format: int64
+          minimum: -1
+          type: integer
+        timeout_seconds:
+          format: int64
+          maximum: 604800
+          minimum: 0
+          type: integer
+        total_tokens:
+          description: Input, output and cache writes; cache reads are not counted
+          format: int64
+          minimum: -1
+          type: integer
+      type: object
+    SpecMCPGrant:
+      additionalProperties: false
+      properties:
+        server:
+          type: string
+        tools:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+      required:
+        - server
+        - tools
+      type: object
+    SpecNetwork:
+      additionalProperties: false
+      properties:
+        hosts:
+          description: Reachable hosts with the allowlist policy; a leading *. matches subdomains
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        policy:
+          enum:
+            - gateway
+            - allowlist
+            - full
+          type: string
+      type: object
+    SpecPlacement:
+      additionalProperties: false
+      properties:
+        agents:
+          description: "IDs of allowed execution agents; empty: any"
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        labels:
+          additionalProperties:
+            type: string
+          description: Labels the agent must have
+          type: object
+      type: object
+    SpecResult:
+      additionalProperties: false
+      properties:
+        description:
+          description: Tells the runtime what the result should contain
+          type: string
+        max_bytes:
+          description: Largest size of all submissions together
+          format: int64
+          minimum: 0
+          type: integer
+        max_files:
+          format: int64
+          minimum: 0
+          type: integer
+        required:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        schema:
+          description: JSON Schema (draft 2020-12 or draft-07) for type json
+        type:
+          enum:
+            - none
+            - text
+            - markdown
+            - json
+            - file
+            - files
+            - report
+          type: string
+      type: object
+    SpecRetention:
+      additionalProperties: false
+      properties:
+        artifacts_days:
+          description: Submitted results
+          format: int64
+          minimum: -1
+          type: integer
+        keep_workspace:
+          description: Archive /workspace after the run
+          type: boolean
+        logs_days:
+          description: Events, transcript and terminal recording
+          format: int64
+          minimum: -1
+          type: integer
+        workspace_days:
+          description: Archive of /workspace, when one is kept
+          format: int64
+          minimum: -1
+          type: integer
+      type: object
+    SpecRetry:
+      additionalProperties: false
+      properties:
+        backoff_seconds:
+          description: Pause before the second attempt; it doubles each time
+          format: int64
+          maximum: 86400
+          minimum: 0
+          type: integer
+        max_attempts:
+          description: Attempts in total
+          format: int64
+          maximum: 10
+          minimum: 0
+          type: integer
+      type: object
+    SpecRun:
+      additionalProperties: false
+      properties:
+        container:
+          $ref: "#/components/schemas/SpecContainer"
+        harness:
+          type: string
+        input: {}
+        limits:
+          $ref: "#/components/schemas/SpecLimits"
+        number:
+          format: int64
+          type: integer
+        prompt:
+          type: string
+        result:
+          $ref: "#/components/schemas/SpecResult"
+        revision:
+          format: int64
+          type: integer
+        run_id:
+          type: string
+        runtime:
+          $ref: "#/components/schemas/SpecRuntime"
+        task_id:
+          type: string
+        task_name:
+          type: string
+        task_slug:
+          type: string
+        tools:
+          $ref: "#/components/schemas/SpecTools"
+      required:
+        - run_id
+        - task_id
+        - task_slug
+        - task_name
+        - number
+        - revision
+        - prompt
+        - harness
+        - runtime
+        - container
+        - tools
+        - result
+        - limits
+      type: object
+    SpecRuntime:
+      additionalProperties: false
+      properties:
+        effort:
+          enum:
+            - low
+            - medium
+            - high
+            - xhigh
+            - max
+          type: string
+        model:
+          description: Model ID; empty uses the default of the settings
+          type: string
+        name:
+          enum:
+            - claude-code
+          type: string
+      type: object
+    SpecTask:
+      additionalProperties: false
+      properties:
+        concurrency:
+          $ref: "#/components/schemas/SpecConcurrency"
+        container:
+          $ref: "#/components/schemas/SpecContainer"
+        description:
+          maxLength: 4000
+          type: string
+        icon:
+          maxLength: 64
+          type: string
+        input_schema:
+          description: "JSON Schema (draft 2020-12 or draft-07) of an object; empty: the task takes no input"
+        instructions:
+          description: Added to Foreman's system instructions
+          type: string
+        labels:
+          additionalProperties:
+            type: string
+          type: object
+        limits:
+          $ref: "#/components/schemas/SpecLimits"
+        name:
+          maxLength: 200
+          type: string
+        placement:
+          $ref: "#/components/schemas/SpecPlacement"
+        prompt:
+          description: Markdown. {{ input.name }}, {{ run.id }}, {{ task.slug }} and {{ trigger.kind }} are replaced.
+          type: string
+        result:
+          $ref: "#/components/schemas/SpecResult"
+        retention:
+          $ref: "#/components/schemas/SpecRetention"
+        retry:
+          $ref: "#/components/schemas/SpecRetry"
+        runtime:
+          $ref: "#/components/schemas/SpecTaskRuntime"
+        tools:
+          $ref: "#/components/schemas/SpecTools"
+      required:
+        - name
+        - prompt
+      type: object
+    SpecTaskRuntime:
+      additionalProperties: false
+      properties:
+        credential:
+          description: One credential's ID, instead of a pool
+          type: string
+        effort:
+          enum:
+            - low
+            - medium
+            - high
+            - xhigh
+            - max
+          type: string
+        model:
+          description: Model ID; empty uses the default of the settings
+          type: string
+        name:
+          enum:
+            - claude-code
+          type: string
+        pool:
+          description: "Credential pool ID; empty: the default pool"
+          type: string
+      type: object
+    SpecTools:
+      additionalProperties: false
+      properties:
+        builtin:
+          description: Claude Code tools, optionally with a specifier such as Bash(git *)
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        mcp:
+          items:
+            $ref: "#/components/schemas/SpecMCPGrant"
+          type:
+            - array
+            - "null"
+      type: object
+    Task:
+      additionalProperties: false
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        created_by:
+          type: string
+        enabled:
+          type: boolean
+        id:
+          type: string
+        revision:
+          format: int64
+          type: integer
+        slug:
+          type: string
+        spec:
+          $ref: "#/components/schemas/SpecTask"
+        updated_at:
+          format: date-time
+          type: string
+        updated_by:
+          type: string
+      required:
+        - id
+        - slug
+        - enabled
+        - revision
+        - spec
+        - created_at
+        - created_by
+        - updated_at
+        - updated_by
+      type: object
+    TaskInput:
+      additionalProperties: false
+      properties:
+        enabled:
+          description: A disabled task starts no runs
+          type: boolean
+        note:
+          description: What changed, for the history
+          maxLength: 500
+          type: string
+        slug:
+          description: Short unique name, used in run numbers such as parse-feed/11
+          maxLength: 64
+          pattern: ^[a-z0-9]+(-[a-z0-9]+)*$
+          type: string
+        spec:
+          $ref: "#/components/schemas/SpecTask"
+      required:
+        - slug
+        - enabled
+        - spec
+      type: object
+    TaskPreview:
+      additionalProperties: false
+      properties:
+        harness:
+          description: The complete system instructions
+          type: string
+        input:
+          description: The input with defaults filled in
+        prompt:
+          description: The prompt with placeholders replaced
+          type: string
+        run:
+          $ref: "#/components/schemas/SpecRun"
+          description: The whole configuration a run would get
+        variables:
+          description: Placeholders used by the prompt and instructions
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+      required:
+        - prompt
+        - harness
+        - input
+        - variables
+        - run
+      type: object
+    TaskRevision:
+      additionalProperties: false
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        created_by:
+          type: string
+        note:
+          type: string
+        revision:
+          format: int64
+          type: integer
+        spec:
+          $ref: "#/components/schemas/SpecTask"
+          description: Only when one revision is read
+      required:
+        - revision
+        - created_at
+        - created_by
       type: object
   securitySchemes:
     session:
@@ -437,6 +1156,774 @@ paths:
       summary: Health checks with details
       tags:
         - System
+  /images:
+    get:
+      description: Requires `settings:read`.
+      operationId: list-images
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListImageBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: List approved images
+      tags:
+        - Images
+    post:
+      description: Requires `settings:manage`.
+      operationId: create-image
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImagesInput"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImagesImage"
+          description: Created
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Approve an image
+      tags:
+        - Images
+  /images/{id}:
+    delete:
+      description: Requires `settings:manage`.
+      operationId: delete-image
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Remove an approved image
+      tags:
+        - Images
+    put:
+      description: Requires `settings:manage`.
+      operationId: update-image
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImagesInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImagesImage"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Change an approved image
+      tags:
+        - Images
+  /settings/containers:
+    get:
+      description: Requires `settings:read`.
+      operationId: get-settings-containers
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SettingsContainers"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Get the container policy
+      tags:
+        - Settings
+    put:
+      description: Requires `settings:manage`.
+      operationId: update-settings-containers
+      parameters:
+        - description: Entity tag of the resource version this update is based on
+          in: header
+          name: If-Match
+          schema:
+            description: Entity tag of the resource version this update is based on
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SettingsContainers"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SettingsContainers"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Change the container policy
+      tags:
+        - Settings
+  /settings/general:
+    get:
+      description: Requires `settings:read`.
+      operationId: get-settings-general
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SettingsGeneral"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Get general settings
+      tags:
+        - Settings
+    put:
+      description: Requires `settings:manage`.
+      operationId: update-settings-general
+      parameters:
+        - description: Entity tag of the resource version this update is based on
+          in: header
+          name: If-Match
+          schema:
+            description: Entity tag of the resource version this update is based on
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SettingsGeneral"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SettingsGeneral"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Change general settings
+      tags:
+        - Settings
+  /settings/pulse:
+    get:
+      description: Requires `settings:read`.
+      operationId: get-settings-pulse
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SettingsPulse"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Get the Pulse connection
+      tags:
+        - Settings
+    put:
+      description: Requires `settings:manage`.
+      operationId: update-settings-pulse
+      parameters:
+        - description: Entity tag of the resource version this update is based on
+          in: header
+          name: If-Match
+          schema:
+            description: Entity tag of the resource version this update is based on
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SettingsPulse"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SettingsPulse"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Change the Pulse connection
+      tags:
+        - Settings
+  /settings/retention:
+    get:
+      description: Requires `settings:read`.
+      operationId: get-settings-retention
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SettingsRetention"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Get retention defaults
+      tags:
+        - Settings
+    put:
+      description: Requires `settings:manage`.
+      operationId: update-settings-retention
+      parameters:
+        - description: Entity tag of the resource version this update is based on
+          in: header
+          name: If-Match
+          schema:
+            description: Entity tag of the resource version this update is based on
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SettingsRetention"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SettingsRetention"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Change retention defaults
+      tags:
+        - Settings
+  /settings/runs:
+    get:
+      description: Requires `settings:read`.
+      operationId: get-settings-runs
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SettingsRuns"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Get run defaults
+      tags:
+        - Settings
+    put:
+      description: Requires `settings:manage`.
+      operationId: update-settings-runs
+      parameters:
+        - description: Entity tag of the resource version this update is based on
+          in: header
+          name: If-Match
+          schema:
+            description: Entity tag of the resource version this update is based on
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SettingsRuns"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SettingsRuns"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Change run defaults
+      tags:
+        - Settings
+  /tasks:
+    get:
+      description: Requires `tasks:read`.
+      operationId: list-tasks
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListTaskBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: List tasks
+      tags:
+        - Tasks
+    post:
+      description: Requires `tasks:write`.
+      operationId: create-task
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskInput"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+          description: Created
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Create a task
+      tags:
+        - Tasks
+  /tasks/preview:
+    post:
+      description: |-
+        Validates a specification and shows the prompt and system instructions a run would get, without saving.
+
+        Requires `tasks:read`.
+      operationId: preview-task
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HttpapiPreviewBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskPreview"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Check and render a specification
+      tags:
+        - Tasks
+  /tasks/{task}:
+    delete:
+      description: |-
+        Its runs stay readable; its slug can be used again.
+
+        Requires `tasks:write`.
+      operationId: delete-task
+      parameters:
+        - description: Task ID or slug
+          in: path
+          name: task
+          required: true
+          schema:
+            description: Task ID or slug
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Delete a task
+      tags:
+        - Tasks
+    get:
+      description: Requires `tasks:read`.
+      operationId: get-task
+      parameters:
+        - description: Task ID or slug
+          in: path
+          name: task
+          required: true
+          schema:
+            description: Task ID or slug
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Get a task
+      tags:
+        - Tasks
+    put:
+      description: |-
+        A changed specification becomes a new revision. Runs that started keep the revision they started with.
+
+        Requires `tasks:write`.
+      operationId: update-task
+      parameters:
+        - description: Task ID or slug
+          in: path
+          name: task
+          required: true
+          schema:
+            description: Task ID or slug
+            type: string
+        - description: Entity tag of the resource version this update is based on
+          in: header
+          name: If-Match
+          schema:
+            description: Entity tag of the resource version this update is based on
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Update a task
+      tags:
+        - Tasks
+  /tasks/{task}/revisions:
+    get:
+      description: Requires `tasks:read`.
+      operationId: list-task-revisions
+      parameters:
+        - description: Task ID or slug
+          in: path
+          name: task
+          required: true
+          schema:
+            description: Task ID or slug
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListRevisionBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: List a task's revisions
+      tags:
+        - Tasks
+  /tasks/{task}/revisions/{revision}:
+    get:
+      description: Requires `tasks:read`.
+      operationId: get-task-revision
+      parameters:
+        - description: Task ID or slug
+          in: path
+          name: task
+          required: true
+          schema:
+            description: Task ID or slug
+            type: string
+        - in: path
+          name: revision
+          required: true
+          schema:
+            format: int64
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskRevision"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Get one revision of a task
+      tags:
+        - Tasks
+  /tasks/{task}/revisions/{revision}/restore:
+    post:
+      description: |-
+        The old specification becomes a new revision.
+
+        Requires `tasks:write`.
+      operationId: restore-task-revision
+      parameters:
+        - description: Task ID or slug
+          in: path
+          name: task
+          required: true
+          schema:
+            description: Task ID or slug
+            type: string
+        - in: path
+          name: revision
+          required: true
+          schema:
+            format: int64
+            minimum: 1
+            type: integer
+        - description: Entity tag of the resource version this update is based on
+          in: header
+          name: If-Match
+          schema:
+            description: Entity tag of the resource version this update is based on
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Restore a revision
+      tags:
+        - Tasks
   /users:
     get:
       description: Requires `users:manage`.

@@ -7,7 +7,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -17,6 +19,7 @@ import (
 
 	"github.com/aurimasniekis/go-foreman/internal/spec"
 	"github.com/aurimasniekis/go-foreman/internal/store"
+	"github.com/aurimasniekis/go-foreman/internal/template"
 )
 
 // Task is a task with its current revision.
@@ -259,4 +262,55 @@ func (s *Service) Revision(ctx context.Context, key string, n int64) (Revision, 
 	}
 	v.CreatedAt = sqlitedb.FromMillis(at)
 	return v, json.Unmarshal([]byte(raw), v.Spec)
+}
+
+// Restore makes an old revision the current one, as a new revision.
+func (s *Service) Restore(ctx context.Context, key string, n int64, match func(Task) error) (Task, error) {
+	old, err := s.Revision(ctx, key, n)
+	if err != nil {
+		return Task{}, err
+	}
+	cur, err := s.Get(ctx, key)
+	if err != nil {
+		return Task{}, err
+	}
+	return s.Update(ctx, cur.ID, Input{Slug: cur.Slug, Enabled: cur.Enabled, Spec: *old.Spec, Note: fmt.Sprintf("Restored revision %d", n)}, match)
+}
+
+// Preview is what a run of a task would be given, without saving anything.
+type Preview struct {
+	Prompt    string          `json:"prompt" doc:"The prompt with placeholders replaced"`
+	Harness   string          `json:"harness" doc:"The complete system instructions"`
+	Input     json.RawMessage `json:"input" doc:"The input with defaults filled in"`
+	Variables []string        `json:"variables" doc:"Placeholders used by the prompt and instructions"`
+	Run       spec.Run        `json:"run" doc:"The whole configuration a run would get"`
+}
+
+// Preview checks a specification and renders it with an input.
+func (s *Service) Preview(ctx context.Context, slug string, t spec.Task, input json.RawMessage) (Preview, error) {
+	q := s.st.Read()
+	var v apperr.Validation
+	if err := validate(ctx, q, &t, &v); err != nil {
+		return Preview{}, err
+	}
+	if err := v.Err(); err != nil {
+		return Preview{}, err
+	}
+	if slug == "" {
+		slug = "preview"
+	}
+	run, _, err := Resolve(ctx, q, Task{ID: "tsk_preview", Slug: slug, Revision: 1, Spec: t}, input, RunMeta{ID: "run_preview", Number: 1, TriggerKind: "manual"})
+	if err != nil {
+		return Preview{}, err
+	}
+	vars := []string{}
+	for _, text := range []string{t.Prompt, t.Instructions} {
+		names, _ := template.Vars(text)
+		for _, n := range names {
+			if !slices.Contains(vars, n) {
+				vars = append(vars, n)
+			}
+		}
+	}
+	return Preview{Prompt: run.Prompt, Harness: run.Harness, Input: run.Input, Variables: vars, Run: run}, nil
 }
