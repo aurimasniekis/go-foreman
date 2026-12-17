@@ -6,11 +6,16 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
+	"io/fs"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/aurimasniekis/go-foreman/internal/agentapi"
 	"github.com/aurimasniekis/go-foreman/internal/runs"
@@ -369,4 +374,37 @@ func TestTaskStateValidation(t *testing.T) {
 	body["persistence"].(map[string]any)["storage_mb"] = 64
 	body["concurrency"] = map[string]any{"overlap": "replace"}
 	r.admin.Want(http.StatusCreated, "POST", "/api/v1/tasks", map[string]any{"slug": "keeps", "enabled": true, "spec": body}, nil)
+}
+
+// An attempt that is lost keeps nothing: what it sent of its memory and
+// storage, half-sent parts included, is removed.
+func TestLostAttemptDropsState(t *testing.T) {
+	r := newRig(t, keepingTask(""))
+	run := r.start(t)
+	r.s.Runs.Lease = time.Millisecond
+	a := r.sync(t)[0]
+	sendState(t, r, a.AttemptID, spec.StateMemory, stateArchive(t, map[string]string{"MEMORY.md": "- lost\n"}))
+	attempt := filepath.Join(r.s.Runs.Dir(run.ID), "attempts", a.AttemptID)
+	if _, err := os.Stat(filepath.Join(attempt, spec.StateMemory)); err != nil {
+		t.Fatalf("the memory upload is not where it is looked for: %v", err)
+	}
+	// What an upload cut off leaves behind.
+	if err := os.MkdirAll(filepath.Join(attempt, spec.StateStorage), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(attempt, spec.StateStorage, ".partial-0123"), []byte("half"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(5 * time.Millisecond)
+	if err := r.s.Runs.Sweep(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []string{spec.StateMemory, spec.StateStorage} {
+		if _, err := os.Stat(filepath.Join(attempt, kind)); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s of the lost attempt is still there: %v", kind, err)
+		}
+	}
+	if st := r.state(t); st.Memory.Newest != 0 || st.Storage.Newest != 0 {
+		t.Fatalf("a lost attempt saved: %+v", st)
+	}
 }

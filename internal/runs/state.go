@@ -420,6 +420,16 @@ func (s *Service) uploadedState(runID, attemptID string, p spec.Persistence, pro
 	return out
 }
 
+// dropStateUploads removes what an attempt that ended sent of its memory and
+// storage, parts of unfinished uploads included.
+func (s *Service) dropStateUploads(runID, attemptID string) {
+	for _, kind := range []string{spec.StateMemory, spec.StateStorage} {
+		if err := os.RemoveAll(filepath.Join(s.Dir(runID), "attempts", attemptID, kind)); err != nil {
+			s.log.Warn("removing an attempt's state upload", "run", runID, "attempt", attemptID, "kind", kind, "error", err)
+		}
+	}
+}
+
 // checkArchive reads an uploaded archive whole: it must unpack within the
 // kind's limits, as files and directories only.
 func checkArchive(name string, p spec.Persistence, kind string) (StateVersion, error) {

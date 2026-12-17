@@ -637,9 +637,9 @@ func (s *Service) Finish(ctx context.Context, agentID, attemptID string, out spe
 		}
 		return Run{}, err
 	}
-	for _, u := range uploads {
-		_ = os.Remove(u.path) // kept as a version by a link, or not kept
-	}
+	// What was kept is linked into a version; the rest, half-sent parts
+	// included, goes.
+	s.dropStateUploads(runID, attemptID)
 	s.removeState(pruned)
 	s.closeTerminal(runID, number)
 	s.stateNotes(ctx, runID, notes)
@@ -683,7 +683,9 @@ func (s *Service) Sweep(ctx context.Context) error {
 		run string
 		ev  event.RunState
 	}
+	var ended []lost
 	err := s.st.Tx(ctx, "run.sweep", func(tx *sqlitedb.Tx) error {
+		ended = nil
 		now := tx.NowMillis()
 		rows, err := tx.QueryContext(ctx, `SELECT a.id, r.id, a.number, r.policy, r.stop FROM run_attempts a JOIN runs r ON r.attempt_id = a.id
 			WHERE a.finished_at = 0 AND a.lease_until < ? AND r.state IN (?, ?, ?, ?, ?)`,
@@ -699,6 +701,7 @@ func (s *Service) Sweep(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		ended = gone
 		for _, l := range gone {
 			msg := "The agent stopped answering."
 			if _, err := tx.ExecContext(ctx, `UPDATE run_attempts SET state = ?, outcome = ?, reason = ?, message = ?, finished_at = ? WHERE id = ?`,
@@ -776,6 +779,12 @@ func (s *Service) Sweep(ctx context.Context) error {
 		}
 		return nil
 	})
+	if err == nil {
+		// A lost attempt's memory and storage are never kept.
+		for _, l := range ended {
+			s.dropStateUploads(l.run, l.attempt)
+		}
+	}
 	for _, e := range events {
 		s.appendServer(ctx, e.run, e.ev)
 	}
