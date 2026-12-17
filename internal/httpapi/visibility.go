@@ -20,6 +20,7 @@ var visibility = map[string]rbac.Permission{
 	"agent":      identity.AgentsRead,
 	"credential": identity.CredentialsRead,
 	"mcp_server": identity.MCPRead,
+	"trigger":    identity.TasksRead,
 }
 
 // MaySee reports whether the caller may learn that a resource of this kind

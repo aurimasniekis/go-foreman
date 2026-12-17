@@ -22,6 +22,7 @@ require (
 	github.com/aurimasniekis/go-x/claude/transcript v0.3.0
 	github.com/aurimasniekis/go-x/cli v0.2.0
 	github.com/aurimasniekis/go-x/config v0.2.0
+	github.com/aurimasniekis/go-x/cron v0.1.0
 	github.com/aurimasniekis/go-x/health v0.2.0
 	github.com/aurimasniekis/go-x/herdr/core v0.4.0
 	github.com/aurimasniekis/go-x/httpmw v0.2.0
@@ -32,6 +33,7 @@ require (
 	github.com/aurimasniekis/go-x/llm/core v0.1.0
 	github.com/aurimasniekis/go-x/logger v0.2.0
 	github.com/aurimasniekis/go-x/mcpbridge v0.1.0
+	github.com/aurimasniekis/go-x/mcpclient v0.2.0
 	github.com/aurimasniekis/go-x/mcpserver v0.2.0
 	github.com/aurimasniekis/go-x/metrics v0.2.0
 	github.com/aurimasniekis/go-x/netpolicy v0.2.0
@@ -61,7 +63,6 @@ require (
 	github.com/aurimasniekis/go-x/claude/dialog v0.1.0 // indirect
 	github.com/aurimasniekis/go-x/clock v0.1.0 // indirect
 	github.com/aurimasniekis/go-x/hostexec v0.2.0 // indirect
-	github.com/aurimasniekis/go-x/mcpclient v0.2.0 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/bmatcuk/doublestar/v4 v4.6.1 // indirect
 	github.com/casbin/casbin/v2 v2.135.0 // indirect

@@ -51,6 +51,12 @@ Order of work and its state. A box is ticked only when the item works and its te
 - [ ] Subscription tokens through the egress proxy
 - [ ] Usage, pricing, cost
 
+## Phase 4b: the container's screen
+
+- [ ] Capture the interactive Claude Code terminal in the container (herdr-core screen), stream it live to the run page's
+      Container tab and keep it as a recording for replay, as Wisp and Spaceman do
+- [ ] Recording retention follows the logs setting; viewing needs `runs:sensitive`
+
 ## Phase 5: automation
 
 - [ ] Schedules, webhooks, Pulse

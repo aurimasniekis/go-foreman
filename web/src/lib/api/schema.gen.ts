@@ -744,6 +744,148 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tasks/{task}/triggers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a trigger to a task
+         * @description A webhook's secret is in the answer, and only there.
+         *
+         *     Requires `tasks:write`.
+         */
+        post: operations["create-trigger"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/triggers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List triggers
+         * @description Every task's triggers, or one task's with `task`.
+         *
+         *     Requires `tasks:read`.
+         */
+        get: operations["list-triggers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/triggers/preview-schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Show when a schedule fires
+         * @description Checks a cron expression and time zone and returns the next five times.
+         *
+         *     Requires `tasks:read`.
+         */
+        post: operations["preview-schedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/triggers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a trigger
+         * @description Requires `tasks:read`.
+         */
+        get: operations["get-trigger"];
+        /**
+         * Change a trigger
+         * @description The kind stays what it was.
+         *
+         *     Requires `tasks:write`.
+         */
+        put: operations["update-trigger"];
+        post?: never;
+        /**
+         * Remove a trigger
+         * @description Runs it started stay.
+         *
+         *     Requires `tasks:write`.
+         */
+        delete: operations["delete-trigger"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/triggers/{id}/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a trigger's deliveries
+         * @description Newest first. What arrived is included only for callers with `runs:sensitive`.
+         *
+         *     Requires `tasks:read`.
+         */
+        get: operations["list-trigger-deliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/triggers/{id}/rotate-secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give a webhook a new secret
+         * @description The old secret stops working at once.
+         *
+         *     Requires `tasks:write`.
+         */
+        post: operations["rotate-trigger-secret"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users": {
         parameters: {
             query?: never;
@@ -1118,6 +1260,9 @@ export interface components {
         ListCredentialBody: {
             items: components["schemas"]["CredentialsCredential"][] | null;
         };
+        ListDeliveryBody: {
+            items: components["schemas"]["TriggersDelivery"][] | null;
+        };
         ListImageBody: {
             items: components["schemas"]["ImagesImage"][] | null;
         };
@@ -1129,6 +1274,9 @@ export interface components {
         };
         ListTaskBody: {
             items: components["schemas"]["Task"][] | null;
+        };
+        ListTriggerBody: {
+            items: components["schemas"]["TriggersTrigger"][] | null;
         };
         ListUserBody: {
             items: components["schemas"]["IdentityUser"][] | null;
@@ -1178,6 +1326,9 @@ export interface components {
             items: components["schemas"]["HttpapiAuditEvent"][] | null;
             /** @description Cursor of the next page; absent on the last page */
             next_cursor?: string;
+        };
+        "Preview-scheduleResponse": {
+            times: string[] | null;
         };
         ProblemError: {
             /** @description Stable machine-readable error code */
@@ -1656,6 +1807,80 @@ export interface components {
             revision: number;
             /** @description Only when one revision is read */
             spec?: components["schemas"]["SpecTask"];
+        };
+        TriggersCreated: {
+            /** @description Webhooks: send it as a bearer token or sign the body with it; it is not shown again */
+            secret?: string;
+            trigger: components["schemas"]["TriggersTrigger"];
+        };
+        TriggersDelivery: {
+            /** @description What identifies the delivery: the event ID, the scheduled time or the dedupe header */
+            external_id: string;
+            id: string;
+            /** @description What arrived, shortened; only for runs:sensitive */
+            payload?: string;
+            reason?: string;
+            /** Format: date-time */
+            received_at: string;
+            run_id?: string;
+            run_name?: string;
+            /** @enum {string} */
+            status: "started" | "skipped" | "rejected";
+        };
+        TriggersInput: {
+            enabled: boolean;
+            input?: unknown;
+            /** @enum {string} */
+            kind: "schedule" | "webhook" | "pulse";
+            name: string;
+            pulse?: components["schemas"]["TriggersPulse"];
+            schedule?: components["schemas"]["TriggersSchedule"];
+            webhook?: components["schemas"]["TriggersWebhook"];
+        };
+        TriggersPulse: {
+            /** @description NATS subject filter, such as evt.feed.*.created */
+            subject: string;
+        };
+        TriggersSchedule: {
+            /** @description Five fields, or a macro such as @daily */
+            cron: string;
+            /**
+             * @description After downtime: skip the missed runs, or start the latest one once
+             * @enum {string}
+             */
+            missed?: "skip" | "once";
+            /** @description An IANA zone such as Europe/Vilnius; empty: UTC */
+            timezone?: string;
+        };
+        TriggersTrigger: {
+            /** Format: date-time */
+            created_at: string;
+            enabled: boolean;
+            id: string;
+            input?: unknown;
+            /** @enum {string} */
+            kind: "schedule" | "webhook" | "pulse";
+            /** Format: date-time */
+            last_at?: string;
+            last_error?: string;
+            name: string;
+            /** @description Webhooks: the path to POST to */
+            path?: string;
+            pulse?: components["schemas"]["TriggersPulse"];
+            schedule?: components["schemas"]["TriggersSchedule"];
+            /** @description Webhooks: the end of the secret */
+            secret_hint?: string;
+            task_id: string;
+            task_slug: string;
+            /** @description Schedules: the next times it fires */
+            upcoming?: string[] | null;
+            /** Format: date-time */
+            updated_at: string;
+            webhook?: components["schemas"]["TriggersWebhook"];
+        };
+        TriggersWebhook: {
+            /** @description Header that identifies a delivery; a repeated value starts nothing */
+            dedupe_header?: string;
         };
     };
     responses: never;
@@ -3341,6 +3566,271 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunsDetail"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "create-trigger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TriggersInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TriggersCreated"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "list-triggers": {
+        parameters: {
+            query?: {
+                /** @description A task's slug or ID */
+                task?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListTriggerBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "preview-schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TriggersSchedule"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preview-scheduleResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "get-trigger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TriggersTrigger"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "update-trigger": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Entity tag of the resource version this update is based on */
+                "If-Match"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TriggersInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TriggersTrigger"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "delete-trigger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "list-trigger-deliveries": {
+        parameters: {
+            query?: {
+                /** @description At most this many; default 50 */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListDeliveryBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "rotate-trigger-secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TriggersCreated"];
                 };
             };
             /** @description Error */

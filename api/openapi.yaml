@@ -614,6 +614,18 @@ components:
       required:
         - items
       type: object
+    ListDeliveryBody:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/TriggersDelivery"
+          type:
+            - array
+            - "null"
+      required:
+        - items
+      type: object
     ListImageBody:
       additionalProperties: false
       properties:
@@ -656,6 +668,18 @@ components:
         items:
           items:
             $ref: "#/components/schemas/Task"
+          type:
+            - array
+            - "null"
+      required:
+        - items
+      type: object
+    ListTriggerBody:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/TriggersTrigger"
           type:
             - array
             - "null"
@@ -790,6 +814,19 @@ components:
           type: string
       required:
         - items
+      type: object
+    Preview-scheduleResponse:
+      additionalProperties: false
+      properties:
+        times:
+          items:
+            format: date-time
+            type: string
+          type:
+            - array
+            - "null"
+      required:
+        - times
       type: object
     ProblemError:
       additionalProperties: false
@@ -1828,6 +1865,174 @@ components:
         - revision
         - created_at
         - created_by
+      type: object
+    TriggersCreated:
+      additionalProperties: false
+      properties:
+        secret:
+          description: "Webhooks: send it as a bearer token or sign the body with it; it is not shown again"
+          type: string
+        trigger:
+          $ref: "#/components/schemas/TriggersTrigger"
+      required:
+        - trigger
+      type: object
+    TriggersDelivery:
+      additionalProperties: false
+      properties:
+        external_id:
+          description: "What identifies the delivery: the event ID, the scheduled time or the dedupe header"
+          type: string
+        id:
+          type: string
+        payload:
+          description: What arrived, shortened; only for runs:sensitive
+          type: string
+        reason:
+          type: string
+        received_at:
+          format: date-time
+          type: string
+        run_id:
+          type: string
+        run_name:
+          type: string
+        status:
+          enum:
+            - started
+            - skipped
+            - rejected
+          type: string
+      required:
+        - id
+        - external_id
+        - status
+        - received_at
+      type: object
+    TriggersInput:
+      additionalProperties: false
+      properties:
+        enabled:
+          type: boolean
+        input: {}
+        kind:
+          enum:
+            - schedule
+            - webhook
+            - pulse
+          type: string
+        name:
+          maxLength: 100
+          type: string
+        pulse:
+          $ref: "#/components/schemas/TriggersPulse"
+        schedule:
+          $ref: "#/components/schemas/TriggersSchedule"
+        webhook:
+          $ref: "#/components/schemas/TriggersWebhook"
+      required:
+        - name
+        - kind
+        - enabled
+      type: object
+    TriggersPulse:
+      additionalProperties: false
+      properties:
+        subject:
+          description: NATS subject filter, such as evt.feed.*.created
+          maxLength: 200
+          type: string
+      required:
+        - subject
+      type: object
+    TriggersSchedule:
+      additionalProperties: false
+      properties:
+        cron:
+          description: Five fields, or a macro such as @daily
+          maxLength: 100
+          type: string
+        missed:
+          description: "After downtime: skip the missed runs, or start the latest one once"
+          enum:
+            - skip
+            - once
+          type: string
+        timezone:
+          description: "An IANA zone such as Europe/Vilnius; empty: UTC"
+          maxLength: 64
+          type: string
+      required:
+        - cron
+      type: object
+    TriggersTrigger:
+      additionalProperties: false
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        enabled:
+          type: boolean
+        id:
+          type: string
+        input: {}
+        kind:
+          enum:
+            - schedule
+            - webhook
+            - pulse
+          type: string
+        last_at:
+          format: date-time
+          type: string
+        last_error:
+          type: string
+        name:
+          type: string
+        path:
+          description: "Webhooks: the path to POST to"
+          type: string
+        pulse:
+          $ref: "#/components/schemas/TriggersPulse"
+        schedule:
+          $ref: "#/components/schemas/TriggersSchedule"
+        secret_hint:
+          description: "Webhooks: the end of the secret"
+          type: string
+        task_id:
+          type: string
+        task_slug:
+          type: string
+        upcoming:
+          description: "Schedules: the next times it fires"
+          items:
+            format: date-time
+            type: string
+          type:
+            - array
+            - "null"
+        updated_at:
+          format: date-time
+          type: string
+        webhook:
+          $ref: "#/components/schemas/TriggersWebhook"
+      required:
+        - id
+        - task_id
+        - task_slug
+        - kind
+        - name
+        - enabled
+        - created_at
+        - updated_at
+      type: object
+    TriggersWebhook:
+      additionalProperties: false
+      properties:
+        dedupe_header:
+          description: Header that identifies a delivery; a repeated value starts nothing
+          maxLength: 64
+          type: string
       type: object
   securitySchemes:
     session:
@@ -3733,6 +3938,307 @@ paths:
         - Runs
       x-mcp-class: read
       x-mcp-permission: runs:read
+  /tasks/{task}/triggers:
+    post:
+      description: |-
+        A webhook's secret is in the answer, and only there.
+
+        Requires `tasks:write`.
+      operationId: create-trigger
+      parameters:
+        - in: path
+          name: task
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TriggersInput"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TriggersCreated"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Add a trigger to a task
+      tags:
+        - Triggers
+      x-mcp-class: write
+      x-mcp-permission: tasks:write
+  /triggers:
+    get:
+      description: |-
+        Every task's triggers, or one task's with `task`.
+
+        Requires `tasks:read`.
+      operationId: list-triggers
+      parameters:
+        - description: A task's slug or ID
+          explode: false
+          in: query
+          name: task
+          schema:
+            description: A task's slug or ID
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListTriggerBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: List triggers
+      tags:
+        - Triggers
+      x-mcp-class: read
+      x-mcp-permission: tasks:read
+  /triggers/preview-schedule:
+    post:
+      description: |-
+        Checks a cron expression and time zone and returns the next five times.
+
+        Requires `tasks:read`.
+      operationId: preview-schedule
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TriggersSchedule"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Preview-scheduleResponse"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Show when a schedule fires
+      tags:
+        - Triggers
+      x-mcp-class: write
+      x-mcp-permission: tasks:read
+  /triggers/{id}:
+    delete:
+      description: |-
+        Runs it started stay.
+
+        Requires `tasks:write`.
+      operationId: delete-trigger
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Remove a trigger
+      tags:
+        - Triggers
+      x-mcp-class: destructive
+      x-mcp-permission: tasks:write
+    get:
+      description: Requires `tasks:read`.
+      operationId: get-trigger
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TriggersTrigger"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Get a trigger
+      tags:
+        - Triggers
+      x-mcp-class: read
+      x-mcp-permission: tasks:read
+    put:
+      description: |-
+        The kind stays what it was.
+
+        Requires `tasks:write`.
+      operationId: update-trigger
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - description: Entity tag of the resource version this update is based on
+          in: header
+          name: If-Match
+          schema:
+            description: Entity tag of the resource version this update is based on
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TriggersInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TriggersTrigger"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Change a trigger
+      tags:
+        - Triggers
+      x-mcp-class: write
+      x-mcp-permission: tasks:write
+  /triggers/{id}/deliveries:
+    get:
+      description: |-
+        Newest first. What arrived is included only for callers with `runs:sensitive`.
+
+        Requires `tasks:read`.
+      operationId: list-trigger-deliveries
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - description: At most this many; default 50
+          explode: false
+          in: query
+          name: limit
+          schema:
+            description: At most this many; default 50
+            format: int64
+            maximum: 200
+            minimum: 0
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListDeliveryBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: List a trigger's deliveries
+      tags:
+        - Triggers
+      x-mcp-class: read
+      x-mcp-permission: tasks:read
+  /triggers/{id}/rotate-secret:
+    post:
+      description: |-
+        The old secret stops working at once.
+
+        Requires `tasks:write`.
+      operationId: rotate-trigger-secret
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TriggersCreated"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Give a webhook a new secret
+      tags:
+        - Triggers
+      x-mcp-class: write
+      x-mcp-permission: tasks:write
   /users:
     get:
       description: Requires `users:manage`.

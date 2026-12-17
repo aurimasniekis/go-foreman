@@ -305,6 +305,9 @@ type Start struct {
 	Input   json.RawMessage `json:"input,omitempty" doc:"Input matching the task's input schema"`
 	Trigger Trigger         `json:"-"`
 	RerunOf string          `json:"-"`
+	// Claim runs in the transaction that creates the run, so what started
+	// it (a delivery) is recorded together with it or not at all.
+	Claim func(ctx context.Context, tx *sqlitedb.Tx, runID, state string) error `json:"-"`
 }
 
 // Create queues a run of a task, or records it as skipped when the task does
@@ -370,6 +373,11 @@ func (s *Service) Create(ctx context.Context, in Start) (Run, error) {
 			id, t.ID, number, t.Revision, state, reason, message, in.Trigger.Kind, in.Trigger.ID, info,
 			store.ActorName(ctx), in.RerunOf, string(sp), string(pol), run.Runtime.Model, now, now, finished); err != nil {
 			return err
+		}
+		if in.Claim != nil {
+			if err := in.Claim(ctx, tx, id, state); err != nil {
+				return err
+			}
 		}
 		return s.st.Record(ctx, tx, store.Change{Kind: "run", Action: "create", ID: id, Name: run.Name(), Version: 1,
 			Details: map[string]any{"task": t.Slug, "number": number, "trigger": in.Trigger.Kind, "state": state}})

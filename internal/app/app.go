@@ -46,6 +46,7 @@ import (
 	"github.com/aurimasniekis/go-foreman/internal/runs"
 	"github.com/aurimasniekis/go-foreman/internal/store"
 	"github.com/aurimasniekis/go-foreman/internal/task"
+	"github.com/aurimasniekis/go-foreman/internal/triggers"
 	"github.com/aurimasniekis/go-foreman/internal/webui"
 )
 
@@ -61,14 +62,15 @@ const (
 
 // App is the wired server.
 type App struct {
-	Store  *store.Store
-	Users  *identity.Users
-	Tasks  *task.Service
-	Images *images.Service
-	Runs   *runs.Service
-	Agents *agents.Service
-	Creds  *credentials.Service
-	MCP    *mcpservers.Service
+	Store    *store.Store
+	Users    *identity.Users
+	Tasks    *task.Service
+	Images   *images.Service
+	Runs     *runs.Service
+	Agents   *agents.Service
+	Creds    *credentials.Service
+	MCP      *mcpservers.Service
+	Triggers *triggers.Service
 	// API gives the OpenAPI document.
 	API huma.API
 
@@ -101,6 +103,7 @@ func New(ctx context.Context, cfg config.Config, o Options) (*App, error) {
 	}
 	a := &App{Store: st, cfg: cfg, log: o.Log, Tasks: task.New(st), Images: images.New(st),
 		Runs: runs.New(st, cfg.Data.Dir, o.Log), Agents: agents.New(st), Creds: credentials.New(st)}
+	a.Triggers = triggers.New(st, a.Runs, o.Log)
 	if a.MCP, err = mcpservers.New(st, o.Info.Version, o.Log); err != nil {
 		return nil, errors.Join(err, st.Close())
 	}
@@ -242,6 +245,7 @@ func (a *App) routes(info buildinfo.Info) error {
 	httpapi.AddAgents(ops, a.Agents, a.URL())
 	httpapi.AddCredentials(ops, a.Creds)
 	httpapi.AddMCPServers(ops, a.MCP)
+	httpapi.AddTriggers(ops, a.Triggers)
 	httpapi.AddSystem(ops, info, a.health, a.Store.Chain)
 
 	api := http.NewServeMux()
@@ -266,7 +270,7 @@ func (a *App) routes(info buildinfo.Info) error {
 		return err
 	}
 
-	ui, err := webui.Handler("/api", "/terralink", "/.well-known", MCPPath)
+	ui, err := webui.Handler("/api", "/terralink", "/.well-known", MCPPath, strings.TrimSuffix(triggers.HookPrefix, "/"))
 	if err != nil {
 		return err
 	}
@@ -274,6 +278,7 @@ func (a *App) routes(info buildinfo.Info) error {
 	mux.Handle(a.auth.Prefix()+"/", a.auth.Handler())
 	mux.Handle(httpapi.Prefix+"/", authed)
 	mux.Handle(MCPPath, mcpH)
+	mux.Handle("POST "+triggers.HookPrefix+"{id}", a.Triggers.Webhook())
 	mux.Handle(agentapi.Prefix+"/", agentAPI.Handler())
 	mux.Handle("GET /healthz", a.health.Liveness())
 	mux.Handle("GET /readyz", a.health.Readiness())
@@ -387,6 +392,7 @@ func (a *App) Run(ctx context.Context) error {
 	defer stop()
 	go func() { _ = jobs.Periodic(ctx, "housekeeping", housekeeping, a.housekeeping) }()
 	go func() { _ = jobs.Periodic(ctx, "runs", sweepEvery, a.Runs.Sweep) }()
+	go a.Triggers.Scheduler(ctx)
 	a.health.MarkReady()
 	a.log.Info("foreman is ready", "url", a.cfg.PublicURL(), "listen", group.Addr("api").String())
 	context.AfterFunc(ctx, a.health.MarkStopping)
