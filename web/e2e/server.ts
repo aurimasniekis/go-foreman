@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { closeSync, mkdirSync, openSync, readFileSync, rmSync } from 'node:fs'
+import { closeSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -57,11 +57,19 @@ async function ready(url: string, child: ChildProcess, logFile: string): Promise
 
 const tail = (file: string) => readFileSync(file, 'utf8').split('\n').slice(-20).join('\n')
 
+export interface ServerOptions {
+  /** YAML written to foreman.yaml in the server's directory. */
+  config?: string
+  /** More environment variables, such as the secrets the YAML refers to. */
+  env?: Record<string, string>
+}
+
 /** startServer starts Foreman on a free port with a fresh data directory named after `name`. */
-export async function startServer(name: string): Promise<ForemanServer> {
+export async function startServer(name: string, o: ServerOptions = {}): Promise<ForemanServer> {
   const dir = path.join(DATA_ROOT, name)
   rmSync(dir, { recursive: true, force: true })
   mkdirSync(dir, { recursive: true })
+  if (o.config) writeFileSync(path.join(dir, 'foreman.yaml'), o.config)
   const logFile = path.join(dir, 'server.log')
   const listen = `127.0.0.1:${await freePort()}`
   const url = `http://${listen}`
@@ -73,6 +81,7 @@ export async function startServer(name: string): Promise<ForemanServer> {
     stdio: ['ignore', fd, fd],
     env: {
       ...env,
+      ...o.env,
       FOREMAN_HTTP_LISTEN: listen,
       FOREMAN_HTTP_EXTERNAL_URL: url,
       FOREMAN_DATA_DIR: path.join(dir, 'data'),

@@ -10,7 +10,7 @@ import { Notice } from '@/components/ui/notice'
 import type { Me } from '@/lib/api/auth-types'
 import { ApiError, errorMessage, request } from '@/lib/api/client'
 import { sessionQuery, storeSession, useSession } from '@/lib/session'
-import { safeNext, ssoErrorText, ssoHref, stepFor } from '@/lib/signin'
+import { safeNext, ssoErrorText, ssoHref, stepFor, takeLinking } from '@/lib/signin'
 
 export const Route = createFileRoute('/sign-in')({
   validateSearch: (s: Record<string, unknown>): { sso_error?: string; next?: string } => ({
@@ -19,7 +19,11 @@ export const Route = createFileRoute('/sign-in')({
   }),
   beforeLoad: async ({ context, search }) => {
     const me = await context.queryClient.fetchQuery(sessionQuery)
-    if (stepFor(me) === 'done') throw redirect({ href: safeNext(search.next) })
+    if (stepFor(me) === 'done') {
+      // A link that failed ends here too: back to the account page with the reason.
+      if (search.sso_error && takeLinking()) throw redirect({ href: `/settings/authentication?sso_error=${encodeURIComponent(search.sso_error)}` })
+      throw redirect({ href: safeNext(search.next) })
+    }
   },
   component: SignIn,
 })

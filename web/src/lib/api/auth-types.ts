@@ -55,3 +55,15 @@ export interface Confirmation {
   recovery_codes: string[]
   me?: Me
 }
+
+/** A single sign-on account linked to the user (GET /auth/identities). */
+export interface LinkedIdentity {
+  /** Names the link in DELETE /auth/identities/{id}. */
+  id: string
+  issuer: string
+  /** ID of the configured provider; empty when none matches any more. */
+  provider: string
+  /** The provider's button text; empty when no configured provider matches. */
+  label: string
+  linked_at: string
+}
