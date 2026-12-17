@@ -420,6 +420,14 @@ func (s *Service) uploadedState(runID, attemptID string, p spec.Persistence, pro
 	return out
 }
 
+// counted says "1 file" or "2 files".
+func counted[N int | int64](n N, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
+}
+
 // dropStateUploads removes what an attempt that ended sent of its memory and
 // storage, parts of unfinished uploads included.
 func (s *Service) dropStateUploads(runID, attemptID string) {
@@ -525,7 +533,7 @@ func (s *Service) saveState(ctx context.Context, tx *sqlitedb.Tx, run spec.Run, 
 			return nil, made, nil, err
 		}
 		pruned = append(pruned, gone...)
-		notes = append(notes, fmt.Sprintf("Kept the %s as version %d: %d files, %d bytes.", kind, v.Version, v.Files, v.Bytes))
+		notes = append(notes, fmt.Sprintf("Kept the %s as version %d: %s, %s.", kind, v.Version, counted(v.Files, "file"), counted(v.Bytes, "byte")))
 	}
 	return notes, made, pruned, nil
 }
