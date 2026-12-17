@@ -66,6 +66,39 @@ Then add it under **Settings → Docker Images**; the first image added becomes 
 sets which images a task may name: only listed ones (the default), any image from listed registries, or any image.
 A custom image should start `FROM foreman-claude` so it keeps the runner and Claude Code.
 
+## Memory and storage
+
+A task can keep two things between its runs, each optional (task → `persistence`):
+
+```json
+"persistence": { "memory": true, "storage": true, "storage_mb": 256, "save": "success" }
+```
+
+| Kind | In the container | What it is |
+| --- | --- | --- |
+| `memory` | `/memory` | Claude Code's own auto memory (`MEMORY.md` and topic files). Claude Code reads it when a session starts and keeps it up to date; at most 16 MB and 1,000 files |
+| `storage` | `/storage` | Files the task keeps for its later runs; the system prompt tells the model so. At most `storage_mb` (default 256, at most 1024 and the container policy's disk limit) and 100,000 files |
+
+- **Where it lives.** On the server, not on an execution host: `data/tasks/<task-id>/<kind>/<version>.tar.zst`, a tar
+  stream compressed with zstd. Every save is a new version; the newest 10 are kept. Any agent can run the task.
+- **When it is saved.** `save: success` (the default) keeps what succeeded runs leave; `always` also failed, timed-out
+  and over-budget runs. Cancelled runs and attempts that are tried again never save. A run's events say what was kept
+  and, if nothing was, why: the outcome, a directory over its limit, or a newer version saved meanwhile.
+- **One writer.** Such a task runs one run at a time: `overlap: parallel` and `max_runs` above 1 are refused. A run
+  saves only if the version it started from is still the newest, so a run replaced or overtaken by a restore never
+  overwrites newer state.
+- **The image.** It needs `/memory` and `/storage` owned by user 10001; `foreman-claude` has them, so build custom
+  images `FROM foreman-claude`. A run without them fails with `image_incompatible`.
+- **What is kept.** Files and directories only; links, devices and pipes are left out. Unpacking goes through
+  `os.Root` and refuses absolute paths, `..`, links and anything over the limits.
+- **Managing it.** `GET /api/v1/tasks/{task}/state` lists the versions (`runs:read`). Listing a version's files,
+  reading one as plain text (text files up to 1 MB) and downloading a version (`<slug>-<kind>-v<n>.tar.zst`) need
+  `runs:sensitive`, as the contents were written by runs. `POST .../state/{kind}/versions/{n}/restore` makes an old
+  version the newest and `DELETE .../state/{kind}` removes every version (`tasks:write`). Inspect a download with
+  `tar --zstd -tvf parse-feed-memory-v3.tar.zst`.
+
+Back up `tasks/` with `runs/`.
+
 ## Configuration
 
 Settings come from, in rising order of precedence: defaults, the YAML file (`-config`, or `foreman.yaml` in the working
@@ -181,6 +214,7 @@ Everything Foreman knows is in the data directory:
 | --- | --- | --- |
 | `foreman.db` (and `-wal`, `-shm`) | Tasks, runs, settings, users, audit log, encrypted secrets | With `foreman backup`, not by copying |
 | `runs/` | Run events, terminal recordings, transcripts, artifacts, workspaces | Copy (`rsync`, `restic`, snapshots) |
+| `tasks/` | Versions of tasks' memory and storage | Copy, with `runs/` |
 | `master.key` | The key that decrypts stored secrets, unless set in the configuration | **Separately**, somewhere safe |
 
 `foreman backup` writes a consistent copy of the database while the server keeps running:
@@ -194,7 +228,7 @@ Without the master key, a backup restores everything except stored secrets: cred
 credentials and webhook secrets would have to be entered again.
 
 **Restore:** stop the server, put the copy in place as `foreman.db`, remove any `foreman.db-wal` and `foreman.db-shm`
-next to it, restore `runs/` and the master key, and start the server. It brings the schema up to date by itself.
+next to it, restore `runs/`, `tasks/` and the master key, and start the server. It brings the schema up to date by itself.
 
 ## Upgrades
 

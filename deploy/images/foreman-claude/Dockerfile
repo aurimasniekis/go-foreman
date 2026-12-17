@@ -50,7 +50,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl git jq less procps ripgrep unzip \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd -g 10001 foreman && useradd -m -u 10001 -g 10001 -s /bin/bash foreman \
-    && install -d -o 10001 -g 10001 -m 0755 /workspace /output /foreman \
+    && install -d -o 10001 -g 10001 -m 0755 /workspace /output /foreman /memory /storage \
     && install -d -o 10001 -g 10001 -m 0700 /var/lib/foreman
 COPY --from=build /out/claude /out/foreman-runner /usr/local/bin/
 COPY --from=build /out/herdr/herdr-core /usr/local/bin/herdr-core

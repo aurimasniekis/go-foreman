@@ -28,3 +28,6 @@ The first version.
 - A REST API with an OpenAPI document, an MCP server for administrators, and Terraform resources through TerraLink.
 - Retention of runs and their files; Prometheus metrics and health checks.
 - `foreman backup`, server and agent container images, a Compose example and release archives with SBOMs.
+- Memory and storage between runs: a task may keep Claude Code's auto memory (`/memory`) and a `/storage` directory.
+  Both are stored on the server as zstd-compressed versions, the newest 10 kept, and can be browsed, downloaded,
+  restored and cleared.

@@ -22,6 +22,7 @@ import (
 	"github.com/aurimasniekis/go-x/sqlitedb"
 	"github.com/aurimasniekis/go-x/ulid"
 
+	"github.com/aurimasniekis/go-foreman/internal/runner"
 	"github.com/aurimasniekis/go-foreman/internal/schema"
 	"github.com/aurimasniekis/go-foreman/internal/spec"
 	"github.com/aurimasniekis/go-foreman/internal/store"
@@ -32,6 +33,11 @@ const (
 	CategoryResult    = "result"
 	CategoryLog       = "log"
 	CategoryWorkspace = "workspace"
+	// CategoryMemory and CategoryStorage are archives of kept state. They
+	// are not files of the run: the server checks them when the attempt
+	// finishes and keeps them as a version of the task's state, or not.
+	CategoryMemory  = spec.StateMemory
+	CategoryStorage = spec.StateStorage
 )
 
 // Artifact is a file a run kept.
@@ -111,11 +117,15 @@ func (s *Service) Keep(ctx context.Context, agentID, attemptID string, u Upload,
 	if err != nil {
 		return Artifact{}, err
 	}
-	if u.Category != CategoryResult && u.Category != CategoryLog && u.Category != CategoryWorkspace {
+	state := u.Category == CategoryMemory || u.Category == CategoryStorage
+	if u.Category != CategoryResult && u.Category != CategoryLog && u.Category != CategoryWorkspace && !state {
 		return Artifact{}, apperr.New(apperr.CodeInvalid, "unknown file category %q", u.Category)
 	}
 	if u.Name, err = cleanName(u.Name); err != nil {
 		return Artifact{}, err
+	}
+	if state && u.Name != runner.StateName(u.Category) {
+		return Artifact{}, apperr.New(apperr.CodeInvalid, "the archive of %s is named %s", u.Category, runner.StateName(u.Category))
 	}
 	if u.MediaType == "" {
 		u.MediaType = mime.TypeByExtension(path.Ext(u.Name))
@@ -178,6 +188,9 @@ func (s *Service) Keep(ctx context.Context, agentID, attemptID string, u Upload,
 	}
 	if err := os.Rename(part, final); err != nil {
 		return Artifact{}, err
+	}
+	if state {
+		return Artifact{AttemptID: attemptID, Category: u.Category, Kind: u.Kind, Name: u.Name, MediaType: u.MediaType, Size: n, SHA256: sum, CreatedAt: s.now()}, nil
 	}
 	id, err := ulid.NewPrefixed("art")
 	if err != nil {

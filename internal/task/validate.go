@@ -81,7 +81,40 @@ func validate(ctx context.Context, q Querier, t *spec.Task, v *apperr.Validation
 	if err := validateContainer(ctx, q, t.Container, v); err != nil {
 		return err
 	}
+	if err := validatePersistence(ctx, q, t, v); err != nil {
+		return err
+	}
 	return validateReferences(ctx, q, t, v)
+}
+
+// validatePersistence checks what a task keeps between runs. Kept state
+// has one writer at a time, so such a task runs one run at a time.
+func validatePersistence(ctx context.Context, q Querier, t *spec.Task, v *apperr.Validation) error {
+	p := t.Persistence
+	switch p.Save {
+	case "", spec.SaveSuccess, spec.SaveAlways:
+	default:
+		v.Add("spec.persistence.save", "unknown policy %q; use success or always", p.Save)
+	}
+	if p.StorageMB != 0 {
+		v.Check(p.Storage, "spec.persistence.storage_mb", "only applies with storage")
+		v.Check(p.StorageMB >= 1 && p.StorageMB <= spec.StorageMaxMB, "spec.persistence.storage_mb", "must be between 1 and %d", spec.StorageMaxMB)
+		policy, err := settings.Get[settings.Containers](ctx, q)
+		if err != nil {
+			return err
+		}
+		if m := policy.Maximum.DiskMB; m > 0 {
+			v.Check(p.StorageMB <= m, "spec.persistence.storage_mb", "may be at most the containers' disk limit of %d MB", m)
+		}
+	}
+	if !p.Enabled() {
+		v.Check(p.Save == "", "spec.persistence.save", "only applies with memory or storage")
+		return nil
+	}
+	v.Check(t.Concurrency.Overlap != spec.OverlapParallel, "spec.concurrency.overlap",
+		"a task that keeps memory or storage runs one run at a time; use queue, skip or replace")
+	v.Check(t.Concurrency.MaxRuns <= 1, "spec.concurrency.max_runs", "a task that keeps memory or storage runs one run at a time")
+	return nil
 }
 
 func validateInput(t *spec.Task, v *apperr.Validation) {

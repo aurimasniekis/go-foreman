@@ -154,6 +154,49 @@ permissions, validation and the audit log are the API's; audit entries say
 may use, and there are no approval prompts: a tool does exactly what the API
 would do for that token.
 
+### D12. Memory and storage persist per task, on the server
+
+A task may keep two things between its runs, each optional:
+
+| Kind | In the container | What it is |
+| --- | --- | --- |
+| `memory` | `/memory` | Claude Code's own auto memory (`MEMORY.md` and topic files): `autoMemoryEnabled` with `autoMemoryDirectory: /memory`, in the session settings. Claude Code reads it when a session starts and keeps it up to date itself. With memory off, auto memory is turned off |
+| `storage` | `/storage` | Files the task keeps for later runs; the system prompt says so |
+
+```json
+"persistence": { "memory": true, "storage": true, "storage_mb": 256, "save": "success" }
+```
+
+- **Central, versioned.** Both live on the server, not on an execution host, so any agent can run the task and losing a
+  host loses nothing. Each save is a new version, a tar stream compressed with zstd, in
+  `data/tasks/<task-id>/<kind>/<version>.tar.zst`; each version records its format (`tar+zstd`) so another can be added
+  later. The newest 10 are kept. Version numbers are never reused, even after a clear. Versions can be listed, browsed,
+  downloaded, restored (as a new version) and cleared.
+- **One run at a time.** A task with persistence may not use `overlap: parallel` or `max_runs` above 1. When a run is
+  assigned, the attempt records the version it starts from (`run_attempts.state_base`); at the end the server saves
+  only if that is still the newest version, so a superseded or replaced attempt can never overwrite a newer one.
+- **When it is saved.** `save: success` (the default) keeps state only from succeeded runs; `always` also from failed,
+  timed-out and over-budget runs. Cancelled runs never save, nor attempts that are tried again. The run's events say
+  what was kept, or why not.
+- **Flow.** The agent downloads the base version from the server and hands it to the runner before the start, which
+  unpacks it into `/memory` and `/storage` through `os.Root` (files and directories only: no links, devices or pipes,
+  no absolute paths or `..`, size- and count-limited). After the run the runner archives both directories (links are
+  left out) and the agent uploads them like the workspace archive, with resume. The server reads each archive whole,
+  with the same checks, before it saves it, linking the upload into place.
+- **Limits.** Memory is capped at 16 MB and 1,000 files, storage at `storage_mb` (default 256, at most 1024 and the
+  container policy's disk limit) and 100,000 files, unpacked. The zstd decoder's window is bounded to 64 MB. A run that
+  leaves more fails to save, which the run's events say; its result stands. The kept directories count against the
+  run's disk limit.
+- **Permissions.** The kept directories are added to Claude Code's directories, with `Read`, `Write` and `Edit` allowed
+  there whatever tools the task allows; the runtime needs them to keep its memory.
+- **Trust.** The contents are written by runs, so they are untrusted: the server never runs or renders them as HTML,
+  shows text files as plain text, serves downloads as attachments, and showing contents needs `runs:sensitive`.
+- **The image** must provide `/memory` and `/storage` writable by user 10001; without them the run fails with
+  `image_incompatible`.
+
+*(verified)* With Claude Code 2.1.351, a second run's first request carried the first run's `/memory/MEMORY.md` as
+auto memory (`internal/app/state_docker_test.go`).
+
 ## Run lifecycle
 
 ```mermaid
@@ -209,5 +252,6 @@ data/
     attempts/<attempt-id>/  terminal recording, transcript, logs
     artifacts/
     workspace.tar.zst
+  tasks/<task-id>/<kind>/   memory and storage versions, <version>.tar.zst
   tmp/                      uploads before their checksum is verified
 ```

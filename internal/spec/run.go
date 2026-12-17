@@ -26,6 +26,8 @@ type Run struct {
 	Tools     Tools           `json:"tools"`
 	Result    Result          `json:"result"`
 	Limits    Limits          `json:"limits"`
+	// Persistence is what the run starts from and leaves for the next runs.
+	Persistence Persistence `json:"persistence,omitzero"`
 }
 
 // Name is how people refer to a run, such as parse-feed/11.
@@ -141,6 +143,7 @@ const (
 	CodeProviderLimited     = "provider_limited"     // the credential reached a limit of the provider
 	CodeCredentialRejected  = "credential_rejected"  //nolint:gosec // a code: the provider does not accept the credential
 	CodeDiskExceeded        = "disk_exceeded"
+	CodeImageIncompatible   = "image_incompatible" // the image lacks what the task needs, such as /storage
 	CodeInternal            = "internal_error"
 )
 

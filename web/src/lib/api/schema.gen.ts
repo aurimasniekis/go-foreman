@@ -916,6 +916,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tasks/{task}/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a task keeps between runs
+         * @description The versions of the task's memory and storage, newest first. The next run starts from the newest; the newest 10 are kept.
+         *
+         *     Requires `runs:read`.
+         */
+        get: operations["get-task-state"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/{task}/state/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Clear what a task keeps
+         * @description Removes every version of the task's memory or storage. The next run starts empty; a run that is going keeps nothing.
+         *
+         *     Requires `tasks:write`.
+         */
+        delete: operations["clear-task-state"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/{task}/state/{kind}/versions/{version}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the files of a version
+         * @description Read one with .../files/{path}, as plain text, or download the whole version.
+         *
+         *     Requires `runs:sensitive`.
+         */
+        get: operations["list-task-state-files"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/{task}/state/{kind}/versions/{version}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore a version
+         * @description Copies the version as the newest, which the next run starts from. A run that is going keeps nothing.
+         *
+         *     Requires `tasks:write`.
+         */
+        post: operations["restore-task-state"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tasks/{task}/triggers": {
         parameters: {
             query?: never;
@@ -1535,6 +1623,9 @@ export interface components {
         ListServerBody: {
             items: components["schemas"]["McpserversServer"][] | null;
         };
+        ListStateFileBody: {
+            items: components["schemas"]["RunsStateFile"][] | null;
+        };
         ListTaskBody: {
             items: components["schemas"]["Task"][] | null;
         };
@@ -1829,6 +1920,58 @@ export interface components {
             turns: number;
             usage: components["schemas"]["EventTokens"];
         };
+        RunsStateFile: {
+            path: string;
+            /** Format: int64 */
+            size: number;
+        };
+        RunsStateKind: {
+            /** @description The task's current revision keeps it */
+            enabled: boolean;
+            /** @enum {string} */
+            kind: "memory" | "storage";
+            /**
+             * Format: int64
+             * @description The version the next run starts from; 0: none
+             */
+            newest: number;
+            versions: components["schemas"]["RunsStateVersion"][] | null;
+        };
+        RunsStateVersion: {
+            /**
+             * Format: int64
+             * @description Bytes of its files, unpacked
+             */
+            bytes: number;
+            /** Format: date-time */
+            created_at: string;
+            created_by: string;
+            /** Format: int64 */
+            files: number;
+            /** @description How the archive is stored: tar+zstd */
+            format: string;
+            /**
+             * Format: int64
+             * @description The version it is a copy of
+             */
+            restored_from?: number;
+            /** @description The run that left it */
+            run_id?: string;
+            /** Format: int64 */
+            run_number?: number;
+            sha256: string;
+            /**
+             * Format: int64
+             * @description Bytes of the archive
+             */
+            size: number;
+            /** Format: int64 */
+            version: number;
+        };
+        RunsTaskState: {
+            memory: components["schemas"]["RunsStateKind"];
+            storage: components["schemas"]["RunsStateKind"];
+        };
         RunsTotals: {
             /** @description US dollars, as an exact decimal */
             cost: string;
@@ -2078,6 +2221,22 @@ export interface components {
             /** @enum {string} */
             policy?: "gateway" | "allowlist" | "full";
         };
+        SpecPersistence: {
+            /** @description Keep Claude Code's auto memory (/memory) between runs */
+            memory?: boolean;
+            /**
+             * @description success: keep what succeeded runs leave; always: also failed, timed-out and over-budget runs. Cancelled runs never save
+             * @enum {string}
+             */
+            save?: "success" | "always";
+            /** @description Keep the files in /storage between runs */
+            storage?: boolean;
+            /**
+             * Format: int64
+             * @description Most /storage may hold; 0: 256
+             */
+            storage_mb?: number;
+        };
         SpecPlacement: {
             /** @description IDs of allowed execution agents; empty: any */
             agents?: string[] | null;
@@ -2148,6 +2307,7 @@ export interface components {
             limits: components["schemas"]["SpecLimits"];
             /** Format: int64 */
             number: number;
+            persistence?: components["schemas"]["SpecPersistence"];
             prompt: string;
             result: components["schemas"]["SpecResult"];
             /** Format: int64 */
@@ -2181,6 +2341,7 @@ export interface components {
             };
             limits?: components["schemas"]["SpecLimits"];
             name: string;
+            persistence?: components["schemas"]["SpecPersistence"];
             placement?: components["schemas"]["SpecPlacement"];
             /** @description Markdown. {{ input.name }}, {{ run.id }}, {{ task.slug }} and {{ trigger.kind }} are replaced. */
             prompt: string;
@@ -4367,6 +4528,137 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunsDetail"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "get-task-state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Task ID or slug */
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunsTaskState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "clear-task-state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Task ID or slug */
+                task: string;
+                kind: "memory" | "storage";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "list-task-state-files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Task ID or slug */
+                task: string;
+                kind: "memory" | "storage";
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListStateFileBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "restore-task-state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Task ID or slug */
+                task: string;
+                kind: "memory" | "storage";
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunsStateVersion"];
                 };
             };
             /** @description Error */

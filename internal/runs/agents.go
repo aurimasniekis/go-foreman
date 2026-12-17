@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -68,6 +69,10 @@ type Assignment struct {
 	Egress []string `json:"egress,omitempty"`
 	// KeepWorkspace asks for an archive of /workspace after the run.
 	KeepWorkspace bool `json:"keep_workspace,omitempty"`
+	// State are the versions of the task's memory and storage the attempt
+	// starts from, by kind, for the kinds the run keeps; 0: none yet. The
+	// agent downloads them before the start.
+	State map[string]int64 `json:"state,omitempty"`
 	// Stop asks the agent to end the attempt with this outcome.
 	Stop *spec.Outcome `json:"stop,omitempty"`
 }
@@ -93,15 +98,20 @@ func (s *Service) Sync(ctx context.Context, a Agent, reports []Report, creds Cre
 			}
 		}
 		rows, err := tx.QueryContext(ctx, `SELECT a.id, r.id, a.number, a.last_event, r.spec, r.stop, r.reason, r.message, a.credential_id,
-			COALESCE(json_extract(r.policy, '$.retention.keep_workspace'), 0)
+			COALESCE(json_extract(r.policy, '$.retention.keep_workspace'), 0), a.state_base
 			FROM run_attempts a JOIN runs r ON r.attempt_id = a.id
 			WHERE a.agent_id = ? AND a.finished_at = 0 AND r.state IN (?, ?, ?, ?, ?)`,
 			a.ID, StateAssigned, StatePreparing, StateStarting, StateRunning, StateFinalizing)
 		out, err = store.Collect(rows, err, func(rs *sql.Rows) (Assignment, error) {
 			var as Assignment
-			var sp, stop, reason, message, cred string
-			if err := rs.Scan(&as.AttemptID, &as.RunID, &as.Attempt, &as.LastEvent, &sp, &stop, &reason, &message, &cred, &as.KeepWorkspace); err != nil {
+			var sp, stop, reason, message, cred, base string
+			if err := rs.Scan(&as.AttemptID, &as.RunID, &as.Attempt, &as.LastEvent, &sp, &stop, &reason, &message, &cred, &as.KeepWorkspace, &base); err != nil {
 				return as, err
+			}
+			if base != "{}" {
+				if err := json.Unmarshal([]byte(base), &as.State); err != nil {
+					return as, err
+				}
 			}
 			if stop != "" {
 				as.Stop = &spec.Outcome{State: stop, Code: reason, Message: message}
@@ -175,16 +185,18 @@ func (s *Service) claim(ctx context.Context, tx *sqlitedb.Tx, a Agent, creds Cre
 		id, task, model string
 		attempt         int64
 		policy          spec.Policy
+		persistence     spec.Persistence
 	}
 	now := tx.NowMillis()
-	rows, err := tx.QueryContext(ctx, `SELECT id, task_id, model, attempt, policy FROM runs WHERE state = ? AND available_at <= ? ORDER BY available_at, id LIMIT 200`, StateQueued, now)
+	rows, err := tx.QueryContext(ctx, `SELECT id, task_id, model, attempt, policy, COALESCE(json_extract(spec, '$.persistence'), '{}')
+		FROM runs WHERE state = ? AND available_at <= ? ORDER BY available_at, id LIMIT 200`, StateQueued, now)
 	waiting, err := store.Collect(rows, err, func(r *sql.Rows) (queued, error) {
 		var q queued
-		var pol string
-		if err := r.Scan(&q.id, &q.task, &q.model, &q.attempt, &pol); err != nil {
+		var pol, pers string
+		if err := r.Scan(&q.id, &q.task, &q.model, &q.attempt, &pol, &pers); err != nil {
 			return q, err
 		}
-		return q, json.Unmarshal([]byte(pol), &q.policy)
+		return q, errors.Join(json.Unmarshal([]byte(pol), &q.policy), json.Unmarshal([]byte(pers), &q.persistence))
 	})
 	if err != nil {
 		return nil, err
@@ -241,8 +253,15 @@ func (s *Service) claim(ctx context.Context, tx *sqlitedb.Tx, a Agent, creds Cre
 			return nil, err
 		}
 		n := q.attempt + 1
-		if _, err := tx.ExecContext(ctx, `INSERT INTO run_attempts (id, run_id, number, agent_id, agent_name, credential_id, state, lease_until, assigned_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, attemptID, q.id, n, a.ID, a.Name, cred, StateAssigned, lease, now); err != nil {
+		// The attempt starts from the newest kept state; it keeps its own
+		// only if that is still the newest when it ends.
+		base, err := bases(ctx, tx, q.task, q.persistence)
+		if err != nil {
+			return nil, err
+		}
+		baseJSON, _ := json.Marshal(base)
+		if _, err := tx.ExecContext(ctx, `INSERT INTO run_attempts (id, run_id, number, agent_id, agent_name, credential_id, state, lease_until, assigned_at, state_base)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, attemptID, q.id, n, a.ID, a.Name, cred, StateAssigned, lease, now, string(baseJSON)); err != nil {
 			return nil, err
 		}
 		if ok, err := store.Changed(ctx, tx, `UPDATE runs SET state = ?, reason = '', message = '', attempt = ?, attempt_id = ?, agent_id = ? WHERE id = ? AND state = ?`,
@@ -535,11 +554,21 @@ func Price(ctx context.Context, q Querier, model string) (money.Price, bool, err
 // Finish ends an attempt with the runner's outcome. The server checks the
 // result again; an attempt that failed for a reason outside the task is
 // tried again while the task's retries allow it.
-func (s *Service) Finish(ctx context.Context, agentID, attemptID string, out spec.Outcome) (Run, error) {
+//
+// A run that keeps memory or storage leaves a new version of each when its
+// outcome and the task allow it and the attempt started from the newest one.
+// problems say why the agent could not send a kind's archive.
+func (s *Service) Finish(ctx context.Context, agentID, attemptID string, out spec.Outcome, problems map[string]string) (Run, error) {
 	var runID string
 	var number int64
 	var final event.RunState
-	err := s.st.Tx(ctx, "run.finish", func(tx *sqlitedb.Tx) error {
+	uploads, err := s.finishing(ctx, agentID, attemptID, problems)
+	if err != nil {
+		return Run{}, err
+	}
+	var notes, made, pruned []string
+	err = s.st.Tx(ctx, "run.finish", func(tx *sqlitedb.Tx) error {
+		notes, made, pruned = nil, nil, nil
 		c, err := s.current(ctx, tx, agentID, attemptID)
 		if err != nil {
 			return err
@@ -580,6 +609,9 @@ func (s *Service) Finish(ctx context.Context, agentID, attemptID string, out spe
 				return err
 			} else if ok {
 				final = event.RunState{State: StateQueued, Reason: ReasonRetry, Message: fmt.Sprintf("Attempt %d ended: %s Trying again in %s.", c.number, out.Message, wait)}
+				if run.Persistence.Enabled() {
+					notes = append(notes, "The memory and storage of the attempt were not kept: it will be tried again.")
+				}
 				_, err := tx.ExecContext(ctx, `UPDATE runs SET state = ?, reason = ?, message = ?, available_at = ?, agent_id = '', stop = '', turns = turns + ? WHERE id = ?`,
 					StateQueued, ReasonRetry, final.Message, now+wait.Milliseconds(), out.Turns, c.runID)
 				if err != nil {
@@ -589,6 +621,9 @@ func (s *Service) Finish(ctx context.Context, agentID, attemptID string, out spe
 			}
 		}
 		final = event.RunState{State: out.State, Reason: out.Code, Message: out.Message}
+		if notes, made, pruned, err = s.saveState(ctx, tx, run, attemptID, out.State, uploads); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, `UPDATE runs SET state = ?, reason = ?, message = ?, finished_at = ?, turns = turns + ?,
 			started_at = CASE WHEN started_at = 0 THEN ? ELSE started_at END WHERE id = ?`,
 			out.State, out.Code, out.Message, now, out.Turns, now, c.runID); err != nil {
@@ -597,9 +632,17 @@ func (s *Service) Finish(ctx context.Context, agentID, attemptID string, out spe
 		return s.st.Notify(ctx, tx, store.Change{Kind: "run", Action: "update", ID: c.runID})
 	})
 	if err != nil {
+		for _, f := range made {
+			_ = os.Remove(f)
+		}
 		return Run{}, err
 	}
+	for _, u := range uploads {
+		_ = os.Remove(u.path) // kept as a version by a link, or not kept
+	}
+	s.removeState(pruned)
 	s.closeTerminal(runID, number)
+	s.stateNotes(ctx, runID, notes)
 	s.appendServer(ctx, runID, final)
 	s.Wake.Publish("", struct{}{})
 	return Find(ctx, s.st.Read(), runID)

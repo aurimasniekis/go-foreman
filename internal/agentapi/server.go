@@ -91,6 +91,9 @@ type TerminalResponse struct {
 // FinishRequest ends an attempt.
 type FinishRequest struct {
 	Outcome spec.Outcome `json:"outcome"`
+	// StateProblems say why the archive of a kind of kept state was not
+	// sent, such as a directory over its limit.
+	StateProblems map[string]string `json:"state_problems,omitempty"`
 }
 
 // Headers of a file upload.
@@ -127,6 +130,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT "+Prefix+"/attempts/{attempt}/files/{category}/{name...}", s.file)
 	mux.HandleFunc("HEAD "+Prefix+"/attempts/{attempt}/files/{category}/{name...}", s.received)
 	mux.HandleFunc("POST "+Prefix+"/attempts/{attempt}/finish", s.finish)
+	mux.HandleFunc("GET "+Prefix+"/attempts/{attempt}/state/{kind}", s.state)
 	mux.HandleFunc(Prefix+"/attempts/{attempt}/llm/{path...}", s.llm)
 	mux.HandleFunc(Prefix+"/attempts/{attempt}/mcp/{server}", s.mcp)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -356,12 +360,29 @@ func (s *Server) finish(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	run, err := s.Runs.Finish(r.Context(), agentOf(r).ID, r.PathValue("attempt"), req.Outcome)
+	run, err := s.Runs.Finish(r.Context(), agentOf(r).ID, r.PathValue("attempt"), req.Outcome, req.StateProblems)
 	if err != nil {
 		s.fail(w, r, "finish", err)
 		return
 	}
 	reply(w, http.StatusOK, run)
+}
+
+// HeaderStateVersion names the version a state download is.
+const HeaderStateVersion = "X-Foreman-State-Version"
+
+// state serves the version of a kind of kept state the attempt starts from.
+func (s *Server) state(w http.ResponseWriter, r *http.Request) {
+	v, f, err := s.Runs.OpenBase(r.Context(), agentOf(r).ID, r.PathValue("attempt"), r.PathValue("kind"))
+	if err != nil {
+		s.fail(w, r, "open kept state", err)
+		return
+	}
+	defer func() { _ = f.Close() }()
+	w.Header().Set("Content-Type", "application/zstd")
+	w.Header().Set(HeaderSHA256, v.SHA256)
+	w.Header().Set(HeaderStateVersion, strconv.FormatInt(v.Version, 10))
+	http.ServeContent(w, r, "", v.CreatedAt, f)
 }
 
 func (s *Server) llm(w http.ResponseWriter, r *http.Request) {

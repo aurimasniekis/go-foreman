@@ -55,6 +55,9 @@ type Env struct {
 	Work, Output string
 	State        string // kept with the run
 	Private      string // memory-backed, for sockets and secrets
+	// Memory and Storage are kept between the task's runs, when
+	// Run.Persistence asks for them.
+	Memory, Storage string
 }
 
 // Stop is the cause a run's context is cancelled with.

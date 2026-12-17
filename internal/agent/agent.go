@@ -34,6 +34,7 @@ import (
 	"github.com/aurimasniekis/go-foreman/internal/runs"
 	"github.com/aurimasniekis/go-foreman/internal/sandbox"
 	"github.com/aurimasniekis/go-foreman/internal/spec"
+	"github.com/aurimasniekis/go-foreman/internal/tarball"
 )
 
 // Agent runs attempts.
@@ -184,6 +185,8 @@ type worker struct {
 	// the server stored.
 	shipMu  sync.Mutex
 	shipped uint64
+	// stateProblems say why kept state was not sent, by kind.
+	stateProblems map[string]string
 }
 
 func (w *worker) requestStop(o spec.Outcome) {
@@ -242,7 +245,7 @@ func (w *worker) run(ctx context.Context) {
 		out = spec.Outcome{State: spec.StateFailed, Code: spec.CodeInternal, Message: "The agent failed: " + err.Error(), Retryable: true}
 	}
 	_ = w.call(ctx, "finish", func() error {
-		_, err := a.Server.Finish(ctx, w.as.AttemptID, out)
+		_, err := a.Server.End(ctx, w.as.AttemptID, agentapi.FinishRequest{Outcome: out, StateProblems: w.stateProblems})
 		return err
 	})
 	w.ended.Store(true)
@@ -279,6 +282,11 @@ func (w *worker) execute(ctx context.Context) (spec.Outcome, error) {
 		return a.Docker.Dial(ctx, w.container, runner.ControlSocket)
 	})
 	defer c.Close()
+	if failed, err := w.restoreState(ctx, c); err != nil {
+		return w.died(ctx, err), nil
+	} else if failed != nil {
+		return *failed, nil
+	}
 	if err := w.start(ctx, c); err != nil {
 		return w.died(ctx, err), nil
 	}
@@ -329,7 +337,94 @@ func (w *worker) execute(ctx context.Context) (spec.Outcome, error) {
 			_ = w.progress(ctx, runs.StateFinalizing, "The workspace could not be kept: "+err.Error(), nil)
 		}
 	}
+	if p := run.Persistence; p.Saves(out.State) {
+		for _, kind := range p.Kinds() {
+			if err := w.uploadState(ctx, c, kind); err != nil {
+				if agentapi.Superseded(err) || ctx.Err() != nil {
+					return spec.Outcome{}, errors.Join(err, ctx.Err())
+				}
+				w.log.Warn("keep the "+kind, "error", err)
+				if w.stateProblems == nil {
+					w.stateProblems = map[string]string{}
+				}
+				w.stateProblems[kind] = err.Error()
+			}
+		}
+	}
 	return out, nil
+}
+
+// restoreState gives the runner, before the start, the memory and storage
+// the attempt starts from. A runner that has started already (the agent was
+// restarted) has them. An outcome means the run cannot start.
+func (w *worker) restoreState(ctx context.Context, c *runner.Client) (*spec.Outcome, error) {
+	p := w.as.Run.Persistence
+	if !p.Enabled() {
+		return nil, nil
+	}
+	var st runner.Status
+	var err error
+	for deadline := time.Now().Add(2 * time.Minute); ; {
+		if st, err = c.Status(ctx); err == nil || time.Now().After(deadline) || ctx.Err() != nil {
+			break
+		}
+		sleep(ctx, 200*time.Millisecond)
+	}
+	if err != nil || st.Phase != runner.PhaseWaiting {
+		return nil, err
+	}
+	for _, kind := range p.Kinds() {
+		if w.as.State[kind] == 0 {
+			continue
+		}
+		bytes, entries := p.Limit(kind)
+		for try := 0; ; try++ {
+			err = w.restoreKind(ctx, c, kind, tarball.Limits{Bytes: bytes, Entries: entries})
+			var refused *runner.Error
+			var missing *agentapi.Error
+			switch {
+			case err == nil:
+			case errors.As(err, &refused) && refused.Status == http.StatusUnprocessableEntity:
+				return &spec.Outcome{State: spec.StateFailed, Code: spec.CodeImageIncompatible, Message: refused.Message}, nil
+			case errors.As(err, &missing) && missing.Status == http.StatusNotFound:
+				// Cleared since the assignment: the run starts without it, and
+				// what it leaves is not kept, as a newer state exists.
+				w.log.Warn("the "+kind+" the attempt starts from is gone", "error", err)
+			case agentapi.Superseded(err) || agentapi.Permanent(err) || ctx.Err() != nil || try == 4:
+				return nil, err
+			default:
+				w.log.Warn("restore the "+kind+" failed; trying again", "error", err)
+				sleep(ctx, agentapi.Retry(try))
+				continue
+			}
+			break
+		}
+	}
+	return nil, nil
+}
+
+func (w *worker) restoreKind(ctx context.Context, c *runner.Client, kind string, lim tarball.Limits) error {
+	body, err := w.agent.Server.State(ctx, w.as.AttemptID, kind)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = body.Close() }()
+	return c.Restore(ctx, kind, lim, body)
+}
+
+// uploadState has the runner archive a kept directory and sends the archive.
+func (w *worker) uploadState(ctx context.Context, c *runner.Client, kind string) error {
+	f, err := c.ArchiveState(ctx, kind)
+	var refused *runner.Error
+	if errors.As(err, &refused) {
+		return errors.New(refused.Message)
+	}
+	if err != nil {
+		return err
+	}
+	return w.call(ctx, "upload the "+kind, func() error {
+		return w.agent.Server.Resume(ctx, w.as.AttemptID, kind, f, func(off int64) (io.ReadCloser, error) { return c.StateFile(ctx, kind, off) })
+	})
 }
 
 // uploadWorkspace has the runner archive /workspace and sends the archive.

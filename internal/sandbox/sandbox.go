@@ -413,7 +413,7 @@ func configure(r Request, agent string, quota bool) (*container.Config, *contain
 		host.StorageOpt = map[string]string{"size": fmt.Sprintf("%dm", r.Spec.DiskMB)}
 	} else {
 		// Volumes take their owner from the image and vanish with the container.
-		for _, dir := range []string{"/workspace", "/output", "/foreman", "/var/lib/foreman"} {
+		for _, dir := range []string{"/workspace", "/output", "/foreman", "/var/lib/foreman", "/memory", "/storage"} {
 			host.Mounts = append(host.Mounts, mount.Mount{Type: mount.TypeVolume, Target: dir})
 		}
 	}

@@ -1,7 +1,6 @@
 package runner
 
 import (
-	"archive/tar"
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
@@ -10,13 +9,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
 	"sync"
 
 	"github.com/aurimasniekis/go-foreman/internal/spec"
+	"github.com/aurimasniekis/go-foreman/internal/tarball"
 )
 
 // ArchiveName is the workspace archive's name, as a run's file.
@@ -35,76 +34,40 @@ type archiver struct {
 // archive writes /workspace into the state directory as a gzip'd tar: files,
 // directories and symbolic links (not followed), in a stable order.
 func archive(ctx context.Context, work, dest string) (spec.File, error) {
-	root, err := os.OpenRoot(work)
+	var gz *gzip.Writer
+	f, _, err := writeArchive(dest, func(w io.Writer) (tarball.Stats, error) {
+		gz, _ = gzip.NewWriterLevel(w, gzip.BestSpeed)
+		st, err := tarball.Write(ctx, work, gz, tarball.Options{Links: true, Limits: tarball.Limits{Bytes: MaxArchive}})
+		if errors.Is(err, tarball.ErrTooLarge) {
+			err = fmt.Errorf("/workspace holds more than %d bytes", MaxArchive)
+		}
+		return st, errors.Join(err, gz.Close())
+	})
 	if err != nil {
 		return spec.File{}, err
 	}
-	defer func() { _ = root.Close() }()
+	f.Name, f.Kind, f.MediaType, f.Description = ArchiveName, "archive", "application/gzip", "The /workspace directory when the run ended"
+	return f, nil
+}
+
+// writeArchive writes an archive next to dest and moves it there once it is
+// complete, and measures what was written.
+func writeArchive(dest string, write func(io.Writer) (tarball.Stats, error)) (spec.File, tarball.Stats, error) {
 	tmp, err := os.CreateTemp(filepath.Dir(dest), ".archive-*")
 	if err != nil {
-		return spec.File{}, err
+		return spec.File{}, tarball.Stats{}, err
 	}
-	defer func() { _ = os.Remove(tmp.Name()) }()
+	defer func() { _ = os.Remove(tmp.Name()) }() //nolint:gosec // a temporary file of our own
 	h := sha256.New()
 	counted := &counter{w: io.MultiWriter(tmp, h)}
-	gz, _ := gzip.NewWriterLevel(counted, gzip.BestSpeed)
-	tw := tar.NewWriter(gz)
-	var total int64
-	err = fs.WalkDir(root.FS(), ".", func(name string, d fs.DirEntry, err error) error {
-		if err != nil || name == "." {
-			return err
-		}
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		info, err := d.Info()
-		if err != nil {
-			return err
-		}
-		link := ""
-		switch {
-		case info.Mode()&fs.ModeSymlink != 0:
-			if link, err = root.Readlink(name); err != nil {
-				return err
-			}
-		case info.IsDir(), info.Mode().IsRegular():
-		default:
-			return nil // devices, sockets and pipes are not kept
-		}
-		hdr, err := tar.FileInfoHeader(info, link)
-		if err != nil {
-			return err
-		}
-		hdr.Name, hdr.Uname, hdr.Gname = name, "", ""
-		if info.IsDir() {
-			hdr.Name += "/"
-		}
-		if err := tw.WriteHeader(hdr); err != nil {
-			return err
-		}
-		if !info.Mode().IsRegular() {
-			return nil
-		}
-		if total += info.Size(); total > MaxArchive {
-			return fmt.Errorf("/workspace holds more than %d bytes", MaxArchive)
-		}
-		f, err := root.Open(name)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = f.Close() }()
-		_, err = io.CopyN(tw, f, info.Size())
-		return err
-	})
-	err = errors.Join(err, tw.Close(), gz.Close(), tmp.Sync(), tmp.Close())
-	if err != nil {
-		return spec.File{}, err
+	st, err := write(counted)
+	if err = errors.Join(err, tmp.Sync(), tmp.Close()); err != nil {
+		return spec.File{}, st, err
 	}
-	if err := os.Rename(tmp.Name(), dest); err != nil {
-		return spec.File{}, err
+	if err := os.Rename(tmp.Name(), dest); err != nil { //nolint:gosec // dest is the runner's own state file
+		return spec.File{}, st, err
 	}
-	return spec.File{Name: ArchiveName, Kind: "archive", MediaType: "application/gzip", Size: counted.n, SHA256: hex.EncodeToString(h.Sum(nil)),
-		Description: "The /workspace directory when the run ended"}, nil
+	return spec.File{Size: counted.n, SHA256: hex.EncodeToString(h.Sum(nil))}, st, nil
 }
 
 type counter struct {

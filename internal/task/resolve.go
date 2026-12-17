@@ -108,6 +108,15 @@ func Resolve(ctx context.Context, q Querier, t Task, input json.RawMessage, meta
 	if err := checkImage(ctx, q, containers, run.Container.Image); err != nil {
 		return fail(err)
 	}
+	if p := s.Persistence; p.Enabled() {
+		run.Persistence = spec.Persistence{Memory: p.Memory, Storage: p.Storage, Save: cmp.Or(p.Save, spec.SaveSuccess)}
+		if p.Storage {
+			run.Persistence.StorageMB = cmp.Or(p.StorageMB, spec.StorageDefaultMB)
+			if m := containers.Maximum.DiskMB; m > 0 {
+				run.Persistence.StorageMB = min(run.Persistence.StorageMB, m)
+			}
+		}
+	}
 	if run.Container.Network.Policy == spec.NetworkFull && !containers.AllowFull {
 		return fail(apperr.New(apperr.CodeInvalid, "full network access is turned off in the settings"))
 	}

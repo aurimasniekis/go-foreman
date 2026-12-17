@@ -265,6 +265,7 @@ func (a *App) routes(info buildinfo.Info) error {
 	httpapi.AddImages(ops, a.Images)
 	httpapi.AddSettings(ops, a.Store)
 	httpapi.AddRuns(ops, a.Runs)
+	httpapi.AddTaskState(ops, a.Runs)
 	httpapi.AddTerminal(ops, a.Runs)
 	httpapi.AddAgents(ops, a.Agents, a.URL())
 	httpapi.AddCredentials(ops, a.Creds)
@@ -285,6 +286,8 @@ func (a *App) routes(info buildinfo.Info) error {
 	api.Handle("GET "+httpapi.Prefix+"/runs/{run}/terminal/stream", httpapi.Can(identity.RunsSensitive).Guard(httpapi.TerminalStream(a.Runs, a.streamGuard, a.log)))
 	api.Handle("GET "+httpapi.Prefix+"/runs/{run}/terminal.cast", httpapi.Can(identity.RunsSensitive).Guard(httpapi.TerminalCast(a.Runs)))
 	api.Handle("GET "+httpapi.Prefix+"/runs/{run}/artifacts/{artifact}/content", httpapi.SignedIn().Guard(httpapi.ArtifactContent(a.Runs)))
+	api.Handle("GET "+httpapi.Prefix+"/tasks/{task}/state/{kind}/versions/{version}/files/{path...}", httpapi.Can(identity.RunsSensitive).Guard(httpapi.StateFileContent(a.Runs)))
+	api.Handle("GET "+httpapi.Prefix+"/tasks/{task}/state/{kind}/versions/{version}/download", httpapi.Can(identity.RunsSensitive).Guard(httpapi.StateDownload(a.Runs)))
 	agentAPI := &agentapi.Server{Agents: a.Agents, Runs: a.Runs, Creds: a.Creds, Log: a.log,
 		MCP: &gateway.MCP{Runs: a.Runs, Servers: a.MCP, Log: a.log}, Broker: &broker.Broker{
 			Runs: a.Runs, Creds: a.Creds, Log: a.log,

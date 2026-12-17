@@ -27,6 +27,7 @@ func harness(run spec.Run, global, own string) string {
 	p("- `/workspace`: your working directory. It is deleted after the run.")
 	p("- `/output`: write result files here.")
 	p("- `/foreman/input.json`: the input of this run, as JSON. `/foreman/task.json`: facts about the run.")
+	persistence(p, run)
 	switch run.Container.Network.Policy {
 	case spec.NetworkFull:
 		p("- The network is available.")
@@ -106,5 +107,19 @@ func result(p func(string, ...any), r spec.Result) {
 	}
 	if r.Type != spec.ResultNone {
 		p("- Only submitted results count. What you write in the conversation is not a result.")
+	}
+}
+
+// persistence says what the run keeps for the task's later runs.
+func persistence(p func(string, ...any), run spec.Run) {
+	keep := "when the run succeeds"
+	if run.Persistence.Save == spec.SaveAlways {
+		keep = "when the run ends, unless it is cancelled"
+	}
+	if run.Persistence.Memory {
+		p("- `/memory`: your memory of this task, kept for its later runs %s. What it holds is what earlier runs remembered.", keep)
+	}
+	if run.Persistence.Storage {
+		p("- `/storage`: files kept for this task's later runs %s, up to %d MB. What was there when this run started is what earlier runs left. Keep there what a later run will need, and nothing else.", keep, run.Persistence.StorageMB)
 	}
 }

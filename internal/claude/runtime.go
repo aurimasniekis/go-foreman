@@ -292,6 +292,27 @@ func (s *session) render(ctx context.Context, reg hooks.Registration) (*settings
 		perm.Deny = append(perm.Deny, settings.PermissionRule(t))
 	}
 	perm.AdditionalDirectories = append(perm.AdditionalDirectories, s.Output, "/foreman")
+	// Kept directories are the runtime's own to read and write, whatever
+	// tools the task allows otherwise.
+	keep := s.Run.Persistence
+	for _, dir := range []struct {
+		on   bool
+		path string
+	}{{keep.Memory, s.Memory}, {keep.Storage, s.Storage}} {
+		if !dir.on || dir.path == "" {
+			continue
+		}
+		perm.AdditionalDirectories = append(perm.AdditionalDirectories, dir.path)
+		for _, tool := range []string{"Read", "Write", "Edit"} {
+			perm.Allow = append(perm.Allow, settings.NewPermissionRule(tool, "/"+dir.path+"/**"))
+		}
+	}
+	// Claude Code's auto memory lives in the kept /memory, or nowhere: a
+	// memory in the disposable container would only mislead the run.
+	p.Session.AutoMemoryEnabled = new(keep.Memory && s.Memory != "")
+	if keep.Memory && s.Memory != "" {
+		p.Session.AutoMemoryDirectory = s.Memory
+	}
 	perm.DefaultMode = settings.ModeDontAsk
 	perm.DisableBypassPermissionsMode = "disable"
 	p.Session.Hooks, p.Session.StatusLine = callbacks.Hooks, callbacks.StatusLine

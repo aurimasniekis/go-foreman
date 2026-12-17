@@ -210,8 +210,37 @@ func (c *Client) put(ctx context.Context, attemptID, category string, f spec.Fil
 
 // Finish ends an attempt.
 func (c *Client) Finish(ctx context.Context, attemptID string, out spec.Outcome) (runs.Run, error) {
+	return c.End(ctx, attemptID, FinishRequest{Outcome: out})
+}
+
+// End ends an attempt and says what it could not send.
+func (c *Client) End(ctx context.Context, attemptID string, req FinishRequest) (runs.Run, error) {
 	var r runs.Run
-	return r, c.post(ctx, attempt(attemptID)+"/finish", FinishRequest{Outcome: out}, &r)
+	return r, c.post(ctx, attempt(attemptID)+"/finish", req, &r)
+}
+
+// State opens the version of a kind of kept state an attempt starts from, as
+// tar.zst. The caller closes it.
+func (c *Client) State(ctx context.Context, attemptID, kind string) (io.ReadCloser, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.url(attempt(attemptID)+"/state/"+url.PathEscape(kind)), nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.Token)
+	res, err := c.HTTP.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if res.StatusCode >= 300 {
+		defer func() { _ = res.Body.Close() }()
+		e := &Error{Status: res.StatusCode}
+		b, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
+		if json.Unmarshal(b, &e.Problem) != nil || e.Code == "" {
+			e.Code, e.Message = http.StatusText(res.StatusCode), strings.TrimSpace(string(b))
+		}
+		return nil, e
+	}
+	return res.Body, nil
 }
 
 // LLM forwards a runner's model request to the server's broker, as the agent.

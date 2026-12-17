@@ -50,11 +50,13 @@ type Dirs struct {
 	Task         string // what the runtime may read about its task
 	State        string // kept until the agent fetched it
 	Private      string // memory-backed
+	// Memory and Storage are kept between a task's runs, when it asks.
+	Memory, Storage string
 }
 
 // DefaultDirs are the paths of the container contract.
 func DefaultDirs() Dirs {
-	return Dirs{Work: "/workspace", Output: "/output", Task: "/foreman", State: "/var/lib/foreman", Private: "/run/foreman"}
+	return Dirs{Work: "/workspace", Output: "/output", Task: "/foreman", State: "/var/lib/foreman", Private: "/run/foreman", Memory: "/memory", Storage: "/storage"}
 }
 
 // Phases of a runner.
@@ -94,6 +96,8 @@ type Runner struct {
 	status  Status
 	results *Results
 	archive archiver
+	kept    kept
+	run     spec.Run
 	stop    context.CancelCauseFunc
 	stopped *spec.Outcome // asked to stop before the start
 }
@@ -209,6 +213,7 @@ func (r *Runner) control(ctx context.Context, redactor *redact.Redactor) http.Ha
 	mux.HandleFunc("GET /v1/events", r.events)
 	mux.HandleFunc("GET /v1/terminal", r.terminalHandler())
 	r.archiveHandlers(mux)
+	r.stateHandlers(mux)
 	mux.HandleFunc("GET /v1/files/{name...}", func(w http.ResponseWriter, q *http.Request) {
 		r.mu.Lock()
 		results := r.results
@@ -320,7 +325,7 @@ func (r *Runner) start(ctx context.Context, in StartRequest) error {
 	if rt == nil {
 		return fmt.Errorf("unknown AI runtime %q", in.Run.Runtime.Name)
 	}
-	r.status.Phase, r.status.RunID = PhaseRunning, in.Run.RunID
+	r.status.Phase, r.status.RunID, r.run = PhaseRunning, in.Run.RunID, in.Run
 	ctx, r.stop = context.WithCancelCause(ctx)
 	if r.stopped != nil {
 		r.stop(&runtime.Stop{Outcome: *r.stopped})
@@ -380,6 +385,11 @@ func (r *Runner) execute(ctx context.Context, rt runtime.Runtime, in StartReques
 	if err := r.writeTask(in.Run); err != nil {
 		return internal(fmt.Errorf("write the task files: %w", err))
 	}
+	for _, kind := range in.Run.Persistence.Kinds() {
+		if err := writable(r.Dirs.Kept(kind)); err != nil {
+			return spec.Outcome{State: spec.StateFailed, Code: spec.CodeImageIncompatible, Message: err.Error()}
+		}
+	}
 	if t := in.Run.Limits.Timeout(); t > 0 {
 		timer := time.AfterFunc(t, func() {
 			r.Stop(spec.Outcome{State: spec.StateTimedOut, Message: "The run reached its time limit of " + t.String() + "."})
@@ -392,6 +402,7 @@ func (r *Runner) execute(ctx context.Context, rt runtime.Runtime, in StartReques
 	return rt.Execute(ctx, runtime.Env{
 		Run: in.Run, Secrets: in.Secrets, Emit: r.emit, Tools: results.Server(), Results: results,
 		Gateway: "http://" + GatewayAddr, Self: r.Self, Work: r.Dirs.Work, Output: r.Dirs.Output, State: r.Dirs.State, Private: r.Dirs.Private,
+		Memory: r.Dirs.Memory, Storage: r.Dirs.Storage,
 	})
 }
 
@@ -431,7 +442,7 @@ func (r *Runner) watchDisk(ctx context.Context, limit int64) {
 		case <-tick.C:
 		}
 		var used int64
-		for _, dir := range []string{r.Dirs.Work, r.Dirs.Output} {
+		for _, dir := range []string{r.Dirs.Work, r.Dirs.Output, r.Dirs.Memory, r.Dirs.Storage} {
 			_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
 				if err != nil {
 					return nil //nolint:nilerr // files vanish while the runtime works
