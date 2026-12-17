@@ -13,7 +13,7 @@ import { Segmented } from '@/components/ui/segmented'
 import { StatTile } from '@/components/ui/stat-tile'
 import { niceScale, plural } from '@/features/home/home'
 import { browserZone } from '@/features/triggers/triggers'
-import { agentsQuery, credentialsQuery, tasksQuery, usageQuery, type UsageParams } from '@/lib/api/queries'
+import { usageQuery, type UsageParams } from '@/lib/api/queries'
 import { formatCount, formatTokens } from '@/lib/format'
 import { useIsMobile } from '@/lib/platform'
 import { useCan } from '@/lib/session'
@@ -29,6 +29,7 @@ import {
   bucketLabel,
   chartSummary,
   estimate,
+  filterKey,
   filterName,
   filtersOf,
   groupName,
@@ -56,7 +57,7 @@ export function UsageView({ search, onSearch }: { search: UsageSearch; onSearch:
   const filters = filtersOf(search)
   const params: UsageParams = { range, group, tz: zone, ...filters }
   const q = useQuery({ ...usageQuery(params), placeholderData: keepPreviousData })
-  const names = useFilterNames(search)
+  const names = useFilterNames(q.data)
   const mobile = useIsMobile()
   const filtered = Object.keys(filters).length > 0
   const report = q.data
@@ -124,27 +125,20 @@ function Loading() {
 }
 
 /**
- * useFilterNames names the IDs an active filter can hold: from every usage
- * report already loaded, then from the lists of tasks, credentials and agents
- * the session may read.
+ * useFilterNames names the values active filters hold. Each report names its
+ * own filters; while a new one loads, the names come from reports already
+ * loaded, which also named their rows.
  */
-function useFilterNames(search: UsageSearch): Map<string, string> {
+function useFilterNames(report: UsageReport | undefined): Map<string, string> {
   const qc = useQueryClient()
-  const canTasks = useCan('tasks:read')
-  const canCredentials = useCan('credentials:read')
-  const canAgents = useCan('agents:read')
-  const tasks = useQuery({ ...tasksQuery, enabled: canTasks && !!search.task })
-  const credentials = useQuery({ ...credentialsQuery, enabled: canCredentials && !!search.credential })
-  const agents = useQuery({ ...agentsQuery, enabled: canAgents && !!search.agent })
   const names = new Map<string, string>()
-  for (const t of tasks.data ?? []) names.set(`task:${t.id}`, t.spec.name)
-  for (const c of credentials.data ?? []) names.set(`credential:${c.id}`, c.name)
-  for (const a of agents.data ?? []) names.set(`agent:${a.id}`, a.name)
   for (const [key, data] of qc.getQueriesData<UsageReport>({ queryKey: ['runs', 'usage'] })) {
     const g = (key[2] as UsageParams | undefined)?.group
-    if (!g || !data) continue
-    for (const row of data.groups ?? []) if (row.key) names.set(`${g}:${row.key}`, row.name)
+    if (!data) continue
+    if (g) for (const row of data.groups ?? []) if (row.key) names.set(`${g}:${row.key}`, row.name)
+    for (const f of data.filters ?? []) names.set(`${f.group}:${f.key}`, f.name)
   }
+  for (const f of report?.filters ?? []) names.set(`${f.group}:${f.key}`, f.name)
   return names
 }
 
@@ -301,7 +295,14 @@ function UsageTable({ report, search, onSearch }: { report: UsageReport; search:
   const active = search[group]
   const num = (v: (g: UsageGroup) => number) => (g: UsageGroup) => formatCount(v(g))
   const columns: Column<UsageGroup>[] = [
-    { id: 'name', header: noun, cell: (g) => <NameCell row={g} group={group} active={active === g.key} onFilter={() => onSearch(toggleFilter(search, group, g.key))} /> },
+    {
+      id: 'name',
+      header: noun,
+      cell: (g) => {
+        const value = filterKey(group, g)
+        return <NameCell row={g} group={group} active={value !== undefined && active === value} onFilter={value === undefined ? undefined : () => onSearch(toggleFilter(search, group, value))} />
+      },
+    },
     { id: 'tokens', header: 'Tokens', width: '6.75rem', align: 'right', className: 'tabular font-medium text-primary', cell: num((g) => g.tokens) },
     { id: 'input', header: 'Input', width: '7rem', align: 'right', from: 'md', className: 'tabular', cell: num((g) => g.input) },
     { id: 'output', header: 'Output', width: '7rem', align: 'right', from: 'md', className: 'tabular', cell: num((g) => g.output) },
@@ -324,15 +325,15 @@ function UsageTable({ report, search, onSearch }: { report: UsageReport; search:
       ),
     },
   ]
-  return <DataTable label={`Usage by ${groupNoun(group)}`} columns={columns} rows={report.groups ?? []} rowId={(g) => g.key || '(none)'} selectedId={active} rowHeight={52} />
+  return <DataTable label={`Usage by ${groupNoun(group)}`} columns={columns} rows={report.groups ?? []} rowId={(g) => g.key || 'none'} selectedId={active} rowHeight={52} />
 }
 
 /**
- * NameCell names a row and filters by it. Usage with no task, credential or
- * agent cannot be filtered by. On narrower screens the figures without a
+ * NameCell names a row and filters by it. A row without a key filters by
+ * "none" where the API accepts it. On narrower screens the figures without a
  * column of their own are written under the name.
  */
-function NameCell({ row, group, active, onFilter }: { row: UsageGroup; group: GroupKey; active: boolean; onFilter: () => void }) {
+function NameCell({ row, group, active, onFilter }: { row: UsageGroup; group: GroupKey; active: boolean; onFilter?: () => void }) {
   const name = groupName(group, row)
   const mono = group === 'model' || (row.deleted && row.name === row.key)
   const counts = `${plural(row.requests, 'request')} · ${plural(row.runs, 'run')}`
@@ -341,7 +342,7 @@ function NameCell({ row, group, active, onFilter }: { row: UsageGroup; group: Gr
   return (
     <div className="flex min-w-0 flex-col py-1">
       <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-        {row.key === '' ? (
+        {!onFilter ? (
           <span className="text-muted">{name}</span>
         ) : (
           <button

@@ -1724,6 +1724,29 @@ components:
         - tokens
         - total
       type: object
+    RunsUsageFilter:
+      additionalProperties: false
+      properties:
+        deleted:
+          type: boolean
+        group:
+          enum:
+            - task
+            - credential
+            - model
+            - agent
+            - trigger
+          type: string
+        key:
+          description: The value asked for; none for usage without one
+          type: string
+        name:
+          type: string
+      required:
+        - group
+        - key
+        - name
+      type: object
     RunsUsageGroup:
       additionalProperties: false
       properties:
@@ -1791,6 +1814,12 @@ components:
           type:
             - array
             - "null"
+        filters:
+          items:
+            $ref: "#/components/schemas/RunsUsageFilter"
+          type:
+            - array
+            - "null"
         from:
           format: date-time
           type: string
@@ -1823,6 +1852,7 @@ components:
         - groups
         - series
         - buckets
+        - filters
       type: object
     RunsUsageTotals:
       additionalProperties: false
@@ -5549,12 +5579,12 @@ paths:
           schema:
             description: Only this task's usage (its ID)
             type: string
-        - description: Only this credential's usage (its ID)
+        - description: "Only this credential's usage (its ID); none: usage with no credential"
           explode: false
           in: query
           name: credential
           schema:
-            description: Only this credential's usage (its ID)
+            description: "Only this credential's usage (its ID); none: usage with no credential"
             type: string
         - description: Only this model's usage
           explode: false
@@ -5563,12 +5593,12 @@ paths:
           schema:
             description: Only this model's usage
             type: string
-        - description: Only usage of runs on this agent (its ID)
+        - description: "Only usage of runs on this agent (its ID); none: usage with no agent"
           explode: false
           in: query
           name: agent
           schema:
-            description: Only usage of runs on this agent (its ID)
+            description: "Only usage of runs on this agent (its ID); none: usage with no agent"
             type: string
         - description: "Only usage of runs started this way: manual, rerun, schedule, webhook or pulse"
           explode: false

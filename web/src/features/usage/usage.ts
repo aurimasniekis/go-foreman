@@ -85,15 +85,25 @@ export function groupName(group: GroupKey, g: Pick<UsageGroup, 'key' | 'name'>):
   return g.name || g.key
 }
 
+/**
+ * filterKey is the filter value a row stands for: its key, or "none" for the
+ * usage of no credential or no agent. Other rows without a key cannot filter.
+ */
+export function filterKey(group: GroupKey, g: Pick<UsageGroup, 'key'>): string | undefined {
+  if (g.key !== '') return g.key
+  return group === 'credential' || group === 'agent' ? 'none' : undefined
+}
+
 /** The noun of a grouping in a sentence: "by task". */
 export const groupNoun = (g: GroupKey) => GROUPS.find((x) => x.value === g)!.label.toLowerCase()
 
 /**
- * filterName names an active filter for its chip, from names seen in reports
- * or the lists the session may read, else its key.
+ * filterName names an active filter for its chip, from the names reports gave
+ * for their filters and rows, else its key.
  */
 export function filterName(key: GroupKey, value: string, names: Map<string, string>): string {
   if (key === 'trigger') return triggerLabel(value)
+  if (value === 'none') return 'None'
   return names.get(`${key}:${value}`) ?? value
 }
 

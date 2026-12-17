@@ -48,9 +48,20 @@ func TestUsage(t *testing.T) {
 			t.Fatalf("by %s: %+v", group, u.Groups)
 		}
 	}
-	r.admin.Want(http.StatusOK, "GET", "/api/v1/usage?group=model&model=claude-haiku-4-5", nil, &u)
+	r.admin.Want(http.StatusOK, "GET", "/api/v1/usage?group=task", nil, &u)
+	task := u.Groups[0].Key
+	r.admin.Want(http.StatusOK, "GET", "/api/v1/usage?group=model&model=claude-haiku-4-5&task="+task, nil, &u)
 	if u.Totals.Tokens != 1130 || len(u.Groups) != 1 {
 		t.Fatalf("one model: %+v", u.Totals)
+	}
+	// The report names its filters.
+	if len(u.Filters) != 2 || u.Filters[0].Group != "task" || u.Filters[0].Name != "Parse feed" || u.Filters[1].Name != "claude-haiku-4-5" {
+		t.Fatalf("filters: %+v", u.Filters)
+	}
+	// "none" matches usage without a credential: there is none here.
+	r.admin.Want(http.StatusOK, "GET", "/api/v1/usage?credential=none", nil, &u)
+	if u.Totals.Tokens != 0 || len(u.Filters) != 1 || u.Filters[0].Name != "None" {
+		t.Fatalf("no credential: %+v %+v", u.Totals, u.Filters)
 	}
 	r.admin.Want(http.StatusOK, "GET", "/api/v1/usage?task=tsk_none", nil, &u)
 	if u.Totals.Tokens != 0 || len(u.Groups) != 0 || len(u.Buckets) != 7 {

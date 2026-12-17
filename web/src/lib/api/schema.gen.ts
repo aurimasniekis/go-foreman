@@ -1998,6 +1998,14 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        RunsUsageFilter: {
+            deleted?: boolean;
+            /** @enum {string} */
+            group: "task" | "credential" | "model" | "agent" | "trigger";
+            /** @description The value asked for; none for usage without one */
+            key: string;
+            name: string;
+        };
         RunsUsageGroup: {
             /** Format: int64 */
             cache_read: number;
@@ -2035,6 +2043,7 @@ export interface components {
             /** @enum {string} */
             bucket: "hour" | "day";
             buckets: components["schemas"]["RunsUsageBucket"][] | null;
+            filters: components["schemas"]["RunsUsageFilter"][] | null;
             /** Format: date-time */
             from: string;
             group: string;
@@ -4948,11 +4957,11 @@ export interface operations {
                 tz?: string;
                 /** @description Only this task's usage (its ID) */
                 task?: string;
-                /** @description Only this credential's usage (its ID) */
+                /** @description Only this credential's usage (its ID); none: usage with no credential */
                 credential?: string;
                 /** @description Only this model's usage */
                 model?: string;
-                /** @description Only usage of runs on this agent (its ID) */
+                /** @description Only usage of runs on this agent (its ID); none: usage with no agent */
                 agent?: string;
                 /** @description Only usage of runs started this way: manual, rerun, schedule, webhook or pulse */
                 trigger?: string;

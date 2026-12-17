@@ -5,6 +5,7 @@ import {
   bucketLabel,
   chartSummary,
   estimate,
+  filterKey,
   filterName,
   filtersOf,
   groupName,
@@ -37,6 +38,7 @@ const report = (over: Partial<UsageReport> = {}): UsageReport => ({
   to: '2026-12-17T12:00:00Z',
   bucket: 'day',
   group: 'task',
+  filters: [],
   totals: { tokens: 600, input: 600, output: 0, cache_read: 0, cache_write: 0, requests: 3, runs: 3, cost: '0.30', cost_complete: true },
   groups: [group('tsk_b', 'Zeta report', 300), group('tsk_a', 'Alpha feed', 200), group('tsk_c', 'Mid task', 100)],
   series: ['tsk_b', 'tsk_a'],
@@ -79,6 +81,15 @@ describe('filters', () => {
     expect(filterName('task', 'tsk_1', names)).toBe('Parse feed')
     expect(filterName('credential', 'crd_1', names)).toBe('crd_1')
     expect(filterName('trigger', 'manual', names)).toBe('Started by hand')
+    expect(filterName('credential', 'none', names)).toBe('None')
+  })
+
+  it('filters by "none" only where the API can', () => {
+    expect(filterKey('task', { key: 'tsk_1' })).toBe('tsk_1')
+    expect(filterKey('credential', { key: '' })).toBe('none')
+    expect(filterKey('agent', { key: '' })).toBe('none')
+    expect(filterKey('task', { key: '' })).toBeUndefined()
+    expect(filterKey('model', { key: '' })).toBeUndefined()
   })
 })
 

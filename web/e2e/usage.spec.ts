@@ -192,6 +192,11 @@ test('Usage splits tokens and cost by task, credential, model, agent and trigger
     await pick(page, 'Group by', 'Trigger')
     await expect(page.getByRole('table', { name: 'Usage by trigger' }).getByRole('row').nth(1)).toContainText('Started by hand')
 
+    // Usage without a credential is a filter too; nothing here had none.
+    await page.goto('/usage?group=model&credential=none')
+    await expect(page.getByRole('list', { name: 'Filters' })).toContainText('Credential: None')
+    await expect(page.getByText('No usage matches these filters')).toBeVisible()
+
     // A filter nothing matches.
     await page.goto('/usage?group=model&trigger=webhook')
     await expect(page.getByRole('list', { name: 'Filters' })).toContainText('Trigger: Webhook')

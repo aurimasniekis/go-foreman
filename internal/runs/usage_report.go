@@ -41,9 +41,9 @@ type UsageQuery struct {
 	Group      string `query:"group" enum:"task,credential,model,agent,trigger" default:"task" doc:"What the chart and the table are split by"`
 	TZ         string `query:"tz" doc:"IANA time zone the days follow, such as Europe/Vilnius; default UTC"`
 	Task       string `query:"task" doc:"Only this task's usage (its ID)"`
-	Credential string `query:"credential" doc:"Only this credential's usage (its ID)"`
+	Credential string `query:"credential" doc:"Only this credential's usage (its ID); none: usage with no credential"`
 	Model      string `query:"model" doc:"Only this model's usage"`
-	Agent      string `query:"agent" doc:"Only usage of runs on this agent (its ID)"`
+	Agent      string `query:"agent" doc:"Only usage of runs on this agent (its ID); none: usage with no agent"`
 	Trigger    string `query:"trigger" doc:"Only usage of runs started this way: manual, rerun, schedule, webhook or pulse"`
 }
 
@@ -85,6 +85,14 @@ type UsageGroup struct {
 	UsageTotals
 }
 
+// UsageFilter is a filter the report applied.
+type UsageFilter struct {
+	Group   string `json:"group" enum:"task,credential,model,agent,trigger"`
+	Key     string `json:"key" doc:"The value asked for; none for usage without one"`
+	Name    string `json:"name"`
+	Deleted bool   `json:"deleted,omitempty"`
+}
+
 // UsageBucket is one bar of the chart.
 type UsageBucket struct {
 	Start time.Time `json:"start"`
@@ -106,6 +114,9 @@ type UsageReport struct {
 	// tokens, then other.
 	Series  []string      `json:"series" doc:"Keys of the groups the chart shows apart, most tokens first; buckets add one more for everything else"`
 	Buckets []UsageBucket `json:"buckets"`
+	// Filters name the filters asked for, so a page can label them without
+	// reading the task, credential or agent lists.
+	Filters []UsageFilter `json:"filters"`
 }
 
 // Usage sums model usage over a period, by the chosen grouping, with days in
@@ -120,7 +131,7 @@ func (s *Service) Usage(ctx context.Context, q UsageQuery, loc *time.Location, n
 	if !ok {
 		return UsageReport{}, apperr.New(apperr.CodeInvalid, "unknown grouping %q", q.Group)
 	}
-	r := UsageReport{To: now.UTC(), Group: q.Group, Bucket: "day", Groups: []UsageGroup{}, Series: []string{}, Buckets: []UsageBucket{}}
+	r := UsageReport{To: now.UTC(), Group: q.Group, Bucket: "day", Groups: []UsageGroup{}, Series: []string{}, Buckets: []UsageBucket{}, Filters: []UsageFilter{}}
 	var starts []time.Time
 	if days == 1 {
 		r.Bucket = "hour"
@@ -145,10 +156,26 @@ func (s *Service) Usage(ctx context.Context, q UsageQuery, loc *time.Location, n
 	}
 
 	where, args := []string{"hour >= ?"}, []any{r.From.UnixMilli() / 3_600_000 * 3_600_000}
-	for c, v := range map[string]string{"task_id": q.Task, "credential_id": q.Credential, "model": q.Model, "agent_id": q.Agent, "trigger_kind": q.Trigger} {
-		if v != "" {
-			where, args = append(where, c+" = ?"), append(args, v)
+	for _, f := range []struct{ group, value string }{
+		{GroupTask, q.Task}, {GroupCredential, q.Credential}, {GroupModel, q.Model}, {GroupAgent, q.Agent}, {GroupTrigger, q.Trigger},
+	} {
+		if f.value == "" {
+			continue
 		}
+		value := f.value
+		// Only credentials and agents can be missing from usage.
+		if value == "none" && (f.group == GroupCredential || f.group == GroupAgent) {
+			value = ""
+		}
+		where, args = append(where, usageColumn[f.group]+" = ?"), append(args, value)
+		uf := UsageFilter{Group: f.group, Key: f.value, Name: "None"}
+		if value != "" {
+			var err error
+			if uf.Name, uf.Deleted, err = s.usageName(ctx, f.group, value); err != nil {
+				return r, err
+			}
+		}
+		r.Filters = append(r.Filters, uf)
 	}
 	cond := strings.Join(where, " AND ")
 	db := s.st.Read()
