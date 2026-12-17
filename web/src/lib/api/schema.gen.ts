@@ -231,7 +231,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Get an approved image
+         * @description Requires `settings:read`.
+         */
+        get: operations["get-image"];
         /**
          * Change an approved image
          * @description Requires `settings:manage`.
@@ -1387,14 +1391,14 @@ export interface components {
         SettingsRetention: {
             /**
              * Format: int64
-             * @description Submitted results
+             * @description Days to keep submitted results; 0: the default, -1: forever
              */
             artifacts_days?: number;
             /** @description Archive /workspace after the run */
             keep_workspace?: boolean;
             /**
              * Format: int64
-             * @description Events, transcript and terminal recording
+             * @description Days to keep events, transcript and terminal recording; 0: the default, -1: forever
              */
             logs_days?: number;
             /**
@@ -1404,7 +1408,7 @@ export interface components {
             runs_days: number;
             /**
              * Format: int64
-             * @description Archive of /workspace, when one is kept
+             * @description Days to keep the archive of /workspace, when one is kept; 0: the default, -1: forever
              */
             workspace_days?: number;
         };
@@ -1514,19 +1518,19 @@ export interface components {
         SpecRetention: {
             /**
              * Format: int64
-             * @description Submitted results
+             * @description Days to keep submitted results; 0: the default, -1: forever
              */
             artifacts_days?: number;
             /** @description Archive /workspace after the run */
             keep_workspace?: boolean;
             /**
              * Format: int64
-             * @description Events, transcript and terminal recording
+             * @description Days to keep events, transcript and terminal recording; 0: the default, -1: forever
              */
             logs_days?: number;
             /**
              * Format: int64
-             * @description Archive of /workspace, when one is kept
+             * @description Days to keep the archive of /workspace, when one is kept; 0: the default, -1: forever
              */
             workspace_days?: number;
         };
@@ -2181,10 +2185,45 @@ export interface operations {
             };
         };
     };
-    "update-image": {
+    "get-image": {
         parameters: {
             query?: never;
             header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImagesImage"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "update-image": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Entity tag of the resource version this update is based on */
+                "If-Match"?: string;
+            };
             path: {
                 id: string;
             };

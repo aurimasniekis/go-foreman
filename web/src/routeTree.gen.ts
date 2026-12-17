@@ -18,9 +18,13 @@ import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings.ind
 import { Route as AppSettingsAgentsRouteImport } from './routes/_app/settings.agents'
 import { Route as AppSettingsAuditRouteImport } from './routes/_app/settings.audit'
 import { Route as AppSettingsAuthenticationRouteImport } from './routes/_app/settings.authentication'
+import { Route as AppSettingsContainersRouteImport } from './routes/_app/settings.containers'
 import { Route as AppSettingsCredentialsRouteImport } from './routes/_app/settings.credentials'
 import { Route as AppSettingsGeneralRouteImport } from './routes/_app/settings.general'
 import { Route as AppSettingsHealthRouteImport } from './routes/_app/settings.health'
+import { Route as AppSettingsImagesRouteImport } from './routes/_app/settings.images'
+import { Route as AppSettingsRetentionRouteImport } from './routes/_app/settings.retention'
+import { Route as AppSettingsRunsRouteImport } from './routes/_app/settings.runs'
 import { Route as AppSettingsTokensRouteImport } from './routes/_app/settings.tokens'
 import { Route as AppSettingsUsersRouteImport } from './routes/_app/settings.users'
 import { Route as AppTasksIndexRouteImport } from './routes/_app/tasks.index'
@@ -74,6 +78,11 @@ const AppSettingsAuthenticationRoute =
     path: '/authentication',
     getParentRoute: () => AppSettingsRoute,
   } as any)
+const AppSettingsContainersRoute = AppSettingsContainersRouteImport.update({
+  id: '/containers',
+  path: '/containers',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
 const AppSettingsCredentialsRoute = AppSettingsCredentialsRouteImport.update({
   id: '/credentials',
   path: '/credentials',
@@ -87,6 +96,21 @@ const AppSettingsGeneralRoute = AppSettingsGeneralRouteImport.update({
 const AppSettingsHealthRoute = AppSettingsHealthRouteImport.update({
   id: '/health',
   path: '/health',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsImagesRoute = AppSettingsImagesRouteImport.update({
+  id: '/images',
+  path: '/images',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsRetentionRoute = AppSettingsRetentionRouteImport.update({
+  id: '/retention',
+  path: '/retention',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsRunsRoute = AppSettingsRunsRouteImport.update({
+  id: '/runs',
+  path: '/runs',
   getParentRoute: () => AppSettingsRoute,
 } as any)
 const AppSettingsTokensRoute = AppSettingsTokensRouteImport.update({
@@ -133,9 +157,13 @@ export interface FileRoutesByFullPath {
   '/settings/agents': typeof AppSettingsAgentsRoute
   '/settings/audit': typeof AppSettingsAuditRoute
   '/settings/authentication': typeof AppSettingsAuthenticationRoute
+  '/settings/containers': typeof AppSettingsContainersRoute
   '/settings/credentials': typeof AppSettingsCredentialsRoute
   '/settings/general': typeof AppSettingsGeneralRoute
   '/settings/health': typeof AppSettingsHealthRoute
+  '/settings/images': typeof AppSettingsImagesRoute
+  '/settings/retention': typeof AppSettingsRetentionRoute
+  '/settings/runs': typeof AppSettingsRunsRoute
   '/settings/tokens': typeof AppSettingsTokensRoute
   '/settings/users': typeof AppSettingsUsersRoute
   '/tasks/new': typeof AppTasksNewRoute
@@ -152,9 +180,13 @@ export interface FileRoutesByTo {
   '/settings/agents': typeof AppSettingsAgentsRoute
   '/settings/audit': typeof AppSettingsAuditRoute
   '/settings/authentication': typeof AppSettingsAuthenticationRoute
+  '/settings/containers': typeof AppSettingsContainersRoute
   '/settings/credentials': typeof AppSettingsCredentialsRoute
   '/settings/general': typeof AppSettingsGeneralRoute
   '/settings/health': typeof AppSettingsHealthRoute
+  '/settings/images': typeof AppSettingsImagesRoute
+  '/settings/retention': typeof AppSettingsRetentionRoute
+  '/settings/runs': typeof AppSettingsRunsRoute
   '/settings/tokens': typeof AppSettingsTokensRoute
   '/settings/users': typeof AppSettingsUsersRoute
   '/tasks/new': typeof AppTasksNewRoute
@@ -174,9 +206,13 @@ export interface FileRoutesById {
   '/_app/settings/agents': typeof AppSettingsAgentsRoute
   '/_app/settings/audit': typeof AppSettingsAuditRoute
   '/_app/settings/authentication': typeof AppSettingsAuthenticationRoute
+  '/_app/settings/containers': typeof AppSettingsContainersRoute
   '/_app/settings/credentials': typeof AppSettingsCredentialsRoute
   '/_app/settings/general': typeof AppSettingsGeneralRoute
   '/_app/settings/health': typeof AppSettingsHealthRoute
+  '/_app/settings/images': typeof AppSettingsImagesRoute
+  '/_app/settings/retention': typeof AppSettingsRetentionRoute
+  '/_app/settings/runs': typeof AppSettingsRunsRoute
   '/_app/settings/tokens': typeof AppSettingsTokensRoute
   '/_app/settings/users': typeof AppSettingsUsersRoute
   '/_app/tasks/new': typeof AppTasksNewRoute
@@ -196,9 +232,13 @@ export interface FileRouteTypes {
     | '/settings/agents'
     | '/settings/audit'
     | '/settings/authentication'
+    | '/settings/containers'
     | '/settings/credentials'
     | '/settings/general'
     | '/settings/health'
+    | '/settings/images'
+    | '/settings/retention'
+    | '/settings/runs'
     | '/settings/tokens'
     | '/settings/users'
     | '/tasks/new'
@@ -215,9 +255,13 @@ export interface FileRouteTypes {
     | '/settings/agents'
     | '/settings/audit'
     | '/settings/authentication'
+    | '/settings/containers'
     | '/settings/credentials'
     | '/settings/general'
     | '/settings/health'
+    | '/settings/images'
+    | '/settings/retention'
+    | '/settings/runs'
     | '/settings/tokens'
     | '/settings/users'
     | '/tasks/new'
@@ -236,9 +280,13 @@ export interface FileRouteTypes {
     | '/_app/settings/agents'
     | '/_app/settings/audit'
     | '/_app/settings/authentication'
+    | '/_app/settings/containers'
     | '/_app/settings/credentials'
     | '/_app/settings/general'
     | '/_app/settings/health'
+    | '/_app/settings/images'
+    | '/_app/settings/retention'
+    | '/_app/settings/runs'
     | '/_app/settings/tokens'
     | '/_app/settings/users'
     | '/_app/tasks/new'
@@ -319,6 +367,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsAuthenticationRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/_app/settings/containers': {
+      id: '/_app/settings/containers'
+      path: '/containers'
+      fullPath: '/settings/containers'
+      preLoaderRoute: typeof AppSettingsContainersRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
     '/_app/settings/credentials': {
       id: '/_app/settings/credentials'
       path: '/credentials'
@@ -338,6 +393,27 @@ declare module '@tanstack/react-router' {
       path: '/health'
       fullPath: '/settings/health'
       preLoaderRoute: typeof AppSettingsHealthRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/images': {
+      id: '/_app/settings/images'
+      path: '/images'
+      fullPath: '/settings/images'
+      preLoaderRoute: typeof AppSettingsImagesRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/retention': {
+      id: '/_app/settings/retention'
+      path: '/retention'
+      fullPath: '/settings/retention'
+      preLoaderRoute: typeof AppSettingsRetentionRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/runs': {
+      id: '/_app/settings/runs'
+      path: '/runs'
+      fullPath: '/settings/runs'
+      preLoaderRoute: typeof AppSettingsRunsRouteImport
       parentRoute: typeof AppSettingsRoute
     }
     '/_app/settings/tokens': {
@@ -396,9 +472,13 @@ interface AppSettingsRouteChildren {
   AppSettingsAgentsRoute: typeof AppSettingsAgentsRoute
   AppSettingsAuditRoute: typeof AppSettingsAuditRoute
   AppSettingsAuthenticationRoute: typeof AppSettingsAuthenticationRoute
+  AppSettingsContainersRoute: typeof AppSettingsContainersRoute
   AppSettingsCredentialsRoute: typeof AppSettingsCredentialsRoute
   AppSettingsGeneralRoute: typeof AppSettingsGeneralRoute
   AppSettingsHealthRoute: typeof AppSettingsHealthRoute
+  AppSettingsImagesRoute: typeof AppSettingsImagesRoute
+  AppSettingsRetentionRoute: typeof AppSettingsRetentionRoute
+  AppSettingsRunsRoute: typeof AppSettingsRunsRoute
   AppSettingsTokensRoute: typeof AppSettingsTokensRoute
   AppSettingsUsersRoute: typeof AppSettingsUsersRoute
   AppSettingsIndexRoute: typeof AppSettingsIndexRoute
@@ -408,9 +488,13 @@ const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsAgentsRoute: AppSettingsAgentsRoute,
   AppSettingsAuditRoute: AppSettingsAuditRoute,
   AppSettingsAuthenticationRoute: AppSettingsAuthenticationRoute,
+  AppSettingsContainersRoute: AppSettingsContainersRoute,
   AppSettingsCredentialsRoute: AppSettingsCredentialsRoute,
   AppSettingsGeneralRoute: AppSettingsGeneralRoute,
   AppSettingsHealthRoute: AppSettingsHealthRoute,
+  AppSettingsImagesRoute: AppSettingsImagesRoute,
+  AppSettingsRetentionRoute: AppSettingsRetentionRoute,
+  AppSettingsRunsRoute: AppSettingsRunsRoute,
   AppSettingsTokensRoute: AppSettingsTokensRoute,
   AppSettingsUsersRoute: AppSettingsUsersRoute,
   AppSettingsIndexRoute: AppSettingsIndexRoute,

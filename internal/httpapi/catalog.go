@@ -26,12 +26,17 @@ func AddImages(ops *Operations, imgs *images.Service) {
 		func(ctx context.Context, in *struct{ Body images.Input }) (*Versioned[images.Image], error) {
 			return versioned(imgs.Create(ctx, in.Body))
 		})
+	Add(ops, huma.Operation{OperationID: "get-image", Method: http.MethodGet, Path: "/images/{id}", Summary: "Get an approved image", Tags: tags}, read,
+		func(ctx context.Context, in *ByID) (*Versioned[images.Image], error) {
+			return versioned(imgs.Get(ctx, in.ID))
+		})
 	Add(ops, huma.Operation{OperationID: "update-image", Method: http.MethodPut, Path: "/images/{id}", Summary: "Change an approved image", Tags: tags}, manage,
 		func(ctx context.Context, in *struct {
 			ByID
+			humakit.IfMatchInput
 			Body images.Input
 		}) (*Versioned[images.Image], error) {
-			return versioned(imgs.Update(ctx, in.ID, in.Body))
+			return versioned(imgs.Update(ctx, in.ID, in.Body, matches[images.Image](in.IfMatchInput)))
 		})
 	Add(ops, huma.Operation{OperationID: "delete-image", Method: http.MethodDelete, Path: "/images/{id}", Summary: "Remove an approved image", Tags: tags}, manage,
 		func(ctx context.Context, in *ByID) (*struct{}, error) { return nil, imgs.Delete(ctx, in.ID) })

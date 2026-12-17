@@ -129,9 +129,18 @@ func (s *Service) Create(ctx context.Context, in Input) (Image, error) {
 }
 
 // Update changes an image. Tasks that name its old reference keep it.
-func (s *Service) Update(ctx context.Context, id string, in Input) (Image, error) {
+func (s *Service) Update(ctx context.Context, id string, in Input, match func(Image) error) (Image, error) {
 	if err := check(&in); err != nil {
 		return Image{}, err
+	}
+	if match != nil {
+		cur, err := s.Get(ctx, id)
+		if err != nil {
+			return Image{}, err
+		}
+		if err := match(cur); err != nil {
+			return Image{}, err
+		}
 	}
 	err := s.st.Tx(ctx, "image.update", func(tx *sqlitedb.Tx) error {
 		ok, err := store.Changed(ctx, tx, `UPDATE images SET ref = ?, name = ?, description = ?, is_default = max(is_default, ?), updated_at = ? WHERE id = ?`,

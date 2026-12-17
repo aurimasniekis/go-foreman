@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
-import { Activity, Info, KeyRound, LockKeyhole, ScrollText, Server, ShieldCheck, Users } from 'lucide-react'
+import { Activity, Archive, Container, Gauge, Info, KeyRound, LockKeyhole, ScrollText, Server, ShieldCheck, ShieldHalf, Users } from 'lucide-react'
 import type { FileRouteTypes } from '@/routeTree.gen'
 import type { Permission } from '@/lib/session'
 
@@ -48,6 +48,36 @@ export const settingsPages: SettingsEntry[] = [
     description: 'AI provider keys and tokens for runs',
     keywords: ['anthropic', 'claude', 'api key', 'oauth', 'setup-token', 'secrets', 'provider'],
   },
+  {
+    id: 'images',
+    to: '/settings/images',
+    label: 'Docker Images',
+    icon: Container,
+    group: 'Execution',
+    perm: 'settings:read',
+    description: 'Approved images that tasks run in',
+    keywords: ['docker', 'container', 'image', 'registry', 'default image', 'approved', 'ghcr'],
+  },
+  {
+    id: 'containers',
+    to: '/settings/containers',
+    label: 'Container Policies',
+    icon: ShieldHalf,
+    group: 'Execution',
+    perm: 'settings:read',
+    description: 'Allowed images, network and resources of runs',
+    keywords: ['policy', 'registries', 'network', 'cidr', 'private networks', 'cpu', 'memory', 'disk', 'pids', 'pull', 'limits', 'resources', 'sandbox'],
+  },
+  {
+    id: 'runs',
+    to: '/settings/runs',
+    label: 'Run Defaults',
+    icon: Gauge,
+    group: 'Execution',
+    perm: 'settings:read',
+    description: 'Budgets, retries and result sizes',
+    keywords: ['timeout', 'tokens', 'cost', 'budget', 'usd', 'turns', 'retry', 'attempts', 'backoff', 'results', 'limits'],
+  },
   { id: 'users', to: '/settings/users', label: 'Users & Access', icon: Users, group: 'Access', perm: 'users:manage', description: 'Who can sign in and what they may do', keywords: ['roles', 'accounts', 'admin', 'permissions'] },
   {
     id: 'authentication',
@@ -60,5 +90,15 @@ export const settingsPages: SettingsEntry[] = [
   },
   { id: 'tokens', to: '/settings/tokens', label: 'API Tokens', icon: KeyRound, group: 'Access', description: 'Access for scripts and tools', keywords: ['bearer', 'terraform', 'automation'] },
   { id: 'audit', to: '/settings/audit', label: 'Audit Logs', icon: ScrollText, group: 'System', perm: 'audit:read', description: 'Who did what, and when', keywords: ['history', 'events', 'security'] },
+  {
+    id: 'retention',
+    to: '/settings/retention',
+    label: 'Storage & Retention',
+    icon: Archive,
+    group: 'System',
+    perm: 'settings:read',
+    description: 'How long runs, logs and results are kept',
+    keywords: ['retention', 'cleanup', 'delete', 'storage', 'disk', 'logs', 'artifacts', 'workspace', 'days', 'keep'],
+  },
   { id: 'health', to: '/settings/health', label: 'System Health', icon: Activity, group: 'System', perm: 'settings:read', description: 'Checks of the server', keywords: ['status', 'database', 'disk'] },
 ]

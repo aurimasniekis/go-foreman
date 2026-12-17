@@ -72,6 +72,16 @@ export const containerSettingsQuery = queryOptions({ queryKey: ['settings', 'con
 export const retentionSettingsQuery = queryOptions({ queryKey: ['settings', 'retention'], queryFn: ({ signal }) => api.get('/settings/retention', { signal }) })
 export const generalSettingsQuery = queryOptions({ queryKey: ['settings', 'general'], queryFn: ({ signal }) => api.get('/settings/general', { signal }) })
 
+/**
+ * The settings sections with the version a change has to name, for the
+ * settings pages. Their keys sit under the plain ones, so invalidating
+ * ['settings', 'runs'] refreshes both.
+ */
+export const generalSettingsVersionedQuery = queryOptions({ queryKey: ['settings', 'general', 'versioned'], queryFn: ({ signal }) => api.getVersioned('/settings/general', { signal }) })
+export const containerSettingsVersionedQuery = queryOptions({ queryKey: ['settings', 'containers', 'versioned'], queryFn: ({ signal }) => api.getVersioned('/settings/containers', { signal }) })
+export const runSettingsVersionedQuery = queryOptions({ queryKey: ['settings', 'runs', 'versioned'], queryFn: ({ signal }) => api.getVersioned('/settings/runs', { signal }) })
+export const retentionSettingsVersionedQuery = queryOptions({ queryKey: ['settings', 'retention', 'versioned'], queryFn: ({ signal }) => api.getVersioned('/settings/retention', { signal }) })
+
 export type RunFilters = Omit<QueryOf<'/runs'>, 'before' | 'limit'>
 
 /** runsQuery pages through runs, newest first. */

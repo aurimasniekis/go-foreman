@@ -1292,7 +1292,7 @@ components:
       additionalProperties: false
       properties:
         artifacts_days:
-          description: Submitted results
+          description: "Days to keep submitted results; 0: the default, -1: forever"
           format: int64
           minimum: -1
           type: integer
@@ -1300,7 +1300,7 @@ components:
           description: Archive /workspace after the run
           type: boolean
         logs_days:
-          description: Events, transcript and terminal recording
+          description: "Days to keep events, transcript and terminal recording; 0: the default, -1: forever"
           format: int64
           minimum: -1
           type: integer
@@ -1310,7 +1310,7 @@ components:
           minimum: 0
           type: integer
         workspace_days:
-          description: Archive of /workspace, when one is kept
+          description: "Days to keep the archive of /workspace, when one is kept; 0: the default, -1: forever"
           format: int64
           minimum: -1
           type: integer
@@ -1535,7 +1535,7 @@ components:
       additionalProperties: false
       properties:
         artifacts_days:
-          description: Submitted results
+          description: "Days to keep submitted results; 0: the default, -1: forever"
           format: int64
           minimum: -1
           type: integer
@@ -1543,12 +1543,12 @@ components:
           description: Archive /workspace after the run
           type: boolean
         logs_days:
-          description: Events, transcript and terminal recording
+          description: "Days to keep events, transcript and terminal recording; 0: the default, -1: forever"
           format: int64
           minimum: -1
           type: integer
         workspace_days:
-          description: Archive of /workspace, when one is kept
+          description: "Days to keep the archive of /workspace, when one is kept; 0: the default, -1: forever"
           format: int64
           minimum: -1
           type: integer
@@ -2445,6 +2445,40 @@ paths:
         - Images
       x-mcp-class: destructive
       x-mcp-permission: settings:manage
+    get:
+      description: Requires `settings:read`.
+      operationId: get-image
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImagesImage"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Get an approved image
+      tags:
+        - Images
+      x-mcp-class: read
+      x-mcp-permission: settings:read
     put:
       description: Requires `settings:manage`.
       operationId: update-image
@@ -2453,6 +2487,12 @@ paths:
           name: id
           required: true
           schema:
+            type: string
+        - description: Entity tag of the resource version this update is based on
+          in: header
+          name: If-Match
+          schema:
+            description: Entity tag of the resource version this update is based on
             type: string
       requestBody:
         content:

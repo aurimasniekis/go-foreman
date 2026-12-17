@@ -7,9 +7,14 @@ import { KVList } from '@/components/ui/kv-list'
 import { Segmented } from '@/components/ui/segmented'
 import { RelativeTime } from '@/components/ui/time'
 import { HealthStatus } from '@/features/settings/HealthStatus'
+import { Row, SectionForm, SelectField, TextAreaField, TextField, type Parsed } from '@/features/settings/SectionForm'
 import { SettingsPage, SettingsSection } from '@/features/settings/SettingsPage'
-import { healthQuery, versionQuery } from '@/lib/api/queries'
+import { Checker } from '@/features/settings/units'
+import { api } from '@/lib/api/client'
+import { generalSettingsVersionedQuery, healthQuery, versionQuery } from '@/lib/api/queries'
+import type { GeneralSettings } from '@/lib/api/types'
 import { formatDateTime } from '@/lib/format'
+import { MODELS, modelLabel } from '@/lib/models'
 import { useCan } from '@/lib/session'
 import { setTheme, useUI, type Theme } from '@/lib/ui-store'
 
@@ -38,10 +43,61 @@ function General() {
         )}
       </SettingsSection>
       {seesHealth && <Status />}
+      {seesHealth && <RunSettings />}
       <SettingsSection title="Appearance" description="Kept in this browser.">
         <Segmented label="Theme" value={theme} onValueChange={(t: Theme) => setTheme(t)} options={THEMES.map((t) => ({ value: t.value, label: t.label, icon: <t.icon aria-hidden="true" /> }))} />
       </SettingsSection>
     </SettingsPage>
+  )
+}
+
+type Values = { default_model: string; max_runs: string; instructions: string }
+
+const toDraft = (g: GeneralSettings): Values => ({ default_model: g.default_model, max_runs: g.max_runs ? String(g.max_runs) : '', instructions: g.instructions })
+
+function fromDraft(v: Values, base: GeneralSettings): Parsed<GeneralSettings> {
+  const c = new Checker()
+  const value = { ...base, default_model: v.default_model, max_runs: c.number('max_runs', v.max_runs, { whole: true, message: 'A whole number, or empty for no limit' }), instructions: v.instructions.trim() }
+  return c.ok ? { value } : { errors: c.errors }
+}
+
+/** RunSettings are the settings of every run that fit nowhere else. */
+function RunSettings() {
+  const query = useQuery(generalSettingsVersionedQuery)
+  const manage = useCan('settings:manage')
+  return (
+    <SectionForm
+      noun="The run settings"
+      query={query}
+      queryKey={generalSettingsVersionedQuery.queryKey}
+      invalidate={[['settings', 'general']]}
+      toDraft={toDraft}
+      fromDraft={fromDraft}
+      put={(body, etag) => api.putVersioned('/settings/general', { body, ifMatch: etag })}
+      readOnly={!manage}
+    >
+      {(v) => (
+        <SettingsSection title="Runs" description="For every run, on all agents together.">
+          <div className="flex flex-col gap-4">
+            <Row>
+              <SelectField
+                name="default_model"
+                label="Default model"
+                hint="For tasks that choose none."
+                options={[
+                  { value: '', label: "Claude Code's own default" },
+                  ...MODELS.map((m) => ({ value: m.id, label: m.label })),
+                  // A model this version does not know yet stays choosable.
+                  ...(v.default_model && !MODELS.some((m) => m.id === v.default_model) ? [{ value: v.default_model, label: modelLabel(v.default_model) }] : []),
+                ]}
+              />
+              <TextField name="max_runs" label="Runs at once" number="whole" placeholder="No limit" hint="On all agents together. Empty for no limit." />
+            </Row>
+            <TextAreaField name="instructions" label="Extra instructions" placeholder="Answer in British English." hint="Added to the system instructions of every run, before those of the task." />
+          </div>
+        </SettingsSection>
+      )}
+    </SectionForm>
   )
 }
 

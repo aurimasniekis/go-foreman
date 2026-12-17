@@ -73,9 +73,9 @@ type Retry struct {
 
 // Retention says how many days files are kept after a run ended.
 type Retention struct {
-	LogsDays      int  `json:"logs_days,omitempty" minimum:"-1" doc:"Events, transcript and terminal recording"`
-	ArtifactsDays int  `json:"artifacts_days,omitempty" minimum:"-1" doc:"Submitted results"`
-	WorkspaceDays int  `json:"workspace_days,omitempty" minimum:"-1" doc:"Archive of /workspace, when one is kept"`
+	LogsDays      int  `json:"logs_days,omitempty" minimum:"-1" doc:"Days to keep events, transcript and terminal recording; 0: the default, -1: forever"`
+	ArtifactsDays int  `json:"artifacts_days,omitempty" minimum:"-1" doc:"Days to keep submitted results; 0: the default, -1: forever"`
+	WorkspaceDays int  `json:"workspace_days,omitempty" minimum:"-1" doc:"Days to keep the archive of /workspace, when one is kept; 0: the default, -1: forever"`
 	KeepWorkspace bool `json:"keep_workspace,omitempty" doc:"Archive /workspace after the run"`
 }
 
