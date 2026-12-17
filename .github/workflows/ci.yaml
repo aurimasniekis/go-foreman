@@ -131,7 +131,22 @@ jobs:
           build-args: |
             VERSION=v0.0.0-ci
             COMMIT=${{ github.sha }}
+      # The run image as releases publish it: without Claude Code.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/images/foreman-claude/Dockerfile
+          load: true
+          tags: foreman-claude:ci
+          build-args: |
+            VERSION=v0.0.0-ci
+            CLAUDE_CODE_VERSION=none
       - run: scripts/container-smoke.sh foreman:ci foreman-agent:ci
+      - name: the run image has the runner and no Claude Code
+        run: |
+          set -euo pipefail
+          docker run --rm --entrypoint /usr/local/bin/foreman-runner foreman-claude:ci version
+          docker run --rm --entrypoint /bin/sh foreman-claude:ci -c '! command -v claude && command -v herdr-core && command -v git'
 
   docker:
     name: runs in real containers
