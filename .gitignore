@@ -1,0 +1,21 @@
+/bin/
+/dist/
+/data/
+/.data*/
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*
+!.env.example
+web/node_modules/
+web/test-results/
+web/playwright-report/
+web/.tanstack/
+.e2e/
+# Re-include the embed directory even if a global ignore excludes dist/.
+!internal/webui/dist/
+internal/webui/dist/*
+!internal/webui/dist/.gitkeep
+coverage.out
+.DS_Store

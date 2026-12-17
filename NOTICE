@@ -1,0 +1,9 @@
+Foreman
+Copyright 2026 Aurimas Niekis
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The web UI components and design tokens (web/src) are adapted from Orbit,
+Copyright 2026 Aurimas Niekis, Apache License, Version 2.0. Its color palettes
+are adapted from the Night Owl and Light Owl themes by Sarah Drasner, used
+under the MIT License.

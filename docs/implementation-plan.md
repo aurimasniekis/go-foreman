@@ -15,9 +15,10 @@ Order of work and its state. A box is ticked only when the item works and its te
 ## Phase 1: foundation
 
 - [ ] Repository: module, licence, Makefile, lint, CI
-- [ ] `foreman serve`: config, logging, SQLite, migrations, health, graceful stop
-- [ ] Sign-in: password, TOTP, sessions, API tokens, roles, first administrator
-- [ ] API: operations with permissions, OpenAPI, generated TypeScript types
+- [x] `foreman serve`: config, logging, SQLite, migrations, health, graceful stop
+- [x] Sign-in API: password, TOTP, sessions, API tokens, roles, first administrator, audit log
+- [x] API: operations with permissions, OpenAPI, live changes
+- [ ] Generated TypeScript types
 - [ ] Web shell from Orbit: Home, Runs, Tasks, Settings
 
 ## Phase 2: first complete run (milestone)

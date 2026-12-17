@@ -1,0 +1,23 @@
+package httpapi
+
+import (
+	"context"
+
+	"github.com/aurimasniekis/go-x/auth/rbac"
+
+	"github.com/aurimasniekis/go-foreman/internal/identity"
+)
+
+// visibility says which permission shows that a resource of a kind changed.
+//
+//nolint:gochecknoglobals // read-only definitions
+var visibility = map[string]rbac.Permission{
+	"user": identity.UsersManage,
+}
+
+// MaySee reports whether the caller may learn that a resource of this kind
+// changed. An unknown kind is visible to nobody.
+func MaySee(ctx context.Context, kind string) bool {
+	perm, ok := visibility[kind]
+	return ok && Can(perm).Check(ctx) == nil
+}

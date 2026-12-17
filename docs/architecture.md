@@ -133,7 +133,7 @@ sequence; both use the same renderers. Large payloads are cut and stored beside 
 ### D9. go-x for the platform, Orbit's UI kit for the frontend
 
 Orbit and Playhead share code by copying and import no go-x module. go-x has since extracted the same ideas as modules, so
-Foreman uses those and is their first full consumer. For the web UI no package exists: Foreman copies Orbit's components,
+Foreman builds on those; [integrations.md](integrations.md) maps each feature to its module. For the web UI no package exists: Foreman copies Orbit's components,
 tokens and shell, as Playhead did.
 
 ### D10. Docker through the Engine API

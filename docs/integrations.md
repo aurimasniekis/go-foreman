@@ -14,28 +14,45 @@ What discovery found in the neighbouring projects on 2026-12-17, what Foreman ta
 
 ## go-x
 
-| Need | Module |
+**Rule: before building a feature, look for a go-x module.** Use the released modules
+(`git ls-remote --tags https://github.com/aurimasniekis/go-x`), not a local checkout, which can be behind. What is
+missing goes to the go-x Spaceman space as a request.
+
+| Feature | Module |
 | --- | --- |
 | Claude Code | `claude/interactive`, `claude/settings`, `claude/hooks`, `claude/transcript`, `claude/dialog` |
-| Terminals | `herdr/core`, `term/recording` |
-| Commands, config, logs | `cli`, `config`, `logger`, `redact`, `buildinfo`, `clock`, `fsguard` |
+| Claude Code in the image | `claude/dist`: download checked against the release manifest |
+| Terminals and recordings | `herdr/core`, `term/recording` |
+| Commands, configuration, logs | `cli`, `config`, `logger`, `redact`, `buildinfo`, `fsguard` |
 | HTTP | `httpserver`, `httpmw`, `humakit`, `apperr`, `spa`, `sse`, `health`, `metrics` |
-| Data | `sqlitedb`, `sqlmigrate`, `changefeed`, `jobs`, `outbox`, `objstore`, `ulid` |
-| Secrets | `keyring`, `sqlkeystore` |
-| Sign-in | `auth/webapi`, `auth/sqlstore`, `auth/session`, `auth/token`, `auth/password`, `auth/otp`, `auth/oidc`, `auth/rbac` |
-| MCP | `mcpclient` (upstream pool), `mcpserver` (endpoint), `mcpbridge` (in-process) |
-| Schedules | `cron` (time calculation) with `deadline` (timer loop) |
-| Other | `audit`, `auditchain`, `netpolicy`, `ratelimit`, `backoff`, `pubsub` |
+| Database, live updates | `sqlitedb`, `sqlmigrate`, `changefeed`, `pubsub` |
+| Encryption of stored secrets | `keyring`, `sqlkeystore` |
+| Sign-in, roles, API tokens | `auth/webapi`, `auth/sqlstore`, `auth/session`, `auth/token`, `auth/password`, `auth/otp`, `auth/oidc`, `auth/rbac`, `ratelimit` |
+| Audit log | `audit` with `auditchain`: hash-chained, details encrypted |
+| MCP gateway and result tools | `mcpclient`, `mcpserver`, `mcpbridge` |
+| Schedules, leases, timeouts | `cron`, `deadline` |
+| Background work, publishing to Pulse | `jobs`, `outbox` |
+| Artifacts | `objstore` |
+| Cost | `llm/core` `Pricing`: exact money |
+| Outbound requests | `netpolicy`, `backoff` |
+
+### Looked at and not used
+
+| Module | Why |
+| --- | --- |
+| `claude/headless` | Foreman runs Claude Code interactively (decision D1) |
+| `llm/router`, `llm/anthropic` | They decode requests into their own model. Claude Code's requests must reach the API unchanged, so the broker forwards bytes and chooses the credential itself |
 
 ### Gaps
 
 | Gap | Handling |
 | --- | --- |
-| `claude/transcript` reads `unknownModelCost`; Claude Code 2.1.351 writes `hasUnknownModelCost`, so unpriced models go unnoticed | Request to go-x; until then Foreman reads the raw record |
+| `claude/transcript` reads `unknownModelCost`; Claude Code 2.1.351 writes `hasUnknownModelCost`, so unpriced models go unnoticed | Requested 2026-12-17; until then Foreman reads the raw record |
 | `claude/transcript` does not expose the `cost-state` record's per-model usage, which includes side requests missing from assistant records. In the spike: 7,000 input tokens against 5,000 from the messages | Same request |
-| `humakit` has only an in-memory idempotency store | Foreman stores its keys in SQLite; a candidate for go-x later |
-| No user management on top of `auth/webapi` | Foreman's own tables and endpoints, checked with `webapitest` |
-| No Docker engine client | Docker's client in the agent only |
+| `auditchain` cannot page newest first by sequence number | Foreman pages by time and drops what was shown; to be requested |
+| `humakit` has only an in-memory idempotency store | Foreman stores its keys in SQLite; to be requested |
+| User administration on top of `auth/webapi` | Left to applications by design. Foreman's store passes `webapitest` |
+| No Docker engine client | Docker's client, in the agent only |
 
 ## Claude Code and herdr-core
 

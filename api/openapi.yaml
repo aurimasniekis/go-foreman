@@ -1,0 +1,647 @@
+components:
+  schemas:
+    ApperrFieldError:
+      additionalProperties: false
+      properties:
+        field:
+          type: string
+        message:
+          type: string
+      required:
+        - field
+        - message
+      type: object
+    AuditActor:
+      additionalProperties: false
+      properties:
+        channel:
+          type: string
+        id:
+          type: string
+        kind:
+          type: string
+        name:
+          type: string
+        run:
+          type: string
+        via:
+          type: string
+      type: object
+    AuditMeta:
+      additionalProperties: false
+      properties:
+        correlation_id:
+          type: string
+        ip:
+          format: ip
+          type: string
+        request_id:
+          type: string
+        user_agent:
+          type: string
+        via:
+          type: string
+      type: object
+    AuditTarget:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+        name:
+          type: string
+      type: object
+    AuditchainResult:
+      additionalProperties: false
+      properties:
+        broken_at:
+          format: int64
+          type: integer
+        events:
+          format: int64
+          type: integer
+        head_hash:
+          contentEncoding: base64
+          type: string
+        head_seq:
+          format: int64
+          type: integer
+        ok:
+          type: boolean
+        problem:
+          type: string
+        pruned_through:
+          format: int64
+          type: integer
+      required:
+        - ok
+        - events
+      type: object
+    BuildinfoInfo:
+      additionalProperties: false
+      properties:
+        commit:
+          type: string
+        date:
+          type: string
+        go_version:
+          type: string
+        modified:
+          type: boolean
+        name:
+          type: string
+        platform:
+          type: string
+        version:
+          type: string
+      required:
+        - version
+        - go_version
+        - platform
+      type: object
+    HealthCheckResult:
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        detail:
+          type: string
+        duration_ms:
+          format: double
+          type: number
+        name:
+          type: string
+        required:
+          type: boolean
+        status:
+          type: string
+      required:
+        - name
+        - status
+        - required
+      type: object
+    HealthReport:
+      additionalProperties: false
+      properties:
+        checked_at:
+          format: date-time
+          type: string
+        checks:
+          items:
+            $ref: "#/components/schemas/HealthCheckResult"
+          type:
+            - array
+            - "null"
+        status:
+          type: string
+      required:
+        - status
+        - checks
+      type: object
+    HttpapiAuditEvent:
+      additionalProperties: false
+      properties:
+        action:
+          type: string
+        actor:
+          $ref: "#/components/schemas/AuditActor"
+        details:
+          additionalProperties: {}
+          type: object
+        id:
+          type: string
+        meta:
+          $ref: "#/components/schemas/AuditMeta"
+        outcome:
+          type: string
+        reason:
+          type: string
+        seq:
+          format: int64
+          type: integer
+        target:
+          $ref: "#/components/schemas/AuditTarget"
+        time:
+          format: date-time
+          type: string
+      required:
+        - seq
+        - action
+      type: object
+    HttpapiUserBody:
+      additionalProperties: false
+      properties:
+        disabled:
+          type: boolean
+        display_name:
+          maxLength: 200
+          type: string
+        password:
+          description: Sets a new password. Leave out to keep it, or for an account that signs in with SSO only.
+          type: string
+          writeOnly: true
+        roles:
+          description: viewer, operator, editor or admin
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        username:
+          maxLength: 64
+          type: string
+      required:
+        - username
+        - roles
+      type: object
+    IdentityUser:
+      additionalProperties: false
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        disabled:
+          type: boolean
+        display_name:
+          type: string
+        has_password:
+          type: boolean
+        id:
+          type: string
+        roles:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        two_factor_enabled:
+          type: boolean
+        updated_at:
+          format: date-time
+          type: string
+        username:
+          type: string
+      required:
+        - id
+        - username
+        - display_name
+        - roles
+        - disabled
+        - has_password
+        - two_factor_enabled
+        - created_at
+        - updated_at
+      type: object
+    ListUserBody:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/IdentityUser"
+          type:
+            - array
+            - "null"
+      required:
+        - items
+      type: object
+    PageAuditEvent:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/HttpapiAuditEvent"
+          type:
+            - array
+            - "null"
+        next_cursor:
+          description: Cursor of the next page; absent on the last page
+          type: string
+      required:
+        - items
+      type: object
+    ProblemError:
+      additionalProperties: false
+      properties:
+        code:
+          description: Stable machine-readable error code
+          type: string
+        detail:
+          type: string
+        errors:
+          items:
+            $ref: "#/components/schemas/ApperrFieldError"
+          type:
+            - array
+            - "null"
+        instance:
+          type: string
+        status:
+          format: int64
+          type: integer
+        title:
+          type: string
+        type:
+          description: URI identifying the problem type
+          type: string
+      required:
+        - type
+        - title
+        - status
+        - code
+      type: object
+  securitySchemes:
+    session:
+      description: Browser session; unsafe requests also need X-CSRF-Token.
+      in: cookie
+      name: foreman_session
+      type: apiKey
+    token:
+      description: API token.
+      scheme: bearer
+      type: http
+info:
+  description: Runs autonomous AI agents in isolated containers.
+  title: Foreman
+  version: dev
+openapi: 3.1.0
+paths:
+  /audit-events:
+    get:
+      description: Requires `audit:read`.
+      operationId: list-audit-events
+      parameters:
+        - description: Opaque cursor from the next_cursor of a previous page
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: Opaque cursor from the next_cursor of a previous page
+            type: string
+        - description: Maximum number of items
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            description: Maximum number of items
+            format: int64
+            maximum: 200
+            minimum: 1
+            type: integer
+        - description: Exact action, such as user.update
+          explode: false
+          in: query
+          name: action
+          schema:
+            description: Exact action, such as user.update
+            type: string
+        - explode: false
+          in: query
+          name: actor_id
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: target_kind
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: target_id
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: outcome
+          schema:
+            enum:
+              - success
+              - failure
+              - denied
+            type: string
+        - explode: false
+          in: query
+          name: since
+          schema:
+            format: date-time
+            type: string
+        - explode: false
+          in: query
+          name: until
+          schema:
+            format: date-time
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageAuditEvent"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: List audit events, newest first
+      tags:
+        - System
+  /audit-events/verify:
+    post:
+      description: Requires `audit:read`.
+      operationId: verify-audit-log
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditchainResult"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Check the audit log for tampering
+      tags:
+        - System
+  /health:
+    get:
+      description: Requires `settings:read`.
+      operationId: get-health
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthReport"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Health checks with details
+      tags:
+        - System
+  /users:
+    get:
+      description: Requires `users:manage`.
+      operationId: list-users
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListUserBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: List users
+      tags:
+        - Users
+    post:
+      description: Requires `users:manage`.
+      operationId: create-user
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HttpapiUserBody"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IdentityUser"
+          description: Created
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Create a user
+      tags:
+        - Users
+  /users/{id}:
+    delete:
+      description: Requires `users:manage`.
+      operationId: delete-user
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Delete a user
+      tags:
+        - Users
+    get:
+      description: Requires `users:manage`.
+      operationId: get-user
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IdentityUser"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Get a user
+      tags:
+        - Users
+    put:
+      description: |-
+        A new password or disabling the account ends its sessions.
+
+        Requires `users:manage`.
+      operationId: update-user
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - description: Entity tag of the resource version this update is based on
+          in: header
+          name: If-Match
+          schema:
+            description: Entity tag of the resource version this update is based on
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HttpapiUserBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IdentityUser"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Update a user
+      tags:
+        - Users
+  /users/{id}/reset-two-factor:
+    post:
+      description: Requires `users:manage`.
+      operationId: reset-user-two-factor
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Turn a user's second factor off
+      tags:
+        - Users
+  /version:
+    get:
+      operationId: get-version
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BuildinfoInfo"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Server version
+      tags:
+        - System
+servers:
+  - url: /api/v1
