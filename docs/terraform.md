@@ -42,7 +42,7 @@ It goes through the same services, with the same checks, permissions and audit l
    ```hcl
    terraform {
      required_providers {
-       tl = { source = "aurimasniekis/terralink" }
+       tl = { source = "aurimasniekis/terralink", version = "~> 0.2" }
      }
    }
 
@@ -57,8 +57,8 @@ It goes through the same services, with the same checks, permissions and audit l
    }
    ```
 
-The provider has no registry release yet. Until it does, build it and point Terraform at the build with
-`dev_overrides`, as the provider's quick start describes.
+The provider is in the Terraform registry. Foreman's Link is built with TerraLink SDK 0.2, and provider 0.2.0 was
+checked against it: apply, a clean second plan, drift, destroy, and a write-only secret that never reaches the state.
 
 ## Example
 
