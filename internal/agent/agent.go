@@ -83,8 +83,11 @@ func (a *Agent) Run(ctx context.Context) error {
 		fails = 0
 		a.reconcile(ctx, res.Attempts)
 	}
+	// The containers stay: the next start finds them, and the server still
+	// wants their attempts while their leases last.
 	a.mu.Lock()
 	for _, w := range a.workers {
+		w.keep.Store(true)
 		w.cancel()
 	}
 	a.mu.Unlock()
@@ -172,7 +175,10 @@ type worker struct {
 	// ended is set once the attempt is over for the server; the worker may
 	// still be cleaning up.
 	ended atomic.Bool
-	log   *slog.Logger
+	// keep is set when the agent itself stops: the container is left for the
+	// agent's next start.
+	keep atomic.Bool
+	log  *slog.Logger
 	// shipMu serializes shipping the terminal; shipped is the last record
 	// the server stored.
 	shipMu  sync.Mutex
@@ -213,6 +219,10 @@ func (w *worker) run(ctx context.Context) {
 	a := w.agent
 	defer func() {
 		if w.container == "" {
+			return
+		}
+		if w.keep.Load() {
+			w.log.Info("the agent is stopping; the container stays for its next start", "container", w.container)
 			return
 		}
 		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
@@ -335,7 +345,13 @@ func (w *worker) start(ctx context.Context, c *runner.Client) error {
 
 // died explains an attempt whose runner could not be reached.
 func (w *worker) died(ctx context.Context, cause error) spec.Outcome {
+	// The runner's connection often drops a moment before Docker reports why:
+	// a container being removed or stopping still shows as running.
 	st, err := w.agent.Docker.Inspect(context.WithoutCancel(ctx), w.container)
+	for deadline := time.Now().Add(10 * time.Second); err == nil && st.Exists && st.Running && time.Now().Before(deadline) && ctx.Err() == nil; {
+		sleep(ctx, 250*time.Millisecond)
+		st, err = w.agent.Docker.Inspect(context.WithoutCancel(ctx), w.container)
+	}
 	switch {
 	case err == nil && st.OOMKilled:
 		return spec.Outcome{State: spec.StateFailed, Code: "out_of_memory", Message: "The container ran out of memory."}

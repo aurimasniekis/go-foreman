@@ -140,7 +140,7 @@ func (c *conn) close() {
 		return
 	}
 	for _, s := range c.subs {
-		s.s.Stop()
+		s.end()
 	}
 	c.cancel()
 	c.shut()
@@ -240,7 +240,7 @@ func (b *Bus) reconcile(ctx context.Context, c *conn) (*conn, error) {
 	}
 	for id, s := range c.subs {
 		if t, ok := want[id]; !ok || consumerName(t) != s.name {
-			s.s.Stop()
+			s.end()
 			delete(c.subs, id)
 		}
 	}
@@ -368,4 +368,14 @@ func decode(e pulse.Event) any {
 		return v
 	}
 	return string(e.Data)
+}
+
+// end stops a subscription after the event in hand is handled and acked: an
+// event left unacked would hold back the ones after it for the ack wait.
+func (s *sub) end() {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := s.s.Drain(ctx); err != nil {
+		s.s.Stop()
+	}
 }

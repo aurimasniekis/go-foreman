@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 
 	gxconfig "github.com/aurimasniekis/go-x/config"
@@ -33,36 +34,68 @@ type Server struct {
 	*app.App
 	URL string
 	tb  testing.TB
+
+	cfg     config.Config
+	handler atomic.Pointer[http.Handler]
 }
 
 // New starts a server on an empty data directory. It stops with the test.
 func New(tb testing.TB) *Server {
 	tb.Helper()
-	cfg := config.Config{
+	s := &Server{tb: tb, cfg: config.Config{
 		Data:      config.Data{Dir: tb.TempDir()},
 		Bootstrap: config.Bootstrap{Username: AdminName, Password: gxconfig.NewSecret(AdminPassword)},
-	}
-	var handler http.Handler
-	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { handler.ServeHTTP(w, r) }))
-	cfg.HTTP.ExternalURL = "http://" + srv.Listener.Addr().String()
-	cheap := password.OWASPMinimumParams()
-	a, err := app.New(tb.Context(), cfg, app.Options{
-		Info: buildinfo.Info{Version: "test"}, Log: slog.New(slog.DiscardHandler), PasswordParams: &cheap,
-	})
-	if err != nil {
+	}}
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if h := s.handler.Load(); h != nil {
+			(*h).ServeHTTP(w, r)
+			return
+		}
+		http.Error(w, "the server is restarting", http.StatusServiceUnavailable)
+	}))
+	s.cfg.HTTP.ExternalURL = "http://" + srv.Listener.Addr().String()
+	if err := s.open(); err != nil {
 		srv.Close()
 		tb.Fatal(err)
 	}
-	handler = a.Handler()
 	srv.Start()
+	s.URL = srv.URL
 	tb.Cleanup(func() {
 		srv.CloseClientConnections()
 		srv.Close()
-		if err := a.Close(); err != nil {
+		if err := s.Close(); err != nil {
 			tb.Error(err)
 		}
 	})
-	return &Server{App: a, URL: srv.URL, tb: tb}
+	return s
+}
+
+func (s *Server) open() error {
+	cheap := password.OWASPMinimumParams()
+	a, err := app.New(s.tb.Context(), s.cfg, app.Options{
+		Info: buildinfo.Info{Version: "test"}, Log: slog.New(slog.DiscardHandler), PasswordParams: &cheap,
+	})
+	if err != nil {
+		return err
+	}
+	s.App = a
+	h := a.Handler()
+	s.handler.Store(&h)
+	return nil
+}
+
+// Restart stops the server and starts it again on the same data, at the same
+// address, as an upgrade or a crash and restart would. Callers answered
+// meanwhile get 503.
+func (s *Server) Restart() {
+	s.tb.Helper()
+	s.handler.Store(nil)
+	if err := s.Close(); err != nil {
+		s.tb.Fatal(err)
+	}
+	if err := s.open(); err != nil {
+		s.tb.Fatal(err)
+	}
 }
 
 // Client is a caller with its own cookies.
