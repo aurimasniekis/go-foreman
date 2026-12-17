@@ -48,7 +48,7 @@ require (
 	github.com/aurimasniekis/go-x/sse v0.1.0
 	github.com/aurimasniekis/go-x/term/recording v0.3.0
 	github.com/aurimasniekis/go-x/ulid v0.3.0
-	github.com/aurimasniekis/terraform-provider-terralink/sdk v0.0.0-20261210161744-cf52e02d6fa9
+	github.com/aurimasniekis/terraform-provider-terralink/sdk v0.2.0
 	github.com/containerd/errdefs v1.0.0
 	github.com/danielgtaylor/huma/v2 v2.41.0
 	github.com/google/jsonschema-go v0.4.4

@@ -105,8 +105,7 @@ Foreman adds what they lack: token and cost tracking for interactive sessions, M
 - Any schema change, including its documentation, changes the contract digest that users pin. Link versions are
   therefore released deliberately.
 - Handlers call the same services as the API. Secrets are write-only attributes (Terraform 1.11 or later).
-- The SDK has no release yet. Foreman pins a commit until one exists. The Go checksum database has no entry for that
-  commit, so `go get` needs `GONOSUMDB` for the module. Once `go.sum` has the hash, builds need nothing extra.
+- Foreman uses the SDK's release `sdk/v0.2.0` from the Go module proxy; nothing extra is needed to build.
 - Discovery and the schema are open, as Terraform fetches them before it has a token. Every operation needs an API
   token and checks its own permission. A request without a token gets the protocol's `unauthenticated` answer, not
   the browser sign-in's CSRF refusal.
@@ -114,9 +113,8 @@ Foreman adds what they lack: token and cost tracking for interactive sessions, M
   configuration's own JSON while the stored value is unchanged, and the server's when it changed elsewhere.
 - Settings sections always exist. Destroying one deletes its stored row, which brings back the defaults, so a read
   after a destroy is `not_found`, as the protocol expects.
-- Tested with `linktest.Conformance` over HTTP through the real mount (61 checks), with the `linktest` harness, and
+- Tested with `linktest.Conformance` over HTTP through the real mount (70 checks), with the `linktest` harness, and
   with a real `terraform apply` against a running Foreman (Terraform 1.17). That run covered every resource, a clean
   second plan, drift, a resource deleted elsewhere, `terraform import` and `destroy`. See [terraform.md](terraform.md).
-- SDK issue found: the conformance planner treats write-only attributes as planned values, which Terraform never
-  does. A resource that needs a write-only value cannot pass create, so the credential's lifecycle is tested with
-  the harness instead.
+- The conformance suite covers every resource, the credential's write-only secret included: it checks the secret is
+  never planned, stored or returned.

@@ -34,11 +34,16 @@ func TestTerraLinkConformance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The credential, made here: the suite plans its write-only secret as a
-	// stored value, which Terraform never does, so it cannot create one. Its
-	// lifecycle is in TestTerraLinkSecrets.
+	// The pool's member, made here so the pool does not depend on the order
+	// the suite takes the types in.
 	harness(t, s).Create("credential", map[string]any{"name": "conformance", "kind": "api_key", "secret_wo": "sk-ant-api03-conformance-key", "secret_version": 1})
 	fixtures := conformance.Fixtures{Resources: map[string]conformance.ResourceFixture{
+		// A write-only secret: the suite checks it is never planned, stored
+		// or returned.
+		"credential": {
+			Create: map[string]any{"name": "suite", "kind": "api_key", "secret_wo": "sk-ant-api03-suite-key", "secret_version": 1},
+			Update: map[string]any{"name": "suite", "kind": "api_key", "secret_wo": "sk-ant-api03-suite-key-2", "secret_version": 2, "enabled": false},
+		},
 		"image": {
 			Create: map[string]any{"ref": "ghcr.io/acme/agent:1", "name": "Agent"},
 			Update: map[string]any{"ref": "ghcr.io/acme/agent:2", "name": "Agent", "description": "Newer"},
