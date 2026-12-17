@@ -38,7 +38,7 @@ const RuntimeClaudeCode = "claude-code"
 
 // Runtime selects the AI runtime.
 type Runtime struct {
-	Name   string `json:"name" enum:"claude-code"`
+	Name   string `json:"name,omitempty" enum:"claude-code"`
 	Model  string `json:"model,omitempty" doc:"Model ID; empty uses the default of the settings"`
 	Effort string `json:"effort,omitempty" enum:"low,medium,high,xhigh,max"`
 }
@@ -52,27 +52,27 @@ const (
 
 // Container describes the sandbox.
 type Container struct {
-	Image string `json:"image"`
+	Image string `json:"image,omitempty"`
 	// Pull is when to look for a newer image.
 	Pull      string            `json:"pull,omitempty" enum:"missing,always,never"`
-	CPUMillis int64             `json:"cpu_millis" minimum:"100" doc:"Thousandths of a CPU core"`
-	MemoryMB  int64             `json:"memory_mb" minimum:"256"`
-	DiskMB    int64             `json:"disk_mb" minimum:"64"`
-	TmpMB     int64             `json:"tmp_mb" minimum:"16"`
-	PIDs      int64             `json:"pids" minimum:"32"`
+	CPUMillis int64             `json:"cpu_millis,omitempty" minimum:"0" doc:"Thousandths of a CPU core"`
+	MemoryMB  int64             `json:"memory_mb,omitempty" minimum:"0"`
+	DiskMB    int64             `json:"disk_mb,omitempty" minimum:"0"`
+	TmpMB     int64             `json:"tmp_mb,omitempty" minimum:"0"`
+	PIDs      int64             `json:"pids,omitempty" minimum:"0"`
 	Network   Network           `json:"network"`
 	Env       map[string]string `json:"env,omitempty" doc:"Not for secrets: values are shown to everyone who may see the task"`
 }
 
 // Network says what a container can reach.
 type Network struct {
-	Policy string   `json:"policy" enum:"gateway,allowlist,full"`
+	Policy string   `json:"policy,omitempty" enum:"gateway,allowlist,full"`
 	Hosts  []string `json:"hosts,omitempty" doc:"Reachable hosts with the allowlist policy; a leading *. matches subdomains"`
 }
 
 // Tools lists what the runtime may use. Everything else is refused.
 type Tools struct {
-	Builtin []string   `json:"builtin" doc:"Claude Code tools, optionally with a specifier such as Bash(git *)"`
+	Builtin []string   `json:"builtin,omitempty" doc:"Claude Code tools, optionally with a specifier such as Bash(git *)"`
 	MCP     []MCPGrant `json:"mcp,omitempty"`
 }
 
@@ -95,25 +95,25 @@ const (
 
 // Result says what the run must deliver.
 type Result struct {
-	Type        string          `json:"type" enum:"none,text,markdown,json,file,files,report"`
+	Type        string          `json:"type,omitempty" enum:"none,text,markdown,json,file,files,report"`
 	Description string          `json:"description,omitempty" doc:"Tells the runtime what the result should contain"`
 	Schema      json.RawMessage `json:"schema,omitempty" doc:"JSON Schema (draft 2020-12 or draft-07) for type json"`
 	// Required names the files that must be submitted.
 	Required []string `json:"required,omitempty"`
-	MaxBytes int64    `json:"max_bytes" doc:"Largest size of all submissions together"`
-	MaxFiles int      `json:"max_files"`
+	MaxBytes int64    `json:"max_bytes,omitempty" minimum:"0" doc:"Largest size of all submissions together"`
+	MaxFiles int      `json:"max_files,omitempty" minimum:"0"`
 }
 
-// Limits bound a run. Zero means no limit, except for the timeout.
+// Limits bound a run. In a run zero means no limit; every run has a timeout.
 type Limits struct {
-	TimeoutSeconds int64 `json:"timeout_seconds" minimum:"10"`
-	InputTokens    int64 `json:"input_tokens,omitempty"`
-	OutputTokens   int64 `json:"output_tokens,omitempty"`
-	TotalTokens    int64 `json:"total_tokens,omitempty"`
-	MaxTurns       int   `json:"max_turns,omitempty"`
-	MCPCalls       int   `json:"mcp_calls,omitempty"`
-	// CostUSD is a decimal such as "2.50".
-	CostUSD string `json:"cost_usd,omitempty" pattern:"^[0-9]+(\\.[0-9]{1,6})?$"`
+	TimeoutSeconds int64 `json:"timeout_seconds,omitempty" minimum:"0" maximum:"604800"`
+	InputTokens    int64 `json:"input_tokens,omitempty" minimum:"-1"`
+	OutputTokens   int64 `json:"output_tokens,omitempty" minimum:"-1"`
+	TotalTokens    int64 `json:"total_tokens,omitempty" minimum:"-1" doc:"Input, output and cache writes; cache reads are not counted"`
+	MaxTurns       int   `json:"max_turns,omitempty" minimum:"-1"`
+	MCPCalls       int   `json:"mcp_calls,omitempty" minimum:"-1"`
+	// CostUSD is a decimal such as "2.50", or "-1".
+	CostUSD string `json:"cost_usd,omitempty" pattern:"^(-1|[0-9]{1,6}(\\.[0-9]{1,6})?)$"`
 }
 
 // Timeout is the longest the runtime may work.

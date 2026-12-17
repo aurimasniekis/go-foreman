@@ -20,10 +20,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/aurimasniekis/go-foreman/internal/event"
+	"github.com/aurimasniekis/go-foreman/internal/schema"
 	"github.com/aurimasniekis/go-foreman/internal/spec"
 )
 
@@ -34,7 +34,7 @@ type Results struct {
 	want   spec.Result
 	dir    string   // where accepted copies go
 	roots  []string // where submitted files may come from
-	schema *jsonschema.Resolved
+	schema *schema.Schema
 
 	mu     sync.Mutex
 	events []event.Draft
@@ -46,27 +46,13 @@ type Results struct {
 func NewResults(want spec.Result, dir string, roots []string) (*Results, error) {
 	r := &Results{want: want, dir: dir, roots: roots, files: []spec.File{}}
 	if want.Type == spec.ResultJSON && len(want.Schema) > 0 {
-		s, err := ResolveSchema(want.Schema)
+		s, err := schema.Compile(want.Schema)
 		if err != nil {
 			return nil, err
 		}
 		r.schema = s
 	}
 	return r, os.MkdirAll(dir, 0o700)
-}
-
-// ResolveSchema parses a JSON Schema. References to other documents are
-// refused.
-func ResolveSchema(raw json.RawMessage) (*jsonschema.Resolved, error) {
-	var s jsonschema.Schema
-	if err := json.Unmarshal(raw, &s); err != nil {
-		return nil, fmt.Errorf("invalid JSON Schema: %w", err)
-	}
-	res, err := s.Resolve(nil)
-	if err != nil {
-		return nil, fmt.Errorf("invalid JSON Schema: %w", err)
-	}
-	return res, nil
 }
 
 // rejection tells the runtime what to correct.
@@ -195,13 +181,20 @@ func (r *Results) SubmitValue(raw json.RawMessage) (spec.File, error) {
 	var body []byte
 	switch r.want.Type {
 	case spec.ResultJSON:
-		v, err := decodeStrict(raw)
+		v, err := schema.Decode(raw)
 		if err != nil {
 			return f, reject("the result is not valid JSON: %v", err)
 		}
 		if r.schema != nil {
-			if err := r.schema.Validate(v); err != nil {
-				return f, reject("the result does not match the JSON Schema: %v", err)
+			var wrong *schema.Error
+			if v, err = r.schema.Check(raw); errors.As(err, &wrong) {
+				out := &rejection{[]string{"The result does not match the JSON Schema."}}
+				for _, p := range wrong.Problems {
+					out.problems = append(out.problems, strings.TrimPrefix(p.Path+" "+p.Message, " "))
+				}
+				return f, out
+			} else if err != nil {
+				return f, err
 			}
 		}
 		if body, err = json.MarshalIndent(v, "", "  "); err != nil {
@@ -221,18 +214,6 @@ func (r *Results) SubmitValue(raw json.RawMessage) (spec.File, error) {
 		return f, reject("this task does not take a value as its result")
 	}
 	return r.put(f, bytes.NewReader(body))
-}
-
-func decodeStrict(raw []byte) (any, error) {
-	var v any
-	d := json.NewDecoder(bytes.NewReader(raw))
-	if err := d.Decode(&v); err != nil {
-		return nil, err
-	}
-	if _, err := d.Token(); !errors.Is(err, io.EOF) {
-		return nil, errors.New("more than one JSON value")
-	}
-	return v, nil
 }
 
 // openBelow opens a regular file below one of the roots. os.Root keeps every
