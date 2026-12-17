@@ -45,6 +45,22 @@ type EventsQuery struct {
 // AddRuns declares runs.
 func AddRuns(ops *Operations, svc *runs.Service) {
 	read, tags := Can(identity.RunsRead), []string{"Runs"}
+	Add(ops, huma.Operation{OperationID: "get-overview", Method: http.MethodGet, Path: "/overview", Summary: "Runs at a glance",
+		Description: "Active runs by state, the queue's wait, the last 24 hours and the last 14 days by outcome, tokens and cost.", Tags: tags}, read,
+		func(ctx context.Context, in *struct {
+			TZ string `query:"tz" doc:"IANA time zone the days follow, such as Europe/Vilnius; default UTC"`
+		}) (*struct{ Body runs.Overview }, error) {
+			loc := time.UTC
+			if in.TZ != "" {
+				l, err := time.LoadLocation(in.TZ)
+				if err != nil {
+					return nil, apperr.New(apperr.CodeInvalid, "unknown time zone %q", in.TZ)
+				}
+				loc = l
+			}
+			o, err := svc.Overview(ctx, loc, time.Now())
+			return &struct{ Body runs.Overview }{o}, err
+		})
 	Add(ops, huma.Operation{OperationID: "list-runs", Method: http.MethodGet, Path: "/runs", Summary: "List runs", Description: "Newest first.", Tags: tags}, read,
 		func(ctx context.Context, in *runs.Filter) (*struct{ Body runs.Page }, error) {
 			p, err := svc.List(ctx, *in)

@@ -5,10 +5,12 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/aurimasniekis/go-foreman/internal/agentapi"
 	"github.com/aurimasniekis/go-foreman/internal/apptest"
 	"github.com/aurimasniekis/go-foreman/internal/runs"
+	"github.com/aurimasniekis/go-foreman/internal/spec"
 )
 
 // With several agents, runs spread to the least busy one that fits; a
@@ -128,4 +130,25 @@ func TestRunMetrics(t *testing.T) {
 			t.Errorf("no %q in /metrics", want)
 		}
 	}
+}
+
+// The overview counts active and ended runs, by day in the time zone asked.
+func TestOverview(t *testing.T) {
+	r := newRig(t, nil)
+	run := r.start(t)
+	a := r.sync(t)[0]
+	r.start(t)
+	if _, err := r.agent.Finish(t.Context(), a.AttemptID, spec.Outcome{State: spec.StateFailed, Code: "x", Message: "no"}); err != nil {
+		t.Fatal(err)
+	}
+	var o runs.Overview
+	r.admin.Want(http.StatusOK, "GET", "/api/v1/overview?tz=Europe/Vilnius", nil, &o)
+	if o.Active[runs.StateQueued] != 1 || o.Day.Outcomes[spec.StateFailed] != 1 || len(o.Days) != 14 || o.Days[13].Outcomes[spec.StateFailed] != 1 {
+		t.Fatalf("%+v", o)
+	}
+	if o.Days[13].Date != time.Now().In(must(time.LoadLocation("Europe/Vilnius"))).Format(time.DateOnly) {
+		t.Fatalf("today is %s", o.Days[13].Date)
+	}
+	r.admin.Want(http.StatusUnprocessableEntity, "GET", "/api/v1/overview?tz=Mars/Base", nil, nil)
+	_ = run
 }

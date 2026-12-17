@@ -1182,6 +1182,32 @@ components:
         - state
         - assigned_at
       type: object
+    RunsDayTotals:
+      additionalProperties: false
+      properties:
+        cost:
+          description: US dollars, as an exact decimal
+          type: string
+        cost_complete:
+          type: boolean
+        date:
+          description: YYYY-MM-DD
+          type: string
+        outcomes:
+          additionalProperties:
+            format: int64
+            type: integer
+          type: object
+        tokens:
+          format: int64
+          type: integer
+      required:
+        - date
+        - outcomes
+        - tokens
+        - cost
+        - cost_complete
+      type: object
     RunsDetail:
       additionalProperties: false
       properties:
@@ -1368,6 +1394,31 @@ components:
         - cache_write
         - cache_write_1h
       type: object
+    RunsOverview:
+      additionalProperties: false
+      properties:
+        active:
+          additionalProperties:
+            format: int64
+            type: integer
+          type: object
+        day:
+          $ref: "#/components/schemas/RunsTotals"
+        days:
+          items:
+            $ref: "#/components/schemas/RunsDayTotals"
+          type:
+            - array
+            - "null"
+        waiting_seconds:
+          format: int64
+          type: integer
+      required:
+        - active
+        - waiting_seconds
+        - day
+        - days
+      type: object
     RunsPage:
       additionalProperties: false
       properties:
@@ -1490,6 +1541,28 @@ components:
         - turns
         - mcp_calls
         - last_seq
+      type: object
+    RunsTotals:
+      additionalProperties: false
+      properties:
+        cost:
+          description: US dollars, as an exact decimal
+          type: string
+        cost_complete:
+          type: boolean
+        outcomes:
+          additionalProperties:
+            format: int64
+            type: integer
+          type: object
+        tokens:
+          format: int64
+          type: integer
+      required:
+        - outcomes
+        - tokens
+        - cost
+        - cost_complete
       type: object
     RunsTrigger:
       additionalProperties: false
@@ -3252,6 +3325,42 @@ paths:
         - MCP servers
       x-mcp-class: write
       x-mcp-permission: mcp:manage
+  /overview:
+    get:
+      description: |-
+        Active runs by state, the queue's wait, the last 24 hours and the last 14 days by outcome, tokens and cost.
+
+        Requires `runs:read`.
+      operationId: get-overview
+      parameters:
+        - description: IANA time zone the days follow, such as Europe/Vilnius; default UTC
+          explode: false
+          in: query
+          name: tz
+          schema:
+            description: IANA time zone the days follow, such as Europe/Vilnius; default UTC
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunsOverview"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Runs at a glance
+      tags:
+        - Runs
+      x-mcp-class: read
+      x-mcp-permission: runs:read
   /pools:
     get:
       description: |-

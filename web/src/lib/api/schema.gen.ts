@@ -334,6 +334,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Runs at a glance
+         * @description Active runs by state, the queue's wait, the last 24 hours and the last 14 days by outcome, tokens and cost.
+         *
+         *     Requires `runs:read`.
+         */
+        get: operations["get-overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/pools": {
         parameters: {
             query?: never;
@@ -1626,6 +1648,18 @@ export interface components {
             started_at?: string;
             state: string;
         };
+        RunsDayTotals: {
+            /** @description US dollars, as an exact decimal */
+            cost: string;
+            cost_complete: boolean;
+            /** @description YYYY-MM-DD */
+            date: string;
+            outcomes: {
+                [key: string]: number;
+            };
+            /** Format: int64 */
+            tokens: number;
+        };
         RunsDetail: {
             agent_id?: string;
             agent_name?: string;
@@ -1701,6 +1735,15 @@ export interface components {
             /** Format: date-time */
             updated_at?: string;
         };
+        RunsOverview: {
+            active: {
+                [key: string]: number;
+            };
+            day: components["schemas"]["RunsTotals"];
+            days: components["schemas"]["RunsDayTotals"][] | null;
+            /** Format: int64 */
+            waiting_seconds: number;
+        };
         RunsPage: {
             items: components["schemas"]["RunsRun"][] | null;
             next?: string;
@@ -1753,6 +1796,16 @@ export interface components {
             /** Format: int64 */
             turns: number;
             usage: components["schemas"]["EventTokens"];
+        };
+        RunsTotals: {
+            /** @description US dollars, as an exact decimal */
+            cost: string;
+            cost_complete: boolean;
+            outcomes: {
+                [key: string]: number;
+            };
+            /** Format: int64 */
+            tokens: number;
         };
         RunsTrigger: {
             /** @description The trigger's ID, for automatic triggers */
@@ -2970,6 +3023,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["McpserversServer"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "get-overview": {
+        parameters: {
+            query?: {
+                /** @description IANA time zone the days follow, such as Europe/Vilnius; default UTC */
+                tz?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunsOverview"];
                 };
             };
             /** @description Error */
