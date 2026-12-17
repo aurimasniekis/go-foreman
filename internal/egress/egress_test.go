@@ -39,7 +39,12 @@ func TestAllows(t *testing.T) {
 // the clear, and nothing else; private addresses stay out of reach even when
 // a listed name points to them.
 func TestProxy(t *testing.T) {
-	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.Copy(w, r.Body) })
+	// It reads the whole body before answering: an HTTP/1.1 server may stop
+	// reading a request once its answer has started.
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		_, _ = w.Write(b)
+	})
 	secure, open := httptest.NewTLSServer(h), httptest.NewServer(h)
 	defer secure.Close()
 	defer open.Close()

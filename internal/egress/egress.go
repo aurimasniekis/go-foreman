@@ -111,6 +111,22 @@ func (f flusher) Write(b []byte) (int, error) {
 	return n, errors.Join(err, f.rc.Flush())
 }
 
+// hijacked is the proxy's client connection, read through the buffer the
+// hijack left, and half-closable like the connection underneath.
+type hijacked struct {
+	r io.Reader
+	net.Conn
+}
+
+func (h hijacked) Read(p []byte) (int, error) { return h.r.Read(p) }
+
+func (h hijacked) CloseWrite() error {
+	if hc, ok := h.Conn.(interface{ CloseWrite() error }); ok {
+		return hc.CloseWrite()
+	}
+	return errors.ErrUnsupported
+}
+
 // refusal is an answer other than a tunnel.
 type refusal struct {
 	status int
@@ -184,10 +200,6 @@ func Proxy(uplink http.RoundTripper) http.Handler {
 			_, _ = remote.Close(), local.Close()
 			return
 		}
-		bridge.Join(remote, struct {
-			io.Reader
-			io.Writer
-			io.Closer
-		}{buf.Reader, local, local})
+		bridge.Join(remote, hijacked{buf.Reader, local})
 	})
 }

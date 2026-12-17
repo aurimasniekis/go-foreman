@@ -94,21 +94,47 @@ type streamAddr struct{}
 func (streamAddr) Network() string { return "stream" }
 func (streamAddr) String() string  { return "stream" }
 
-func (s *stream) Close() error                     { return s.stop() }
+func (s *stream) Close() error { return s.stop() }
+
+// CloseWrite ends what is sent while reading goes on, when the writer can
+// do that alone: it has CloseWrite itself, or it is a pipe.
+func (s *stream) CloseWrite() error {
+	switch w := s.Writer.(type) {
+	case interface{ CloseWrite() error }:
+		return w.CloseWrite()
+	case *io.PipeWriter:
+		return w.Close()
+	}
+	return errors.ErrUnsupported
+}
 func (s *stream) LocalAddr() net.Addr              { return streamAddr{} }
 func (s *stream) RemoteAddr() net.Addr             { return streamAddr{} }
 func (s *stream) SetDeadline(time.Time) error      { return nil }
 func (s *stream) SetReadDeadline(time.Time) error  { return nil }
 func (s *stream) SetWriteDeadline(time.Time) error { return nil }
 
-// Join copies both ways until either side ends.
+// Join copies both ways and returns when neither copy runs any more. When
+// one direction ends cleanly, the side it wrote to is half-closed if it can
+// be (it has CloseWrite), so the answer still coming the other way arrives
+// whole; otherwise both sides are closed, which ends the other copy too.
+//
+// Returning only after both copies end matters to an HTTP handler: its
+// ResponseWriter must not be written to after the handler returns.
 func Join(a, b io.ReadWriteCloser) {
-	done := make(chan struct{}, 2)
+	var once sync.Once
+	closeBoth := func() { once.Do(func() { _, _ = a.Close(), b.Close() }) }
+	var wg sync.WaitGroup
 	for _, p := range [][2]io.ReadWriteCloser{{a, b}, {b, a}} {
-		go func() { _, _ = io.Copy(p[0], p[1]); done <- struct{}{} }()
+		wg.Go(func() {
+			_, err := io.Copy(p[0], p[1])
+			if hc, ok := p[0].(interface{ CloseWrite() error }); ok && err == nil && hc.CloseWrite() == nil {
+				return
+			}
+			closeBoth()
+		})
 	}
-	<-done
-	_, _ = a.Close(), b.Close()
+	wg.Wait()
+	closeBoth()
 }
 
 // Latest hands out the newest connection it was given, waiting for one when
