@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Ellipsis, History, ListVideo, Play, Trash2 } from 'lucide-react'
+import { Archive, Ellipsis, History, ListVideo, Play, Trash2 } from 'lucide-react'
 import { PageContainer, PageHeader } from '@/components/shell/PageHeader'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -9,6 +9,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ErrorState, Skeleton } from '@/components/ui/feedback'
 import { RunTaskDialog } from '@/features/runs/RunTaskDialog'
+import { keepsState } from '@/features/tasks/draft'
 import { TaskEditor } from '@/features/tasks/TaskEditor'
 import { ApiError, api } from '@/lib/api/client'
 import { taskQuery } from '@/lib/api/queries'
@@ -54,6 +55,7 @@ function TaskPage() {
     )
   }
   const t = q.data.data
+  const memory = canSeeRuns && keepsState(t.spec)
   return (
     <PageContainer>
       <PageHeader
@@ -79,9 +81,17 @@ function TaskPage() {
                 </Link>
               </Button>
             )}
+            {/* With both, phones show their icons only, so the header fits. */}
+            {memory && (
+              <Button asChild>
+                <Link to="/tasks/$task/memory" params={{ task: t.slug }} search={{}}>
+                  <Archive aria-hidden="true" /> <span className="max-sm:sr-only">Memory</span>
+                </Link>
+              </Button>
+            )}
             <Button asChild>
               <Link to="/tasks/$task/history" params={{ task: t.slug }}>
-                <History aria-hidden="true" /> History
+                <History aria-hidden="true" /> <span className={memory ? 'max-sm:sr-only' : undefined}>History</span>
               </Link>
             </Button>
             {canRun && (

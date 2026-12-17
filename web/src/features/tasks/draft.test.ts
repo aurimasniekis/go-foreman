@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { McpServer } from '@/lib/api/types'
-import { credentialChoice, fieldFor, fromDraft, getIn, grantView, prune, setGrant, setIn, tabOf, toDraft, withCredentialChoice, withGrant } from './draft'
+import { credentialChoice, fieldFor, fromDraft, getIn, grantView, keepsState, oneAtATime, overlapsRuns, prune, setGrant, setIn, tabOf, toDraft, withCredentialChoice, withGrant, withPersistence } from './draft'
 
 const task = {
   slug: 'parse-feed',
@@ -167,5 +167,53 @@ describe('MCP grants', () => {
   it('shows pool and credential problems on the Agent tab', () => {
     expect(fieldFor('body.spec.runtime.pool')).toBe('spec.runtime.pool')
     expect(tabOf('spec.runtime.credential')).toBe('agent')
+  })
+})
+
+describe('memory and storage', () => {
+  it('round-trips what a task keeps', () => {
+    const keep = { memory: true, storage: true, storage_mb: 512, save: 'always' as const }
+    const d = toDraft({ ...task, spec: { ...task.spec, persistence: keep } })
+    expect(fromDraft(d).input!.spec.persistence).toEqual(keep)
+    expect(fromDraft(toDraft(task)).input!.spec.persistence).toBeUndefined()
+  })
+
+  it('leaves a task that keeps nothing as it was when a switch is turned on and off', () => {
+    const d = toDraft(task)
+    const on = setIn(d, 'spec.persistence', withPersistence(d.spec.persistence, { memory: true }))
+    expect(fromDraft(on).input!.spec.persistence).toEqual({ memory: true })
+    const sized = setIn(on, 'spec.persistence', withPersistence(on.spec.persistence, { storage: true, storage_mb: 64, save: 'always' }))
+    expect(fromDraft(sized).input!.spec.persistence).toEqual({ memory: true, storage: true, storage_mb: 64, save: 'always' })
+    const off = setIn(sized, 'spec.persistence', withPersistence(sized.spec.persistence, { memory: false, storage: false }))
+    expect(JSON.stringify(off)).toBe(JSON.stringify(d))
+  })
+
+  it('sends only what the server accepts', () => {
+    // A size limit only with storage, a save policy only when something is kept.
+    expect(withPersistence({ memory: true, storage_mb: 64 }, {})).toEqual({ memory: true })
+    expect(withPersistence({ storage: true, storage_mb: 64, save: 'always' }, { storage: false })).toBeUndefined()
+    expect(withPersistence(undefined, { save: 'always' })).toBeUndefined()
+    expect(withPersistence({ storage: true }, { storage_mb: undefined })).toEqual({ storage: true })
+    const d = toDraft(task)
+    d.spec.persistence = { memory: false, storage: false, save: 'success' }
+    expect(fromDraft(d).input!.spec.persistence).toBeUndefined()
+  })
+
+  it('knows when a task would run in parallel, and turns that off', () => {
+    expect(keepsState({ persistence: { storage: true } })).toBe(true)
+    expect(keepsState({})).toBe(false)
+    expect(overlapsRuns({ concurrency: { overlap: 'parallel' } })).toBe(true)
+    expect(overlapsRuns({ concurrency: { overlap: 'queue', max_runs: 2 } })).toBe(true)
+    expect(overlapsRuns({ concurrency: { overlap: 'skip', max_runs: 1 } })).toBe(false)
+    expect(overlapsRuns({})).toBe(false)
+    expect(oneAtATime({ overlap: 'parallel', max_runs: 4 })).toBeUndefined()
+    expect(oneAtATime({ overlap: 'replace', max_runs: 3 })).toEqual({ overlap: 'replace' })
+    expect(oneAtATime({ overlap: 'skip', max_runs: 1 })).toEqual({ overlap: 'skip', max_runs: 1 })
+  })
+
+  it('shows persistence problems on the Advanced tab', () => {
+    expect(fieldFor('body.spec.persistence.storage_mb')).toBe('spec.persistence.storage_mb')
+    expect(tabOf('spec.persistence.save')).toBe('advanced')
+    expect(tabOf('spec.concurrency.overlap')).toBe('limits')
   })
 })

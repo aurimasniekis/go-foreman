@@ -67,6 +67,21 @@ export const taskRevisionQuery = (key: string, revision: number) =>
     staleTime: Infinity,
   })
 
+/** taskStateQuery lists the saved versions of a task's memory and storage. Runs that end and changes to the task make it stale. */
+export const taskStateQuery = (key: string) =>
+  queryOptions({
+    queryKey: ['tasks', 'state', key],
+    queryFn: ({ signal }) => api.get('/tasks/{task}/state', { path: { task: key }, signal }),
+  })
+
+/** taskStateFilesQuery lists the files of a saved version; a version never changes. */
+export const taskStateFilesQuery = (key: string, kind: 'memory' | 'storage', version: number) =>
+  queryOptions({
+    queryKey: ['task-state-files', key, kind, version],
+    queryFn: async ({ signal }) => (await api.get('/tasks/{task}/state/{kind}/versions/{version}/files', { path: { task: key, kind, version }, signal })).items ?? [],
+    staleTime: Infinity,
+  })
+
 export const imagesQuery = queryOptions({
   queryKey: ['images', 'list'],
   queryFn: async ({ signal }) => (await api.get('/images', { signal })).items ?? [],

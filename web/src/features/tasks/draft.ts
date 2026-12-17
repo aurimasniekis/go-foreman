@@ -127,6 +127,7 @@ export function fromDraft(d: Draft): { input: TaskInput; errors?: undefined } | 
   const tools = [...d.tools, ...(parseLines(d.text.otherTools) ?? [])]
   const mcp = s.tools?.mcp?.filter((g) => g.tools?.length)
   s.tools = { ...s.tools, builtin: tools.length ? tools : undefined, mcp: mcp?.length ? mcp : undefined }
+  s.persistence = withPersistence(s.persistence, {})
   if (Object.keys(errors).length) return { errors }
   return { input: { slug: d.slug.trim(), enabled: d.enabled, note: d.note.trim() || undefined, spec: prune(s) } }
 }
@@ -162,7 +163,7 @@ export const TABS: { id: TabId; label: string; fields: string[] }[] = [
   { id: 'tools', label: 'Tools & MCP', fields: ['spec.tools', 'text.otherTools'] },
   { id: 'results', label: 'Results', fields: ['spec.result', 'text.resultSchema', 'text.required'] },
   { id: 'limits', label: 'Budgets & Limits', fields: ['spec.limits', 'spec.concurrency', 'spec.retry'] },
-  { id: 'advanced', label: 'Advanced', fields: ['spec.retention', 'spec.placement', 'text.placementLabels', 'text.agents'] },
+  { id: 'advanced', label: 'Advanced', fields: ['spec.persistence', 'spec.retention', 'spec.placement', 'text.placementLabels', 'text.agents'] },
   // Not part of the task's form: triggers are saved on their own, and only a saved task has them.
   { id: 'triggers', label: 'Triggers', fields: [] },
 ]
@@ -265,4 +266,40 @@ export function withCredentialChoice(runtime: TaskSpec['runtime'], choice: strin
   if (kind === 'pool') return { ...rest, pool: value }
   if (kind === 'credential') return { ...rest, credential: value }
   return rest
+}
+
+export type Persistence = NonNullable<TaskSpec['persistence']>
+
+/** The size limit of /storage when the task names none, in MB. */
+export const STORAGE_DEFAULT_MB = 256
+
+/**
+ * withPersistence is what the task keeps with `patch` applied, in the shape
+ * the server accepts: a size limit only with storage, a save policy only with
+ * something kept, and nothing at all when nothing is kept. So an undone
+ * change leaves the draft as it was.
+ */
+export function withPersistence(current: TaskSpec['persistence'], patch: Partial<Persistence>): Persistence | undefined {
+  const p = { ...current, ...patch }
+  const out: Persistence = {}
+  if (p.memory) out.memory = true
+  if (p.storage) out.storage = true
+  if (p.storage && p.storage_mb !== undefined) out.storage_mb = p.storage_mb
+  if ((p.memory || p.storage) && p.save) out.save = p.save
+  return Object.keys(out).length ? out : undefined
+}
+
+/** keepsState reports whether the task keeps memory or storage between runs. */
+export const keepsState = (spec: Pick<TaskSpec, 'persistence'>) => !!(spec.persistence?.memory || spec.persistence?.storage)
+
+/**
+ * overlapsRuns reports whether the task's concurrency lets runs go at the
+ * same time, which a task that keeps memory or storage may not.
+ */
+export const overlapsRuns = (spec: Pick<TaskSpec, 'concurrency'>) => spec.concurrency?.overlap === 'parallel' || (spec.concurrency?.max_runs ?? 0) > 1
+
+/** oneAtATime is the concurrency with parallel runs turned off: overlapping runs wait, the default. */
+export function oneAtATime(c: TaskSpec['concurrency']): TaskSpec['concurrency'] {
+  const rest = Object.fromEntries(Object.entries(c ?? {}).filter(([k, v]) => !(k === 'overlap' && v === 'parallel') && !(k === 'max_runs' && Number(v) > 1)))
+  return Object.keys(rest).length ? (rest as TaskSpec['concurrency']) : undefined
 }

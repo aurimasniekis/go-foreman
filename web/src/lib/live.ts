@@ -14,7 +14,8 @@ const affected: Record<string, (id: string) => QueryKey[]> = {
   task: () => [['tasks'], ['pools']],
   image: () => [['images']],
   settings: () => [['settings']],
-  run: () => [['runs']],
+  // A run that ends may save the memory and storage of its task.
+  run: () => [['runs'], ['tasks', 'state']],
   agent: () => [['agents']],
   // Pools show their members' names and health.
   credential: () => [['credentials'], ['pools']],

@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useBlocker, useNavigate } from '@tanstack/react-router'
+import { Link, useBlocker, useNavigate } from '@tanstack/react-router'
+import { Archive } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -16,7 +17,25 @@ import { EFFORTS, MODELS } from '@/lib/models'
 import { useIsMobile } from '@/lib/platform'
 import { useCan } from '@/lib/session'
 import { cn } from '@/lib/utils'
-import { COMMON_TOOLS, TABS, credentialChoice, fieldFor, fromDraft, setIn, tabOf, toDraft, withCredentialChoice, type Errors, type TabId } from './draft'
+import {
+  COMMON_TOOLS,
+  STORAGE_DEFAULT_MB,
+  TABS,
+  credentialChoice,
+  fieldFor,
+  fromDraft,
+  keepsState,
+  oneAtATime,
+  overlapsRuns,
+  setIn,
+  tabOf,
+  toDraft,
+  withCredentialChoice,
+  withPersistence,
+  type Errors,
+  type Persistence as Keep,
+  type TabId,
+} from './draft'
 import { CheckList, CodeField, EditorProvider, Group, NumberField, Row, SelectField, SwitchField, TextAreaField, TextField, useEditor } from './fields'
 import { TaskTriggers } from '@/features/triggers/TaskTriggers'
 import { McpGrants } from './McpGrants'
@@ -221,7 +240,7 @@ export function TaskEditor({ task, tab, onTab, readOnly = false }: Props) {
             <Limits />
           </TabsContent>
           <TabsContent value="advanced" forceMount className="data-[state=inactive]:hidden">
-            <Advanced />
+            <Advanced slug={base?.data.slug} />
           </TabsContent>
           {base && (
             <TabsContent value="triggers">
@@ -500,7 +519,7 @@ function Limits() {
           <NumberField path="spec.limits.mcp_calls" label="MCP calls" placeholder={d(defaults?.limits.mcp_calls)} />
         </Row>
       </Group>
-      <Group title="Concurrency" description="What happens when a run starts while another run of this task is still going.">
+      <Concurrency>
         <Row>
           <SelectField
             path="spec.concurrency.overlap"
@@ -515,7 +534,7 @@ function Limits() {
           />
           <NumberField path="spec.concurrency.max_runs" label="Runs at once" placeholder="1" hint="With “run them together”: the most at the same time." />
         </Row>
-      </Group>
+      </Concurrency>
       <Group title="Retries" description="Only failures of the infrastructure are tried again, such as a lost agent or container. A run that fails on its own is not.">
         <Row>
           <NumberField path="spec.retry.max_attempts" label="Attempts" placeholder={d(defaults?.retry.max_attempts)} min={1} />
@@ -526,9 +545,10 @@ function Limits() {
   )
 }
 
-function Advanced() {
+function Advanced({ slug }: { slug?: string }) {
   return (
     <div className="flex flex-col gap-4">
+      <Persistence slug={slug} />
       <Group title="Retention" description="How long a finished run keeps its files. The run's record and result summary stay.">
         <Row cols={3}>
           <NumberField path="spec.retention.logs_days" label="Logs" unit="days" placeholder="Default" />
@@ -545,3 +565,81 @@ function Advanced() {
   )
 }
 
+
+function Concurrency({ children }: { children: React.ReactNode }) {
+  const { draft } = useEditor()
+  const what = 'What happens when a run starts while another run of this task is still going.'
+  return (
+    <Group title="Concurrency" description={keepsState(draft.spec) ? `${what} This task keeps memory or storage, so it runs one run at a time.` : what}>
+      {children}
+    </Group>
+  )
+}
+
+/**
+ * Persistence chooses what the task keeps between its runs: Claude Code's
+ * memory and the files in /storage, saved on the server after each run.
+ */
+function Persistence({ slug }: { slug?: string }) {
+  const { draft, set, errors, readOnly } = useEditor()
+  const policy = useQuery({ ...containerSettingsQuery, retry: false }).data
+  const p = draft.spec.persistence
+  const keeps = keepsState(draft.spec)
+  const change = (patch: Partial<Keep>) => set('spec.persistence', withPersistence(p, patch))
+  const disk = policy?.maximum.disk_mb
+  return (
+    <Group
+      title="Memory and storage"
+      description="What a run leaves for the next run of this task. It is saved on the server after the run, so any agent can take the next one; the newest 10 versions are kept."
+    >
+      <SwitchField
+        path="spec.persistence.memory"
+        label="Memory"
+        onChange={(v) => change({ memory: v })}
+        hint="Claude Code’s own memory: MEMORY.md and the notes it keeps up to date in /memory. Each run reads it when it starts."
+      />
+      <SwitchField path="spec.persistence.storage" label="Storage" onChange={(v) => change({ storage: v })} hint="Files a run leaves in /storage are there for the later runs." />
+      {p?.storage && (
+        <Row>
+          <NumberField
+            path="spec.persistence.storage_mb"
+            label="Storage size limit"
+            unit="MB"
+            min={1}
+            placeholder={`${STORAGE_DEFAULT_MB} (default)`}
+            hint={`At most 1024 MB${disk ? ` and the containers’ disk limit of ${disk} MB` : ''}. A run that leaves more keeps nothing.`}
+          />
+        </Row>
+      )}
+      {keeps && (
+        <Row>
+          <Field label="Save after" error={errors['spec.persistence.save']} hint="A cancelled run never saves, nor an attempt that is tried again.">
+            {(fp) => (
+              <NativeSelect {...fp} disabled={readOnly} value={p?.save ?? 'success'} onChange={(e) => change({ save: e.target.value === 'always' ? 'always' : undefined })}>
+                <option value="success">Successful runs</option>
+                <option value="always">Every run except cancelled ones</option>
+              </NativeSelect>
+            )}
+          </Field>
+        </Row>
+      )}
+      {keeps && overlapsRuns(draft.spec) && (
+        <Notice tone="warning" className="flex flex-wrap items-center justify-between gap-3">
+          <span>A task that keeps memory or storage runs one run at a time, but its concurrency, under Budgets & Limits, lets runs go together. Saving is refused until it does not.</span>
+          {!readOnly && (
+            <Button size="sm" onClick={() => set('spec.concurrency', oneAtATime(draft.spec.concurrency))}>
+              Run one at a time
+            </Button>
+          )}
+        </Notice>
+      )}
+      {slug && (
+        <p className="text-[13px]">
+          <Link to="/tasks/$task/memory" params={{ task: slug }} className="inline-flex items-center gap-1.5 text-accent-fg hover:underline">
+            <Archive aria-hidden="true" className="size-3.5" /> Saved versions
+          </Link>
+        </p>
+      )}
+    </Group>
+  )
+}

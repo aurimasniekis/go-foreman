@@ -472,7 +472,7 @@ function Configuration({ run }: { run: RunDetail }) {
           <Markdown source={s.harness} />
         </Card>
       </details>
-      <CodeBlock caption="Run settings" code={JSON.stringify({ runtime: s.runtime, tools: s.tools, result: s.result, limits: s.limits, container: s.container }, null, 2)} />
+      <CodeBlock caption="Run settings" code={JSON.stringify({ runtime: s.runtime, tools: s.tools, result: s.result, limits: s.limits, container: s.container, persistence: s.persistence }, null, 2)} />
       <CodeBlock caption="Scheduling" code={JSON.stringify(run.policy, null, 2)} />
     </div>
   )

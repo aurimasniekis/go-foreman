@@ -111,12 +111,13 @@ export function SelectField({ path, label, hint, className, options, empty }: Co
   )
 }
 
-export function SwitchField({ path, label, hint }: Common) {
+/** SwitchField turns a value on and off; `onChange` replaces the plain setter, for values that change others. */
+export function SwitchField({ path, label, hint, onChange }: Common & { onChange?: (v: boolean) => void }) {
   const [value, setValue, , readOnly] = useValue<boolean>(path)
   const id = React.useId()
   return (
     <div className="flex items-start gap-3">
-      <Switch id={id} checked={!!value} disabled={readOnly} onCheckedChange={setValue} className="mt-0.5" />
+      <Switch id={id} checked={!!value} disabled={readOnly} onCheckedChange={onChange ?? setValue} className="mt-0.5" />
       <div>
         <label htmlFor={id} className="text-[13px] font-medium text-primary">
           {label}

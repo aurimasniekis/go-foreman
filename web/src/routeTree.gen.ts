@@ -35,6 +35,7 @@ import { Route as AppTasksIndexRouteImport } from './routes/_app/tasks.index'
 import { Route as AppTasksNewRouteImport } from './routes/_app/tasks.new'
 import { Route as AppTasksTaskIndexRouteImport } from './routes/_app/tasks.$task.index'
 import { Route as AppTasksTaskHistoryRouteImport } from './routes/_app/tasks.$task.history'
+import { Route as AppTasksTaskMemoryRouteImport } from './routes/_app/tasks.$task.memory'
 import { Route as AppTasksTaskRunsNumberRouteImport } from './routes/_app/tasks.$task.runs.$number'
 
 const AppRoute = AppRouteImport.update({
@@ -167,6 +168,11 @@ const AppTasksTaskHistoryRoute = AppTasksTaskHistoryRouteImport.update({
   path: '/tasks/$task/history',
   getParentRoute: () => AppRoute,
 } as any)
+const AppTasksTaskMemoryRoute = AppTasksTaskMemoryRouteImport.update({
+  id: '/tasks/$task/memory',
+  path: '/tasks/$task/memory',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppTasksTaskRunsNumberRoute = AppTasksTaskRunsNumberRouteImport.update({
   id: '/tasks/$task/runs/$number',
   path: '/tasks/$task/runs/$number',
@@ -198,6 +204,7 @@ export interface FileRoutesByFullPath {
   '/settings/': typeof AppSettingsIndexRoute
   '/tasks/': typeof AppTasksIndexRoute
   '/tasks/$task/history': typeof AppTasksTaskHistoryRoute
+  '/tasks/$task/memory': typeof AppTasksTaskMemoryRoute
   '/tasks/$task/': typeof AppTasksTaskIndexRoute
   '/tasks/$task/runs/$number': typeof AppTasksTaskRunsNumberRoute
 }
@@ -225,6 +232,7 @@ export interface FileRoutesByTo {
   '/settings': typeof AppSettingsIndexRoute
   '/tasks': typeof AppTasksIndexRoute
   '/tasks/$task/history': typeof AppTasksTaskHistoryRoute
+  '/tasks/$task/memory': typeof AppTasksTaskMemoryRoute
   '/tasks/$task': typeof AppTasksTaskIndexRoute
   '/tasks/$task/runs/$number': typeof AppTasksTaskRunsNumberRoute
 }
@@ -255,6 +263,7 @@ export interface FileRoutesById {
   '/_app/settings/': typeof AppSettingsIndexRoute
   '/_app/tasks/': typeof AppTasksIndexRoute
   '/_app/tasks/$task/history': typeof AppTasksTaskHistoryRoute
+  '/_app/tasks/$task/memory': typeof AppTasksTaskMemoryRoute
   '/_app/tasks/$task/': typeof AppTasksTaskIndexRoute
   '/_app/tasks/$task/runs/$number': typeof AppTasksTaskRunsNumberRoute
 }
@@ -285,6 +294,7 @@ export interface FileRouteTypes {
     | '/settings/'
     | '/tasks/'
     | '/tasks/$task/history'
+    | '/tasks/$task/memory'
     | '/tasks/$task/'
     | '/tasks/$task/runs/$number'
   fileRoutesByTo: FileRoutesByTo
@@ -312,6 +322,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/tasks'
     | '/tasks/$task/history'
+    | '/tasks/$task/memory'
     | '/tasks/$task'
     | '/tasks/$task/runs/$number'
   id:
@@ -341,6 +352,7 @@ export interface FileRouteTypes {
     | '/_app/settings/'
     | '/_app/tasks/'
     | '/_app/tasks/$task/history'
+    | '/_app/tasks/$task/memory'
     | '/_app/tasks/$task/'
     | '/_app/tasks/$task/runs/$number'
   fileRoutesById: FileRoutesById
@@ -534,6 +546,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppTasksTaskHistoryRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/tasks/$task/memory': {
+      id: '/_app/tasks/$task/memory'
+      path: '/tasks/$task/memory'
+      fullPath: '/tasks/$task/memory'
+      preLoaderRoute: typeof AppTasksTaskMemoryRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/tasks/$task/runs/$number': {
       id: '/_app/tasks/$task/runs/$number'
       path: '/tasks/$task/runs/$number'
@@ -594,6 +613,7 @@ interface AppRouteChildren {
   AppTasksNewRoute: typeof AppTasksNewRoute
   AppTasksIndexRoute: typeof AppTasksIndexRoute
   AppTasksTaskHistoryRoute: typeof AppTasksTaskHistoryRoute
+  AppTasksTaskMemoryRoute: typeof AppTasksTaskMemoryRoute
   AppTasksTaskIndexRoute: typeof AppTasksTaskIndexRoute
   AppTasksTaskRunsNumberRoute: typeof AppTasksTaskRunsNumberRoute
 }
@@ -606,6 +626,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppTasksNewRoute: AppTasksNewRoute,
   AppTasksIndexRoute: AppTasksIndexRoute,
   AppTasksTaskHistoryRoute: AppTasksTaskHistoryRoute,
+  AppTasksTaskMemoryRoute: AppTasksTaskMemoryRoute,
   AppTasksTaskIndexRoute: AppTasksTaskIndexRoute,
   AppTasksTaskRunsNumberRoute: AppTasksTaskRunsNumberRoute,
 }

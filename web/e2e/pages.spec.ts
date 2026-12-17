@@ -4,6 +4,8 @@ const pages = [
   ['/', 'Home'],
   ['/runs', 'Runs'],
   ['/tasks', 'Tasks'],
+  // Seeded below: a task that keeps memory and storage, with nothing saved yet.
+  ['/tasks/kept-notes/memory', 'Memory and storage of Kept notes'],
   ['/usage', 'Usage'],
   ['/settings/general', 'General'],
   ['/settings/users', 'Users & Access'],
@@ -36,6 +38,13 @@ for (const theme of ['dark', 'light'] as const) {
     await expectGoodPage(page)
     await shot('sign-in')
     await signIn(page)
+    const { csrf_token } = (await (await page.request.get('/api/v1/auth/me')).json()) as { csrf_token: string }
+    const made = await page.request.post('/api/v1/tasks', {
+      data: { slug: 'kept-notes', enabled: true, spec: { name: 'Kept notes', prompt: 'Take notes.', persistence: { memory: true, storage: true } } },
+      headers: { 'X-CSRF-Token': csrf_token, Origin: new URL(page.url()).origin },
+    })
+    // The other theme's test, on the same server, may have made it.
+    expect(made.ok() || made.status() === 409, await made.text()).toBeTruthy()
     for (const [path, title] of isPhone(page) ? [...pages, ['/settings', 'Settings'] as const] : pages) {
       await page.goto(path)
       await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible()
