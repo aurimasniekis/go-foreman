@@ -91,9 +91,10 @@ Sign in as `admin` (or `olivia`, `eddie`, `vera`, one per role) with `foreman-de
 
 ## Run it
 
-There is no release yet, so build from source. The release workflow will publish archives for Linux and macOS and,
-once a Docker Hub token is configured, the `foreman` and `foreman-agent` images; the run image with Claude Code is
-never published, and each installation builds it.
+[Releases](https://github.com/aurimasniekis/go-foreman/releases) have archives for Linux and macOS (amd64, arm64) with
+`foreman`, `foreman-agent` and `foreman-runner`, and the images `aurimasniekis/foreman` and `aurimasniekis/foreman-agent`
+are on Docker Hub. The run image with Claude Code is never published: each installation builds it with
+`make image-claude`.
 
 With Docker Compose, the server and an agent on one host, built from this repository:
 
@@ -120,29 +121,25 @@ MCP tools, configuration keys) at <https://aurimasniekis.github.io/go-foreman/>.
 
 Not verified:
 
-- **No run has used Anthropic's real API.** Every test and the demo run the real Claude Code against
-  `internal/fakeclaude`, a scripted stand-in for the Messages API. The opt-in test with a real credential that the plan
-  calls for was not written, because no credential was chosen for it.
-- **The GitHub workflows have never run.** The repository has not been pushed: CI, the release workflow and the pages
-  workflow are checked with `actionlint` only. There is no release, no published image and no deployed site yet.
+- **Live runs are tried by hand, not tested automatically.** Runs with a Claude subscription token have been used
+  against Anthropic's API. The automated tests and the demo run the real Claude Code against `internal/fakeclaude`, a
+  scripted stand-in for the Messages API, and API keys through the broker have only run against it.
 - **Single sign-on** is tested against a stub OpenID Connect provider, not against Okta, Entra ID or Google.
   **Pulse** is tested against an embedded NATS server, not a Pulse deployment.
 - Phone layouts are tested in a 390 px browser window; the installed app has not been tried on a phone.
 - The three concept screenshots for the web app never arrived; its layouts follow the written description and Orbit's
   design.
 
-Open questions:
-
-- May an image that contains Claude Code be published? Until answered, only its Dockerfile is, and every installation
-  builds `foreman-claude` itself.
-- Which real credential may be used for a live test? Until answered, there is none.
-
 By design, or not done yet:
+
+- The run image with Claude Code is not published, as Claude Code is Anthropic's proprietary software: every
+  installation builds `foreman-claude` itself.
 
 - Claude Code is the only runtime, and it always runs interactively.
 - A run is at least once, not exactly once: a retried attempt may repeat outside effects of the first.
-- A Claude subscription token (`oauth_token`) can be read by code in the run, and its token and cost budgets are
-  checked after each message rather than before each request. Prefer API keys. With an API key, requests already in
+- A Claude subscription token (`oauth_token`) can be read by code in the run. Its token and turn budgets are checked
+  after each message rather than before each request, and its cost budget is not enforced: its cost is only recorded,
+  at API prices. Prefer API keys. With an API key, requests already in
   flight can take a run slightly past its budget.
 - Webhook and Pulse deliveries are at least once with repeats recognised by an ID; a sender that retries without a
   delivery ID header starts a second run.

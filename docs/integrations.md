@@ -8,7 +8,7 @@ What discovery found in the neighbouring projects on 2026-12-17, what Foreman ta
 | --- | --- |
 | Orbit and Playhead build on go-x | Neither imports any go-x module; they copy code from each other |
 | go-x has Docker, Terralink and Pulse packages | It has none of the three |
-| Services already integrate with Terralink | None does. The server SDK is in the provider repository, unreleased; Foreman is the first service |
+| Services already integrate with Terralink | None did. The server SDK lives in the provider repository; Foreman was the first service, and its needs shaped SDK v0.2.0 |
 | Spaceman has a structured agent view with tool cards | It streams the terminal to the browser. The structured view is new work |
 | The concept screenshots are attached | Only their placeholders arrived, so layouts follow the written description and Orbit |
 

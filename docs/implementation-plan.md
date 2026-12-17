@@ -14,7 +14,7 @@ Order of work and its state. A box is ticked only when the item works and its te
 
 ## Phase 1: foundation
 
-- [x] Repository: module, licence, Makefile, lint, CI (the workflows have not run: there is no remote yet)
+- [x] Repository: module, licence, Makefile, lint, CI
 - [x] `foreman serve`: config, logging, SQLite, migrations, health, graceful stop
 - [x] Sign-in API: password, TOTP, sessions, API tokens, roles, first administrator, audit log
 - [x] API: operations with permissions, OpenAPI, live changes

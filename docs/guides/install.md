@@ -11,9 +11,9 @@ Foreman is three programs:
 The agent dials out to the server, so execution hosts need no inbound port. The server needs one: browsers, agents,
 webhooks, the admin MCP server and Terraform all reach it at the same address. One machine can be both.
 
-> **No release yet.** The release workflow (`.github/workflows/release.yaml`) builds archives and images for a version
-> tag, publishes the `foreman` and `foreman-agent` images to Docker Hub when a `DOCKERHUB_TOKEN` secret is set, and
-> makes a draft GitHub release. It has not run yet, so until the first release, build from source as below.
+Each [release](https://github.com/aurimasniekis/go-foreman/releases) has archives for Linux and macOS on amd64 and
+arm64, and the server and agent images on Docker Hub: `aurimasniekis/foreman` and `aurimasniekis/foreman-agent`
+(linux/amd64 and linux/arm64), tagged with the version and `latest`. Or [build from source](#from-source).
 
 ## With Docker Compose
 
@@ -58,8 +58,20 @@ bin/foreman serve -config foreman.yaml
 `make build` alone embeds whatever the last `make web` built, or no web app at all, and needs no Node. Every binary is
 static (`CGO_ENABLED=0`).
 
-A release will have an archive for Linux and macOS on amd64 and arm64 with the three binaries, `LICENSE`, `NOTICE`,
-`compose.yaml` and `foreman.example.yaml`, plus SBOMs and `SHA256SUMS` (verify with `sha256sum --check SHA256SUMS`).
+## From a release
+
+Each archive holds the three binaries, `LICENSE`, `NOTICE`, `compose.yaml` and `foreman.example.yaml`; SBOMs and
+`SHA256SUMS` are beside them. `foreman-runner` belongs in the run image, which `make image-claude` builds.
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS
+tar -xzf foreman_0.1.0_linux_amd64.tar.gz && cd foreman_0.1.0_linux_amd64
+./foreman config > foreman.yaml
+./foreman serve -config foreman.yaml
+```
+
+The images run the same way as the ones Compose builds: `docker pull aurimasniekis/foreman` and
+`aurimasniekis/foreman-agent`.
 
 ## First start
 

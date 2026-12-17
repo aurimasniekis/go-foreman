@@ -82,5 +82,3 @@ changed to match.
 2. Make sure Actions are enabled and the `github-pages` environment allows deployments from `main`.
 3. Push a change under `site/` or `docs/` to `main`, or run the **pages** workflow by hand.
 4. Check the deployment address in the workflow run.
-
-The workflow has not run yet: the repository has never been pushed to GitHub.
