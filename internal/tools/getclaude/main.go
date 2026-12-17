@@ -47,7 +47,7 @@ func get(ctx context.Context, version dist.Version, platform, out string) (err e
 		return err
 	}
 	defer func() { _ = src.Close() }()
-	dst, err := os.OpenFile(out, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
+	dst, err := os.OpenFile(out, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755) //nolint:gosec // a program
 	if err != nil {
 		return err
 	}

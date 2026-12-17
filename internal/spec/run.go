@@ -139,7 +139,7 @@ const (
 	CodeRuntimeExited       = "runtime_exited"       // it ended by itself
 	CodeProviderError       = "provider_error"       // the AI provider refused the request or failed
 	CodeProviderLimited     = "provider_limited"     // the credential reached a limit of the provider
-	CodeCredentialRejected  = "credential_rejected"  // the provider does not accept the credential
+	CodeCredentialRejected  = "credential_rejected"  //nolint:gosec // a code: the provider does not accept the credential
 	CodeDiskExceeded        = "disk_exceeded"
 	CodeInternal            = "internal_error"
 )

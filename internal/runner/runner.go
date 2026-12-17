@@ -350,7 +350,7 @@ func listLogs(dir string) []string {
 		case d.Type().IsRegular() && rel != "events.jsonl":
 			out = append(out, filepath.ToSlash(rel))
 		}
-		return nil
+		return nil //nolint:nilerr // see above
 	})
 	return out
 }

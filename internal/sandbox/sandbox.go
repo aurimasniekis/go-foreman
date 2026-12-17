@@ -127,7 +127,7 @@ func (d *Docker) Pull(ctx context.Context, ref, policy string, login *Login, pro
 	}
 	opts := client.ImagePullOptions{}
 	if login != nil {
-		b, err := json.Marshal(registry.AuthConfig{Username: login.Username, Password: login.Password})
+		b, err := json.Marshal(registry.AuthConfig{Username: login.Username, Password: login.Password}) //nolint:gosec // how Docker takes registry credentials
 		if err != nil {
 			return Image{}, err
 		}
