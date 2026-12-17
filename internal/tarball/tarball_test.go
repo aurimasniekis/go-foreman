@@ -60,13 +60,19 @@ func TestRoundTrip(t *testing.T) {
 	if info, err := os.Stat(filepath.Join(dst, "notes", "deep", "a.txt")); err != nil || info.Size() != 100_000 {
 		t.Fatalf("%v %v", info, err)
 	}
-	// Extract keeps the permission bits of the archive that the umask allows,
-	// so the mode is checked by its bounds, not its exact value: no setuid, no
-	// bits beyond 0755, and the owner can read and write.
+	// Extract creates files with the archive's bits within 0755 (plus 0600),
+	// filtered by the umask. The umask is read from a probe file made the same
+	// way, so the mode is checked exactly: no setuid, and the bits the umask
+	// allows of 0755.
+	probe := filepath.Join(t.TempDir(), "probe")
+	must(t, os.WriteFile(probe, nil, 0o777))
+	pi, err := os.Stat(probe)
+	must(t, err)
+	want := pi.Mode().Perm() & 0o755
 	if info, err := os.Stat(filepath.Join(dst, "run.sh")); err != nil {
 		t.Fatal(err)
-	} else if perm := info.Mode().Perm(); info.Mode()&os.ModeSetuid != 0 || perm&^0o755 != 0 || perm&0o700 != 0o700 {
-		t.Fatalf("run.sh: %v", info.Mode())
+	} else if info.Mode()&os.ModeSetuid != 0 || info.Mode().Perm() != want {
+		t.Fatalf("run.sh: %v, want %o", info.Mode(), want)
 	}
 	if _, err := os.Lstat(filepath.Join(dst, "escape")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the link was kept: %v", err)
