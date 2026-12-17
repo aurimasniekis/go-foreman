@@ -1,0 +1,288 @@
+// Package agentapi is the protocol between the server and its execution
+// agents, under /api/agent/v1. Agents dial out and poll; the server never
+// connects to them. Every write names the attempt it is for, and a write for
+// an attempt that is no longer the agent's is refused with 409.
+package agentapi
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/aurimasniekis/go-x/apperr"
+
+	"github.com/aurimasniekis/go-foreman/internal/agents"
+	"github.com/aurimasniekis/go-foreman/internal/broker"
+	"github.com/aurimasniekis/go-foreman/internal/event"
+	"github.com/aurimasniekis/go-foreman/internal/runs"
+	"github.com/aurimasniekis/go-foreman/internal/spec"
+)
+
+// Prefix is where the protocol is served.
+const Prefix = "/api/agent/v1"
+
+// Limits of what an agent may send.
+const (
+	MaxJSON  = 16 << 20
+	MaxFile  = 2 << 30
+	MaxModel = 64 << 20
+	longPoll = 25 * time.Second
+)
+
+// SyncRequest is what an agent says when it polls.
+type SyncRequest struct {
+	Version string          `json:"version"`
+	Host    json.RawMessage `json:"host,omitempty"`
+	// Attempts are the attempts the agent has containers for.
+	Attempts []runs.Report `json:"attempts"`
+	// Wait asks the server to hold the answer until something changes.
+	Wait bool `json:"wait,omitempty"`
+}
+
+// SyncResponse is what the agent should be running.
+type SyncResponse struct {
+	Attempts []runs.Assignment `json:"attempts"`
+	// LeaseSeconds is how long the server waits for the next sync before it
+	// gives the agent's attempts up.
+	LeaseSeconds int `json:"lease_seconds"`
+}
+
+// ProgressRequest moves an attempt forward.
+type ProgressRequest struct {
+	State       string          `json:"state"`
+	Message     string          `json:"message,omitempty"`
+	Environment json.RawMessage `json:"environment,omitempty"`
+}
+
+// EventsRequest carries runner events.
+type EventsRequest struct {
+	Events []event.Event `json:"events"`
+}
+
+// EventsResponse says which runner events the server holds.
+type EventsResponse struct {
+	LastEvent int64 `json:"last_event"`
+}
+
+// FinishRequest ends an attempt.
+type FinishRequest struct {
+	Outcome spec.Outcome `json:"outcome"`
+}
+
+// Headers of a file upload.
+const (
+	HeaderSHA256      = "X-Foreman-Sha256"
+	HeaderKind        = "X-Foreman-Kind"
+	HeaderDescription = "X-Foreman-Description"
+)
+
+// Server serves the protocol.
+type Server struct {
+	Agents *agents.Service
+	Runs   *runs.Service
+	Creds  runs.Credentials
+	Broker *broker.Broker
+	Log    *slog.Logger
+}
+
+type agentKey struct{}
+
+// Handler is the protocol's routes, behind agent authentication.
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST "+Prefix+"/sync", s.sync)
+	mux.HandleFunc("POST "+Prefix+"/attempts/{attempt}/progress", s.progress)
+	mux.HandleFunc("POST "+Prefix+"/attempts/{attempt}/events", s.events)
+	mux.HandleFunc("PUT "+Prefix+"/attempts/{attempt}/files/{category}/{name...}", s.file)
+	mux.HandleFunc("POST "+Prefix+"/attempts/{attempt}/finish", s.finish)
+	mux.HandleFunc(Prefix+"/attempts/{attempt}/llm/{path...}", s.llm)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if !ok {
+			problem(w, apperr.New(apperr.CodeUnauthenticated, "send the agent token as a bearer token"))
+			return
+		}
+		a, err := s.Agents.Authenticate(r.Context(), token)
+		if err != nil {
+			problem(w, err)
+			return
+		}
+		mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), agentKey{}, a)))
+	})
+}
+
+func agentOf(r *http.Request) agents.Agent {
+	a, _ := r.Context().Value(agentKey{}).(agents.Agent)
+	return a
+}
+
+// Problem is an error answer.
+type Problem struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+func problem(w http.ResponseWriter, err error) {
+	code := apperr.CodeOf(err)
+	status := apperr.HTTPStatus(code)
+	msg := err.Error()
+	if status >= 500 {
+		msg = "the server failed; see its log"
+	}
+	if runs.ErrSuperseded(err) {
+		code = "superseded"
+	}
+	reply(w, status, Problem{Code: string(code), Message: msg})
+}
+
+func reply(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, MaxJSON)).Decode(v); err != nil {
+		problem(w, apperr.New(apperr.CodeInvalid, "the body is not valid JSON: %v", err))
+		return false
+	}
+	return true
+}
+
+func (s *Server) fail(w http.ResponseWriter, r *http.Request, what string, err error) {
+	if apperr.HTTPStatus(apperr.CodeOf(err)) >= 500 && !errors.Is(err, context.Canceled) {
+		s.Log.Error("agent api: "+what, "agent", agentOf(r).Name, "error", err)
+	}
+	problem(w, err)
+}
+
+func (s *Server) sync(w http.ResponseWriter, r *http.Request) {
+	var req SyncRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	ctx := r.Context()
+	a := agentOf(r)
+	if err := s.Agents.Seen(ctx, a.ID, req.Host, req.Version); err != nil {
+		s.fail(w, r, "record the agent", err)
+		return
+	}
+	var wake <-chan struct{} // nil: answer at once
+	if req.Wait {
+		sub := s.Runs.Wake.Subscribe(1, "")
+		defer sub.Close()
+		wake = sub.C()
+	}
+	deadline := time.Now().Add(longPoll)
+	for {
+		as, err := s.Runs.Sync(ctx, a.Scheduling(), req.Attempts, s.Creds)
+		if err != nil {
+			s.fail(w, r, "sync", err)
+			return
+		}
+		if wake == nil || changed(req.Attempts, as) || !time.Now().Before(deadline) {
+			reply(w, http.StatusOK, SyncResponse{Attempts: as, LeaseSeconds: int(s.Runs.Lease.Seconds())})
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-wake:
+		case <-time.After(time.Until(deadline)):
+		}
+		// The agent may have been disabled or drained meanwhile.
+		if a, err = s.Agents.Get(ctx, a.ID); err != nil {
+			s.fail(w, r, "read the agent", err)
+			return
+		}
+	}
+}
+
+// changed reports whether the answer differs from what the agent has: a new
+// attempt, a stop, or an attempt it should drop.
+func changed(have []runs.Report, want []runs.Assignment) bool {
+	if len(have) != len(want) {
+		return true
+	}
+	for _, a := range want {
+		if a.Stop != nil || !slices.ContainsFunc(have, func(r runs.Report) bool { return r.AttemptID == a.AttemptID }) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) progress(w http.ResponseWriter, r *http.Request) {
+	var req ProgressRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	if err := s.Runs.Progress(r.Context(), agentOf(r).ID, r.PathValue("attempt"), req.State, req.Message, req.Environment); err != nil {
+		s.fail(w, r, "progress", err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) events(w http.ResponseWriter, r *http.Request) {
+	var req EventsRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	last, err := s.Runs.Record(r.Context(), agentOf(r).ID, r.PathValue("attempt"), req.Events)
+	if err != nil {
+		s.fail(w, r, "record events", err)
+		return
+	}
+	reply(w, http.StatusOK, EventsResponse{LastEvent: last})
+}
+
+func (s *Server) file(w http.ResponseWriter, r *http.Request) {
+	if r.ContentLength < 0 {
+		problem(w, apperr.New(apperr.CodeInvalid, "send the size of the file as Content-Length"))
+		return
+	}
+	if r.ContentLength > MaxFile {
+		problem(w, apperr.New(apperr.CodeInvalid, "the file is larger than %d bytes", MaxFile))
+		return
+	}
+	art, err := s.Runs.Keep(r.Context(), agentOf(r).ID, r.PathValue("attempt"), runs.Upload{
+		Category: r.PathValue("category"), Name: r.PathValue("name"), Kind: r.Header.Get(HeaderKind),
+		MediaType: r.Header.Get("Content-Type"), Description: r.Header.Get(HeaderDescription),
+		SHA256: r.Header.Get(HeaderSHA256), Size: r.ContentLength,
+	}, http.MaxBytesReader(w, r.Body, MaxFile))
+	if err != nil {
+		s.fail(w, r, "store a file", err)
+		return
+	}
+	reply(w, http.StatusCreated, art)
+}
+
+func (s *Server) finish(w http.ResponseWriter, r *http.Request) {
+	var req FinishRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	run, err := s.Runs.Finish(r.Context(), agentOf(r).ID, r.PathValue("attempt"), req.Outcome)
+	if err != nil {
+		s.fail(w, r, "finish", err)
+		return
+	}
+	reply(w, http.StatusOK, run)
+}
+
+func (s *Server) llm(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, MaxModel)
+	s.Broker.Serve(w, r, agentOf(r).ID, r.PathValue("attempt"), "/"+r.PathValue("path"))
+}
+
+// Retry says how long to wait after a failed call.
+func Retry(attempt int) time.Duration {
+	d := time.Duration(1<<min(attempt, 5)) * time.Second
+	return min(d, 30*time.Second)
+}

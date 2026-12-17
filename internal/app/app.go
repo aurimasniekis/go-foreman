@@ -33,10 +33,15 @@ import (
 	"github.com/aurimasniekis/go-x/ratelimit"
 	"github.com/aurimasniekis/go-x/sse"
 
+	"github.com/aurimasniekis/go-foreman/internal/agentapi"
+	"github.com/aurimasniekis/go-foreman/internal/agents"
+	"github.com/aurimasniekis/go-foreman/internal/broker"
 	"github.com/aurimasniekis/go-foreman/internal/config"
+	"github.com/aurimasniekis/go-foreman/internal/credentials"
 	"github.com/aurimasniekis/go-foreman/internal/httpapi"
 	"github.com/aurimasniekis/go-foreman/internal/identity"
 	"github.com/aurimasniekis/go-foreman/internal/images"
+	"github.com/aurimasniekis/go-foreman/internal/runs"
 	"github.com/aurimasniekis/go-foreman/internal/store"
 	"github.com/aurimasniekis/go-foreman/internal/task"
 	"github.com/aurimasniekis/go-foreman/internal/webui"
@@ -46,6 +51,7 @@ const (
 	maxBody         = 4 << 20
 	minFreeBytes    = 512 << 20
 	housekeeping    = time.Hour
+	sweepEvery      = 10 * time.Second
 	changesKept     = 50_000
 	sessionLifetime = 30 * 24 * time.Hour
 	sessionIdle     = 7 * 24 * time.Hour
@@ -57,6 +63,9 @@ type App struct {
 	Users  *identity.Users
 	Tasks  *task.Service
 	Images *images.Service
+	Runs   *runs.Service
+	Agents *agents.Service
+	Creds  *credentials.Service
 	// API gives the OpenAPI document.
 	API huma.API
 
@@ -87,7 +96,8 @@ func New(ctx context.Context, cfg config.Config, o Options) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &App{Store: st, cfg: cfg, log: o.Log, Tasks: task.New(st), Images: images.New(st)}
+	a := &App{Store: st, cfg: cfg, log: o.Log, Tasks: task.New(st), Images: images.New(st),
+		Runs: runs.New(st, cfg.Data.Dir, o.Log), Agents: agents.New(st), Creds: credentials.New(st)}
 	if err := a.wire(ctx, o); err != nil {
 		return nil, errors.Join(err, st.Close())
 	}
@@ -218,6 +228,9 @@ func (a *App) routes(info buildinfo.Info) error {
 	httpapi.AddTasks(ops, a.Tasks)
 	httpapi.AddImages(ops, a.Images)
 	httpapi.AddSettings(ops, a.Store)
+	httpapi.AddRuns(ops, a.Runs)
+	httpapi.AddAgents(ops, a.Agents)
+	httpapi.AddCredentials(ops, a.Creds)
 	httpapi.AddSystem(ops, info, a.health, a.Store.Chain)
 
 	api := http.NewServeMux()
@@ -226,6 +239,15 @@ func (a *App) routes(info buildinfo.Info) error {
 		changefeed.WithFilter(func(ctx context.Context, c changefeed.Change) bool { return httpapi.MaySee(ctx, c.Type) }),
 		changefeed.WithGuard(a.streamGuard))))
 
+	api.Handle("GET "+httpapi.Prefix+"/runs/{run}/stream", httpapi.Can(identity.RunsRead).Guard(httpapi.RunStream(a.Runs, a.streamGuard, a.log)))
+	api.Handle("GET "+httpapi.Prefix+"/runs/{run}/artifacts/{artifact}/content", httpapi.SignedIn().Guard(httpapi.ArtifactContent(a.Runs)))
+	agentAPI := &agentapi.Server{Agents: a.Agents, Runs: a.Runs, Creds: a.Creds, Log: a.log, Broker: &broker.Broker{
+		Runs: a.Runs, Creds: a.Creds, Log: a.log,
+		Client: &http.Client{Transport: &http.Transport{
+			Proxy: http.ProxyFromEnvironment, ResponseHeaderTimeout: 15 * time.Minute, IdleConnTimeout: 90 * time.Second, ForceAttemptHTTP2: true,
+		}},
+	}}
+
 	ui, err := webui.Handler("/api", "/terralink", "/.well-known")
 	if err != nil {
 		return err
@@ -233,6 +255,7 @@ func (a *App) routes(info buildinfo.Info) error {
 	mux := http.NewServeMux()
 	mux.Handle(a.auth.Prefix()+"/", a.auth.Handler())
 	mux.Handle(httpapi.Prefix+"/", a.authenticate(api))
+	mux.Handle(agentapi.Prefix+"/", agentAPI.Handler())
 	mux.Handle("GET /healthz", a.health.Liveness())
 	mux.Handle("GET /readyz", a.health.Readiness())
 	mux.Handle("GET /metrics", a.authenticate(httpapi.Can(identity.SettingsRead).Guard(a.metrics.Handler())))
@@ -247,10 +270,23 @@ func (a *App) routes(info buildinfo.Info) error {
 		httpmw.SecurityHeaders(httpmw.SecurityConfig{CSP: func(*http.Request, string) string { return "" }}), // the UI sends its own
 		httpmw.NoStore("/api"),
 		httpmw.WriteProgress(),
-		httpmw.LimitBody(maxBody, nil),
+		limitBody,
 		a.auditMeta,
 	)(mux)
 	return nil
+}
+
+// limitBody caps request bodies, except for agents, whose uploads and model
+// requests have their own limits.
+func limitBody(next http.Handler) http.Handler {
+	limited := httpmw.LimitBody(maxBody, nil)(next)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, agentapi.Prefix+"/") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		limited.ServeHTTP(w, r)
+	})
 }
 
 // authenticate uses the API token when one is sent and the session otherwise,
@@ -331,6 +367,7 @@ func (a *App) Run(ctx context.Context) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	go func() { _ = jobs.Periodic(ctx, "housekeeping", housekeeping, a.housekeeping) }()
+	go func() { _ = jobs.Periodic(ctx, "runs", sweepEvery, a.Runs.Sweep) }()
 	a.health.MarkReady()
 	a.log.Info("foreman is ready", "url", a.cfg.PublicURL(), "listen", group.Addr("api").String())
 	context.AfterFunc(ctx, a.health.MarkStopping)

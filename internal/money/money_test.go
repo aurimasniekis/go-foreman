@@ -28,3 +28,20 @@ func TestCost(t *testing.T) {
 		t.Errorf("%s, %v", got, err)
 	}
 }
+
+func TestDefaultPrice(t *testing.T) {
+	p, ok := money.DefaultPrice("claude-opus-5-5[1m]")
+	if !ok || p.Model != "claude-opus-5-5" || p.CacheWrite != "5.00" || p.CacheWrite1h != "8.00" {
+		t.Fatalf("%+v %v", p, ok)
+	}
+	if p, _ := money.DefaultPrice("claude-opus-5"); p.Model != "claude-opus-5" {
+		t.Errorf("%+v", p)
+	}
+	if _, ok := money.DefaultPrice("gpt-5"); ok {
+		t.Error("priced an unknown model")
+	}
+	cost, err := p.Cost(event.Tokens{Input: 1_000_000, Output: 100_000})
+	if err != nil || cost.String() != "6.00" {
+		t.Errorf("%s %v", cost, err)
+	}
+}

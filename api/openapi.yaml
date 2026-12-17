@@ -1,5 +1,135 @@
 components:
   schemas:
+    AgentsAgent:
+      additionalProperties: false
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        draining:
+          description: Finishes what it has and takes nothing new
+          type: boolean
+        enabled:
+          type: boolean
+        host: {}
+        id:
+          type: string
+        labels:
+          additionalProperties:
+            type: string
+          type: object
+        last_seen_at:
+          format: date-time
+          type: string
+        max_runs:
+          description: Runs it takes at once
+          format: int64
+          type: integer
+        name:
+          type: string
+        online:
+          type: boolean
+        running:
+          description: Runs it has now
+          format: int64
+          type: integer
+        updated_at:
+          format: date-time
+          type: string
+        version:
+          type: string
+      required:
+        - id
+        - name
+        - labels
+        - max_runs
+        - enabled
+        - draining
+        - online
+        - running
+        - created_at
+        - updated_at
+      type: object
+    AgentsCreated:
+      additionalProperties: false
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        draining:
+          description: Finishes what it has and takes nothing new
+          type: boolean
+        enabled:
+          type: boolean
+        host: {}
+        id:
+          type: string
+        labels:
+          additionalProperties:
+            type: string
+          type: object
+        last_seen_at:
+          format: date-time
+          type: string
+        max_runs:
+          description: Runs it takes at once
+          format: int64
+          type: integer
+        name:
+          type: string
+        online:
+          type: boolean
+        running:
+          description: Runs it has now
+          format: int64
+          type: integer
+        token:
+          description: Shown only now; give it to foreman-agent
+          type: string
+        updated_at:
+          format: date-time
+          type: string
+        version:
+          type: string
+      required:
+        - token
+        - id
+        - name
+        - labels
+        - max_runs
+        - enabled
+        - draining
+        - online
+        - running
+        - created_at
+        - updated_at
+      type: object
+    AgentsInput:
+      additionalProperties: false
+      properties:
+        draining:
+          type: boolean
+        enabled:
+          type: boolean
+        labels:
+          additionalProperties:
+            type: string
+          description: Tasks can require labels, such as gpu=true
+          type: object
+        max_runs:
+          format: int64
+          maximum: 256
+          minimum: 1
+          type: integer
+        name:
+          description: Lower-case letters, digits and dashes
+          maxLength: 64
+          type: string
+      required:
+        - name
+        - max_runs
+        - enabled
+      type: object
     ApperrFieldError:
       additionalProperties: false
       properties:
@@ -100,6 +230,162 @@ components:
         - go_version
         - platform
       type: object
+    CredentialsCredential:
+      additionalProperties: false
+      properties:
+        base_url:
+          description: "Another Messages API endpoint; empty: Anthropic"
+          type: string
+        cooldown_until:
+          format: date-time
+          type: string
+        created_at:
+          format: date-time
+          type: string
+        enabled:
+          type: boolean
+        health:
+          enum:
+            - unknown
+            - ok
+            - cooldown
+            - rejected
+          type: string
+        health_reason:
+          type: string
+        hint:
+          description: The last characters of the secret
+          type: string
+        id:
+          type: string
+        kind:
+          description: api_key stays on the server; oauth_token (claude setup-token) is given to the run
+          enum:
+            - api_key
+            - oauth_token
+          type: string
+        last_used_at:
+          format: date-time
+          type: string
+        max_runs:
+          description: "Runs using it at once; 0: no limit"
+          format: int64
+          type: integer
+        models:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        name:
+          type: string
+        updated_at:
+          format: date-time
+          type: string
+      required:
+        - id
+        - name
+        - kind
+        - hint
+        - enabled
+        - models
+        - max_runs
+        - health
+        - created_at
+        - updated_at
+      type: object
+    CredentialsInput:
+      additionalProperties: false
+      properties:
+        base_url:
+          maxLength: 500
+          type: string
+        enabled:
+          type: boolean
+        kind:
+          enum:
+            - api_key
+            - oauth_token
+          type: string
+        max_runs:
+          format: int64
+          minimum: 0
+          type: integer
+        models:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        name:
+          maxLength: 100
+          type: string
+        secret:
+          description: Required when creating; leave out to keep the stored one
+          maxLength: 4096
+          type: string
+          writeOnly: true
+      required:
+        - name
+        - kind
+        - enabled
+      type: object
+    Event:
+      additionalProperties: false
+      properties:
+        attempt:
+          format: int64
+          type: integer
+        correlation_id:
+          type: string
+        payload: {}
+        run_id:
+          type: string
+        seq:
+          format: int64
+          type: integer
+        source:
+          type: string
+        time:
+          format: date-time
+          type: string
+        type:
+          type: string
+        v:
+          format: int64
+          type: integer
+      required:
+        - v
+        - seq
+        - time
+        - type
+        - source
+        - payload
+      type: object
+    EventTokens:
+      additionalProperties: false
+      properties:
+        cache_read:
+          format: int64
+          type: integer
+        cache_write:
+          format: int64
+          type: integer
+        cache_write_1h:
+          format: int64
+          type: integer
+        input:
+          format: int64
+          type: integer
+        output:
+          format: int64
+          type: integer
+      required:
+        - input
+        - output
+        - cache_read
+        - cache_write
+      type: object
     HealthCheckResult:
       additionalProperties: false
       properties:
@@ -181,6 +467,12 @@ components:
           $ref: "#/components/schemas/SpecTask"
       required:
         - spec
+      type: object
+    HttpapiStartBody:
+      additionalProperties: false
+      properties:
+        input:
+          description: Input matching the task's input schema
       type: object
     HttpapiUserBody:
       additionalProperties: false
@@ -296,6 +588,30 @@ components:
         - ref
         - name
       type: object
+    ListAgentBody:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/AgentsAgent"
+          type:
+            - array
+            - "null"
+      required:
+        - items
+      type: object
+    ListCredentialBody:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/CredentialsCredential"
+          type:
+            - array
+            - "null"
+      required:
+        - items
+      type: object
     ListImageBody:
       additionalProperties: false
       properties:
@@ -388,6 +704,373 @@ components:
         - title
         - status
         - code
+      type: object
+    RunsArtifact:
+      additionalProperties: false
+      properties:
+        attempt_id:
+          type: string
+        category:
+          enum:
+            - result
+            - log
+            - workspace
+          type: string
+        created_at:
+          format: date-time
+          type: string
+        description:
+          type: string
+        expired:
+          description: Removed by retention; only the record is left
+          type: boolean
+        id:
+          type: string
+        kind:
+          type: string
+        media_type:
+          type: string
+        name:
+          type: string
+        sha256:
+          type: string
+        size:
+          format: int64
+          type: integer
+      required:
+        - id
+        - attempt_id
+        - category
+        - kind
+        - name
+        - media_type
+        - size
+        - sha256
+        - created_at
+      type: object
+    RunsAttempt:
+      additionalProperties: false
+      properties:
+        agent_id:
+          type: string
+        agent_name:
+          type: string
+        assigned_at:
+          format: date-time
+          type: string
+        environment:
+          description: Image digest, host and versions the attempt ran with
+        finished_at:
+          format: date-time
+          type: string
+        id:
+          type: string
+        message:
+          type: string
+        number:
+          format: int64
+          type: integer
+        outcome:
+          type: string
+        reason:
+          type: string
+        started_at:
+          format: date-time
+          type: string
+        state:
+          type: string
+      required:
+        - id
+        - number
+        - agent_id
+        - agent_name
+        - state
+        - assigned_at
+      type: object
+    RunsDetail:
+      additionalProperties: false
+      properties:
+        agent_id:
+          type: string
+        agent_name:
+          type: string
+        artifacts:
+          items:
+            $ref: "#/components/schemas/RunsArtifact"
+          type:
+            - array
+            - "null"
+        attempt:
+          format: int64
+          type: integer
+        attempts:
+          items:
+            $ref: "#/components/schemas/RunsAttempt"
+          type:
+            - array
+            - "null"
+        cost:
+          description: US dollars
+          type: string
+        cost_complete:
+          description: False when a model had no price
+          type: boolean
+        created_at:
+          format: date-time
+          type: string
+        created_by:
+          type: string
+        finished_at:
+          format: date-time
+          type: string
+        id:
+          type: string
+        last_seq:
+          description: Sequence of the newest event
+          format: int64
+          type: integer
+        mcp_calls:
+          format: int64
+          type: integer
+        message:
+          type: string
+        model:
+          type: string
+        name:
+          description: task-slug/number
+          type: string
+        number:
+          format: int64
+          type: integer
+        policy:
+          $ref: "#/components/schemas/SpecPolicy"
+        reason:
+          type: string
+        rerun_of:
+          type: string
+        revision:
+          format: int64
+          type: integer
+        spec:
+          $ref: "#/components/schemas/SpecRun"
+        started_at:
+          format: date-time
+          type: string
+        state:
+          enum:
+            - queued
+            - assigned
+            - preparing
+            - starting
+            - running
+            - finalizing
+            - succeeded
+            - failed
+            - cancelled
+            - timed_out
+            - budget_exceeded
+            - lost
+          type: string
+        stopping:
+          type: string
+        task_id:
+          type: string
+        task_name:
+          type: string
+        task_slug:
+          type: string
+        tokens:
+          format: int64
+          type: integer
+        trigger:
+          $ref: "#/components/schemas/RunsTrigger"
+        turns:
+          format: int64
+          type: integer
+        usage:
+          $ref: "#/components/schemas/EventTokens"
+      required:
+        - spec
+        - policy
+        - attempts
+        - artifacts
+        - id
+        - task_id
+        - task_slug
+        - task_name
+        - number
+        - name
+        - revision
+        - state
+        - trigger
+        - attempt
+        - created_at
+        - usage
+        - tokens
+        - cost
+        - cost_complete
+        - turns
+        - mcp_calls
+        - last_seq
+      type: object
+    RunsEventPage:
+      additionalProperties: false
+      properties:
+        done:
+          type: boolean
+        items:
+          items:
+            $ref: "#/components/schemas/Event"
+          type:
+            - array
+            - "null"
+        last:
+          format: int64
+          type: integer
+      required:
+        - items
+        - last
+        - done
+      type: object
+    RunsPage:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/RunsRun"
+          type:
+            - array
+            - "null"
+        next:
+          type: string
+      required:
+        - items
+      type: object
+    RunsRun:
+      additionalProperties: false
+      properties:
+        agent_id:
+          type: string
+        agent_name:
+          type: string
+        attempt:
+          format: int64
+          type: integer
+        cost:
+          description: US dollars
+          type: string
+        cost_complete:
+          description: False when a model had no price
+          type: boolean
+        created_at:
+          format: date-time
+          type: string
+        created_by:
+          type: string
+        finished_at:
+          format: date-time
+          type: string
+        id:
+          type: string
+        last_seq:
+          description: Sequence of the newest event
+          format: int64
+          type: integer
+        mcp_calls:
+          format: int64
+          type: integer
+        message:
+          type: string
+        model:
+          type: string
+        name:
+          description: task-slug/number
+          type: string
+        number:
+          format: int64
+          type: integer
+        reason:
+          type: string
+        rerun_of:
+          type: string
+        revision:
+          format: int64
+          type: integer
+        started_at:
+          format: date-time
+          type: string
+        state:
+          enum:
+            - queued
+            - assigned
+            - preparing
+            - starting
+            - running
+            - finalizing
+            - succeeded
+            - failed
+            - cancelled
+            - timed_out
+            - budget_exceeded
+            - lost
+          type: string
+        stopping:
+          type: string
+        task_id:
+          type: string
+        task_name:
+          type: string
+        task_slug:
+          type: string
+        tokens:
+          format: int64
+          type: integer
+        trigger:
+          $ref: "#/components/schemas/RunsTrigger"
+        turns:
+          format: int64
+          type: integer
+        usage:
+          $ref: "#/components/schemas/EventTokens"
+      required:
+        - id
+        - task_id
+        - task_slug
+        - task_name
+        - number
+        - name
+        - revision
+        - state
+        - trigger
+        - attempt
+        - created_at
+        - usage
+        - tokens
+        - cost
+        - cost_complete
+        - turns
+        - mcp_calls
+        - last_seq
+      type: object
+    RunsTrigger:
+      additionalProperties: false
+      properties:
+        id:
+          description: The trigger's ID, for automatic triggers
+          type: string
+        info:
+          description: What the trigger recorded, such as the delivery
+        kind:
+          enum:
+            - manual
+            - schedule
+            - webhook
+            - pulse
+            - rerun
+            - retry
+          type: string
+      required:
+        - kind
       type: object
     SettingsContainerMax:
       additionalProperties: false
@@ -676,6 +1359,27 @@ components:
             type: string
           description: Labels the agent must have
           type: object
+      type: object
+    SpecPolicy:
+      additionalProperties: false
+      properties:
+        concurrency:
+          $ref: "#/components/schemas/SpecConcurrency"
+        credential:
+          type: string
+        placement:
+          $ref: "#/components/schemas/SpecPlacement"
+        pool:
+          type: string
+        retention:
+          $ref: "#/components/schemas/SpecRetention"
+        retry:
+          $ref: "#/components/schemas/SpecRetry"
+      required:
+        - placement
+        - concurrency
+        - retry
+        - retention
       type: object
     SpecResult:
       additionalProperties: false
@@ -1025,6 +1729,199 @@ info:
   version: dev
 openapi: 3.1.0
 paths:
+  /agents:
+    get:
+      description: Requires `agents:read`.
+      operationId: list-agents
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListAgentBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: List execution agents
+      tags:
+        - Agents
+    post:
+      description: |-
+        Returns the token foreman-agent signs in with. It is shown only in this answer.
+
+        Requires `agents:manage`.
+      operationId: create-agent
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AgentsInput"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentsCreated"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Add an execution agent
+      tags:
+        - Agents
+  /agents/{id}:
+    delete:
+      description: |-
+        Its runs are lost once their leases end.
+
+        Requires `agents:manage`.
+      operationId: delete-agent
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Remove an execution agent
+      tags:
+        - Agents
+    get:
+      description: Requires `agents:read`.
+      operationId: get-agent
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentsAgent"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Get an execution agent
+      tags:
+        - Agents
+    put:
+      description: |-
+        A disabled or draining agent finishes its runs and takes no new ones.
+
+        Requires `agents:manage`.
+      operationId: update-agent
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - description: Entity tag of the resource version this update is based on
+          in: header
+          name: If-Match
+          schema:
+            description: Entity tag of the resource version this update is based on
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AgentsInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentsAgent"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Change an execution agent
+      tags:
+        - Agents
+  /agents/{id}/rotate-token:
+    post:
+      description: |-
+        The old token stops working at once.
+
+        Requires `agents:manage`.
+      operationId: rotate-agent-token
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentsCreated"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Replace an agent's token
+      tags:
+        - Agents
   /audit-events:
     get:
       description: Requires `audit:read`.
@@ -1133,6 +2030,168 @@ paths:
       summary: Check the audit log for tampering
       tags:
         - System
+  /credentials:
+    get:
+      description: |-
+        Secrets are never returned; a hint shows their end.
+
+        Requires `credentials:read`.
+      operationId: list-credentials
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListCredentialBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: List provider credentials
+      tags:
+        - Credentials
+    post:
+      description: Requires `credentials:manage`.
+      operationId: create-credential
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CredentialsInput"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CredentialsCredential"
+          description: Created
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Add a provider credential
+      tags:
+        - Credentials
+  /credentials/{id}:
+    delete:
+      description: Requires `credentials:manage`.
+      operationId: delete-credential
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Remove a provider credential
+      tags:
+        - Credentials
+    get:
+      description: Requires `credentials:read`.
+      operationId: get-credential
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CredentialsCredential"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Get a provider credential
+      tags:
+        - Credentials
+    put:
+      description: |-
+        Leave the secret out to keep the stored one.
+
+        Requires `credentials:manage`.
+      operationId: update-credential
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - description: Entity tag of the resource version this update is based on
+          in: header
+          name: If-Match
+          schema:
+            description: Entity tag of the resource version this update is based on
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CredentialsInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CredentialsCredential"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Change a provider credential
+      tags:
+        - Credentials
   /health:
     get:
       description: Requires `settings:read`.
@@ -1274,6 +2333,218 @@ paths:
       summary: Change an approved image
       tags:
         - Images
+  /runs:
+    get:
+      description: |-
+        Newest first.
+
+        Requires `runs:read`.
+      operationId: list-runs
+      parameters:
+        - description: Task ID or slug
+          explode: false
+          in: query
+          name: task
+          schema:
+            description: Task ID or slug
+            type: string
+        - description: Only runs in these states; active means any unfinished one
+          explode: false
+          in: query
+          name: state
+          schema:
+            description: Only runs in these states; active means any unfinished one
+            items:
+              type: string
+            type:
+              - array
+              - "null"
+        - description: "Cursor: the ID of the last run of the previous page"
+          explode: false
+          in: query
+          name: before
+          schema:
+            description: "Cursor: the ID of the last run of the previous page"
+            type: string
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            format: int64
+            maximum: 200
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunsPage"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: List runs
+      tags:
+        - Runs
+  /runs/{run}:
+    get:
+      description: Requires `runs:read`.
+      operationId: get-run
+      parameters:
+        - description: Run ID
+          in: path
+          name: run
+          required: true
+          schema:
+            description: Run ID
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunsDetail"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Get a run
+      tags:
+        - Runs
+  /runs/{run}/cancel:
+    post:
+      description: |-
+        A queued run ends at once; a running one is stopped by its agent.
+
+        Requires `runs:cancel`.
+      operationId: cancel-run
+      parameters:
+        - description: Run ID
+          in: path
+          name: run
+          required: true
+          schema:
+            description: Run ID
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunsRun"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Cancel a run
+      tags:
+        - Runs
+  /runs/{run}/events:
+    get:
+      description: |-
+        Events after a sequence number, oldest first. Follow /runs/{run}/stream for live ones.
+
+        Requires `runs:read`.
+      operationId: list-run-events
+      parameters:
+        - description: Run ID
+          in: path
+          name: run
+          required: true
+          schema:
+            description: Run ID
+            type: string
+        - description: Sequence number of the last event already read
+          explode: false
+          in: query
+          name: after
+          schema:
+            description: Sequence number of the last event already read
+            format: int64
+            minimum: 0
+            type: integer
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            default: 500
+            format: int64
+            maximum: 500
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunsEventPage"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Read a run's events
+      tags:
+        - Runs
+  /runs/{run}/rerun:
+    post:
+      description: |-
+        Starts a new run of the task's current revision with the same input.
+
+        Requires `tasks:run`.
+      operationId: rerun-run
+      parameters:
+        - description: Run ID
+          in: path
+          name: run
+          required: true
+          schema:
+            description: Run ID
+            type: string
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunsRun"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Run again
+      tags:
+        - Runs
   /settings/containers:
     get:
       description: Requires `settings:read`.
@@ -1924,6 +3195,84 @@ paths:
       summary: Restore a revision
       tags:
         - Tasks
+  /tasks/{task}/runs:
+    post:
+      description: |-
+        Queues a run with an input. A task that does not allow overlapping runs may record it as skipped.
+
+        Requires `tasks:run`.
+      operationId: start-run
+      parameters:
+        - description: Task ID or slug
+          in: path
+          name: task
+          required: true
+          schema:
+            description: Task ID or slug
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HttpapiStartBody"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunsRun"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Run a task
+      tags:
+        - Runs
+  /tasks/{task}/runs/{number}:
+    get:
+      description: Requires `runs:read`.
+      operationId: get-task-run
+      parameters:
+        - description: Task ID or slug
+          in: path
+          name: task
+          required: true
+          schema:
+            description: Task ID or slug
+            type: string
+        - in: path
+          name: number
+          required: true
+          schema:
+            format: int64
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunsDetail"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Get a run by its number
+      tags:
+        - Runs
   /users:
     get:
       description: Requires `users:manage`.

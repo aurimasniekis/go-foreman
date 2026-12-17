@@ -1,0 +1,532 @@
+// Package agent is foreman-agent's work: it polls the server for the attempts
+// it should run, keeps one container per attempt, relays the runner's events
+// and files, and forwards model requests to the server's broker. The server
+// decides; the agent reconciles its containers with that decision.
+package agent
+
+import (
+	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"path"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/aurimasniekis/go-x/netpolicy"
+
+	"github.com/aurimasniekis/go-foreman/internal/agentapi"
+	"github.com/aurimasniekis/go-foreman/internal/bridge"
+	"github.com/aurimasniekis/go-foreman/internal/egress"
+	"github.com/aurimasniekis/go-foreman/internal/event"
+	"github.com/aurimasniekis/go-foreman/internal/runner"
+	"github.com/aurimasniekis/go-foreman/internal/runs"
+	"github.com/aurimasniekis/go-foreman/internal/sandbox"
+	"github.com/aurimasniekis/go-foreman/internal/spec"
+)
+
+// Agent runs attempts.
+type Agent struct {
+	Server  *agentapi.Client
+	Docker  *sandbox.Docker
+	Host    sandbox.Host
+	Version string
+	Log     *slog.Logger
+	// TmpDir holds logs while they are measured for upload.
+	TmpDir string
+	// Net adds exceptions to the egress policy, for tests.
+	Net netpolicy.Policy
+
+	mu      sync.Mutex
+	workers map[string]*worker
+	orphans map[string]string // attempt → container found at start
+}
+
+// Run polls until ctx ends. Containers it finds from an earlier start are
+// kept when the server still wants their attempts.
+func (a *Agent) Run(ctx context.Context) error {
+	a.workers, a.orphans = map[string]*worker{}, map[string]string{}
+	found, err := a.Docker.List(ctx)
+	if err != nil {
+		return fmt.Errorf("list containers: %w", err)
+	}
+	for _, c := range found {
+		a.orphans[c.AttemptID] = c.ID
+	}
+	host, _ := json.Marshal(a.Host)
+	fails := 0
+	for ctx.Err() == nil {
+		res, err := a.Server.Sync(ctx, agentapi.SyncRequest{Version: a.Version, Host: host, Attempts: a.reports(), Wait: true})
+		if err != nil {
+			if ctx.Err() != nil {
+				break
+			}
+			if agentapi.Permanent(err) && !agentapi.Superseded(err) {
+				return fmt.Errorf("the server refuses this agent: %w", err)
+			}
+			fails++
+			a.Log.Warn("sync failed", "error", err, "retry_in", agentapi.Retry(fails))
+			sleep(ctx, agentapi.Retry(fails))
+			continue
+		}
+		fails = 0
+		a.reconcile(ctx, res.Attempts)
+	}
+	a.mu.Lock()
+	for _, w := range a.workers {
+		w.cancel()
+	}
+	a.mu.Unlock()
+	return nil
+}
+
+func sleep(ctx context.Context, d time.Duration) {
+	select {
+	case <-ctx.Done():
+	case <-time.After(d):
+	}
+}
+
+func (a *Agent) reports() []runs.Report {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	out := []runs.Report{}
+	for id, w := range a.workers {
+		if !w.ended.Load() {
+			out = append(out, runs.Report{AttemptID: id, LastEvent: w.lastEvent.Load()})
+		}
+	}
+	for id := range a.orphans {
+		out = append(out, runs.Report{AttemptID: id})
+	}
+	return out
+}
+
+// reconcile starts what the server wants, stops what it asked to stop, and
+// drops what it no longer wants.
+func (a *Agent) reconcile(ctx context.Context, want []runs.Assignment) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	wanted := map[string]bool{}
+	for _, as := range want {
+		wanted[as.AttemptID] = true
+		if w, ok := a.workers[as.AttemptID]; ok {
+			if as.Stop != nil {
+				w.requestStop(*as.Stop)
+			}
+			continue
+		}
+		container := a.orphans[as.AttemptID]
+		delete(a.orphans, as.AttemptID)
+		wctx, cancel := context.WithCancel(ctx)
+		w := &worker{agent: a, as: as, cancel: cancel, container: container, stop: make(chan spec.Outcome, 1),
+			log: a.Log.With("run", as.Run.Name(), "attempt", as.AttemptID)}
+		w.lastEvent.Store(as.LastEvent)
+		if as.Stop != nil {
+			w.requestStop(*as.Stop)
+		}
+		a.workers[as.AttemptID] = w
+		go func() {
+			w.run(wctx)
+			a.mu.Lock()
+			delete(a.workers, as.AttemptID)
+			a.mu.Unlock()
+		}()
+	}
+	for id, w := range a.workers {
+		if !wanted[id] && !w.ended.Swap(true) {
+			w.log.Info("the server no longer wants this attempt")
+			w.cancel()
+		}
+	}
+	for id, container := range a.orphans {
+		if !wanted[id] {
+			a.Log.Info("removing a container the server does not want", "attempt", id)
+			if err := a.Docker.Remove(context.WithoutCancel(ctx), container); err != nil {
+				a.Log.Warn("remove container", "attempt", id, "error", err)
+			}
+			delete(a.orphans, id)
+		}
+	}
+}
+
+type worker struct {
+	agent     *Agent
+	as        runs.Assignment
+	cancel    context.CancelFunc
+	container string
+	stop      chan spec.Outcome
+	stopOnce  sync.Once
+	lastEvent atomic.Int64
+	// ended is set once the attempt is over for the server; the worker may
+	// still be cleaning up.
+	ended atomic.Bool
+	log   *slog.Logger
+}
+
+func (w *worker) requestStop(o spec.Outcome) {
+	w.stopOnce.Do(func() { w.stop <- o })
+}
+
+// call repeats a call to the server until it works, the attempt is gone, or
+// the server refuses for good.
+func (w *worker) call(ctx context.Context, what string, f func() error) error {
+	for i := 0; ; i++ {
+		err := f()
+		if err == nil || agentapi.Superseded(err) || agentapi.Permanent(err) || ctx.Err() != nil {
+			if err != nil && !agentapi.Superseded(err) && ctx.Err() == nil {
+				w.log.Error(what, "error", err)
+			}
+			return err
+		}
+		w.log.Warn(what+" failed; trying again", "error", err)
+		sleep(ctx, agentapi.Retry(i))
+	}
+}
+
+func (w *worker) progress(ctx context.Context, state, message string, env any) error {
+	req := agentapi.ProgressRequest{State: state, Message: message}
+	if env != nil {
+		req.Environment, _ = json.Marshal(env)
+	}
+	return w.call(ctx, "report progress", func() error { return w.agent.Server.Progress(ctx, w.as.AttemptID, req) })
+}
+
+// run carries one attempt from the image to its outcome, then removes the
+// container.
+func (w *worker) run(ctx context.Context) {
+	a := w.agent
+	defer func() {
+		if w.container == "" {
+			return
+		}
+		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+		defer cancel()
+		if err := a.Docker.Remove(rctx, w.container); err != nil {
+			w.log.Warn("remove container", "error", err)
+		}
+	}()
+	out, err := w.execute(ctx)
+	if err != nil {
+		if agentapi.Superseded(err) || ctx.Err() != nil {
+			return
+		}
+		out = spec.Outcome{State: spec.StateFailed, Code: spec.CodeInternal, Message: "The agent failed: " + err.Error(), Retryable: true}
+	}
+	_ = w.call(ctx, "finish", func() error {
+		_, err := a.Server.Finish(ctx, w.as.AttemptID, out)
+		return err
+	})
+	w.ended.Store(true)
+}
+
+// execute prepares the container, starts the runner, relays it until it
+// ends, and uploads what it produced.
+func (w *worker) execute(ctx context.Context) (spec.Outcome, error) {
+	a, run := w.agent, w.as.Run
+	if w.container == "" {
+		if err := w.progress(ctx, runs.StatePreparing, "Preparing the image "+run.Container.Image+".", nil); err != nil {
+			return spec.Outcome{}, err
+		}
+		pull := run.Container.Pull
+		if pull == "" {
+			pull = "missing"
+		}
+		img, err := a.Docker.Pull(ctx, run.Container.Image, pull, nil, func(msg string) { w.log.Info(msg) })
+		if err != nil {
+			return spec.Outcome{State: spec.StateFailed, Code: "image_unavailable", Message: err.Error(), Retryable: true}, nil
+		}
+		id, err := a.Docker.Start(ctx, sandbox.Request{RunID: w.as.RunID, AttemptID: w.as.AttemptID, Name: run.Name(), Image: img, Spec: run.Container})
+		if err != nil {
+			return spec.Outcome{State: spec.StateFailed, Code: "container_failed", Message: err.Error(), Retryable: true}, nil
+		}
+		w.container = id
+		env := map[string]any{"image": img, "container": id, "host": a.Host, "agent_version": a.Version}
+		if err := w.progress(ctx, runs.StateStarting, "Starting the container.", env); err != nil {
+			return spec.Outcome{}, err
+		}
+	}
+	go w.uplink(ctx)
+	c := runner.NewClient(func(ctx context.Context) (net.Conn, error) {
+		return a.Docker.Dial(ctx, w.container, runner.ControlSocket)
+	})
+	defer c.Close()
+	if err := w.start(ctx, c); err != nil {
+		return w.died(ctx, err), nil
+	}
+	if err := w.progress(ctx, runs.StateRunning, "", nil); err != nil {
+		return spec.Outcome{}, err
+	}
+
+	rctx, stopRelay := context.WithCancel(ctx)
+	defer stopRelay()
+	go w.watch(rctx, c)
+	if err := w.relay(rctx, c); err != nil {
+		if agentapi.Superseded(err) || ctx.Err() != nil {
+			return spec.Outcome{}, errors.Join(err, ctx.Err())
+		}
+		return w.died(ctx, err), nil
+	}
+	status, err := c.Status(ctx)
+	if err != nil || status.Outcome == nil {
+		return w.died(ctx, errors.Join(err, errors.New("the runner ended without an outcome"))), nil
+	}
+	out := *status.Outcome
+	if err := w.progress(ctx, runs.StateFinalizing, "Collecting the result.", nil); err != nil {
+		return spec.Outcome{}, err
+	}
+	for _, f := range out.Files {
+		err := w.call(ctx, "upload "+f.Name, func() error {
+			body, err := c.File(ctx, f.Name, 0)
+			if err != nil {
+				return err
+			}
+			defer func() { _ = body.Close() }()
+			return a.Server.Upload(ctx, w.as.AttemptID, runs.CategoryResult, f, body)
+		})
+		if err != nil {
+			return spec.Outcome{}, err
+		}
+	}
+	for _, name := range status.Logs {
+		if err := w.uploadLog(ctx, c, name); err != nil {
+			w.log.Warn("upload a log", "name", name, "error", err)
+		}
+	}
+	return out, nil
+}
+
+// start hands the run to the runner, which may still be starting.
+func (w *worker) start(ctx context.Context, c *runner.Client) error {
+	deadline := time.Now().Add(2 * time.Minute)
+	for {
+		_, err := c.Start(ctx, runner.StartRequest{Run: w.as.Run, Secrets: w.as.Secrets})
+		if err == nil {
+			return nil
+		}
+		var refused *runner.Error
+		if errors.As(err, &refused) || time.Now().After(deadline) || ctx.Err() != nil {
+			return err
+		}
+		sleep(ctx, 200*time.Millisecond)
+	}
+}
+
+// died explains an attempt whose runner could not be reached.
+func (w *worker) died(ctx context.Context, cause error) spec.Outcome {
+	st, err := w.agent.Docker.Inspect(context.WithoutCancel(ctx), w.container)
+	switch {
+	case err == nil && st.OOMKilled:
+		return spec.Outcome{State: spec.StateFailed, Code: "out_of_memory", Message: "The container ran out of memory."}
+	case err == nil && !st.Exists:
+		return spec.Outcome{State: spec.StateFailed, Code: "container_lost", Message: "The container disappeared.", Retryable: true}
+	case err == nil && !st.Running:
+		logs, _ := w.agent.Docker.Logs(context.WithoutCancel(ctx), w.container)
+		return spec.Outcome{State: spec.StateFailed, Code: spec.CodeRuntimeExited, Message: fmt.Sprintf("The container exited with code %d. %s", st.ExitCode, tail(logs, 600)), Retryable: true}
+	}
+	return spec.Outcome{State: spec.StateFailed, Code: spec.CodeInternal, Message: "The agent lost the runner: " + cause.Error(), Retryable: true}
+}
+
+func tail(s string, n int) string {
+	s = strings.TrimSpace(s)
+	if len(s) <= n {
+		return s
+	}
+	return "…" + s[len(s)-n:]
+}
+
+// watch passes stops from the server to the runner, and stops a run that
+// outlives its time limit in case the runner's own clock failed.
+func (w *worker) watch(ctx context.Context, c *runner.Client) {
+	var late <-chan time.Time
+	if t := w.as.Run.Limits.Timeout(); t > 0 {
+		timer := time.NewTimer(t + 90*time.Second)
+		defer timer.Stop()
+		late = timer.C
+	}
+	var out spec.Outcome
+	select {
+	case <-ctx.Done():
+		return
+	case out = <-w.stop:
+	case <-late:
+		out = spec.Outcome{State: spec.StateTimedOut, Code: "timeout", Message: "The run took longer than its time limit."}
+	}
+	w.log.Info("stopping the run", "state", out.State, "reason", out.Code)
+	for i := 0; ctx.Err() == nil; i++ {
+		if err := c.Stop(ctx, out); err == nil {
+			return
+		}
+		sleep(ctx, agentapi.Retry(i))
+	}
+}
+
+// relay sends the runner's events to the server in batches, until the
+// attempt has finished.
+func (w *worker) relay(ctx context.Context, c *runner.Client) error {
+	var mu sync.Mutex
+	var batch []event.Event
+	flush := func() error {
+		mu.Lock()
+		send := batch
+		batch = nil
+		mu.Unlock()
+		if len(send) == 0 {
+			return nil
+		}
+		return w.call(ctx, "send events", func() error {
+			last, err := w.agent.Server.Events(ctx, w.as.AttemptID, send)
+			if err == nil {
+				w.lastEvent.Store(last)
+			}
+			return err
+		})
+	}
+	tick := time.NewTicker(250 * time.Millisecond)
+	defer tick.Stop()
+	errc := make(chan error, 1)
+	go func() {
+		errc <- c.Events(ctx, w.lastEvent.Load(), func(line []byte) error {
+			es, err := runner.Decode(line)
+			if err != nil {
+				return err
+			}
+			mu.Lock()
+			batch = append(batch, es...)
+			n := len(batch)
+			mu.Unlock()
+			if n >= 200 {
+				return flush()
+			}
+			return nil
+		})
+	}()
+	for {
+		select {
+		case err := <-errc:
+			return errors.Join(err, flush())
+		case <-tick.C:
+			if err := flush(); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+// uploadLog spools a log to measure it, then sends it.
+func (w *worker) uploadLog(ctx context.Context, c *runner.Client, name string) error {
+	body, err := c.Log(ctx, name, 0)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = body.Close() }()
+	f, err := os.CreateTemp(w.agent.TmpDir, "log-*")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close(); _ = os.Remove(f.Name()) }()
+	h := sha256.New()
+	n, err := io.Copy(io.MultiWriter(f, h), body)
+	if err != nil {
+		return err
+	}
+	file := spec.File{Name: name, Kind: "log", Size: n, SHA256: hex.EncodeToString(h.Sum(nil)), MediaType: logType(name)}
+	return w.call(ctx, "upload "+name, func() error {
+		if _, err := f.Seek(0, io.SeekStart); err != nil {
+			return err
+		}
+		return w.agent.Server.Upload(ctx, w.as.AttemptID, runs.CategoryLog, file, io.LimitReader(f, n))
+	})
+}
+
+func logType(name string) string {
+	switch {
+	case strings.HasSuffix(name, ".jsonl") || strings.HasSuffix(name, ".ndjson"):
+		return "application/x-ndjson"
+	case strings.HasSuffix(name, ".json"):
+		return "application/json"
+	case strings.HasSuffix(name, ".log") || strings.HasSuffix(name, ".txt"):
+		return "text/plain; charset=utf-8"
+	}
+	return "application/octet-stream"
+}
+
+// uplink serves the runner's calls out of the container: model requests,
+// which go on to the server's broker, and the egress proxy.
+func (w *worker) uplink(ctx context.Context) {
+	a := w.agent
+	mux := http.NewServeMux()
+	mux.Handle("/llm/", http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if !w.authorized(r) {
+			http.Error(rw, "unknown run token", http.StatusUnauthorized)
+			return
+		}
+		// The container chooses the path: only a plain provider path may
+		// travel on with the agent's token.
+		p := strings.TrimPrefix(r.URL.Path, "/llm")
+		if !providerPath(p) {
+			http.Error(rw, "not a provider path", http.StatusNotFound)
+			return
+		}
+		res, err := a.Server.LLM(r.Context(), w.as.AttemptID, r, p)
+		if err != nil {
+			http.Error(rw, "Foreman did not answer", http.StatusBadGateway)
+			return
+		}
+		defer func() { _ = res.Body.Close() }()
+		for k, v := range res.Header {
+			rw.Header()[k] = v
+		}
+		rw.WriteHeader(res.StatusCode)
+		flush := http.NewResponseController(rw)
+		buf := make([]byte, 32<<10)
+		for {
+			n, err := res.Body.Read(buf)
+			if n > 0 {
+				if _, werr := rw.Write(buf[:n]); werr != nil {
+					return
+				}
+				_ = flush.Flush()
+			}
+			if err != nil {
+				return
+			}
+		}
+	}))
+	mux.Handle(egress.Path, egress.Policy{Hosts: w.as.Egress, Net: a.Net}.Handler(w.log))
+	for ctx.Err() == nil {
+		conn, err := a.Docker.Dial(ctx, w.container, runner.UplinkSocket)
+		if err != nil {
+			sleep(ctx, 200*time.Millisecond)
+			continue
+		}
+		_ = bridge.ServeConn(ctx, conn, mux)
+	}
+}
+
+// providerPath reports whether a path from the container is a plain
+// provider path, with nothing that could lead elsewhere on the server.
+func providerPath(p string) bool {
+	return strings.HasPrefix(p, "/v1/") && path.Clean(p) == p && !strings.ContainsAny(p, "%\\?#")
+}
+
+// authorized checks the run token the runtime sends.
+func (w *worker) authorized(r *http.Request) bool {
+	got := r.Header.Get("X-Api-Key")
+	if v, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
+		got = v
+	}
+	return got != "" && hmacEqual(got, w.as.Secrets.Token)
+}
+
+func hmacEqual(a, b string) bool { return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1 }

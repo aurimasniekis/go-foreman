@@ -4,6 +4,86 @@
  */
 
 export interface paths {
+    "/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List execution agents
+         * @description Requires `agents:read`.
+         */
+        get: operations["list-agents"];
+        put?: never;
+        /**
+         * Add an execution agent
+         * @description Returns the token foreman-agent signs in with. It is shown only in this answer.
+         *
+         *     Requires `agents:manage`.
+         */
+        post: operations["create-agent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an execution agent
+         * @description Requires `agents:read`.
+         */
+        get: operations["get-agent"];
+        /**
+         * Change an execution agent
+         * @description A disabled or draining agent finishes its runs and takes no new ones.
+         *
+         *     Requires `agents:manage`.
+         */
+        put: operations["update-agent"];
+        post?: never;
+        /**
+         * Remove an execution agent
+         * @description Its runs are lost once their leases end.
+         *
+         *     Requires `agents:manage`.
+         */
+        delete: operations["delete-agent"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{id}/rotate-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace an agent's token
+         * @description The old token stops working at once.
+         *
+         *     Requires `agents:manage`.
+         */
+        post: operations["rotate-agent-token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/audit-events": {
         parameters: {
             query?: never;
@@ -39,6 +119,62 @@ export interface paths {
          */
         post: operations["verify-audit-log"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List provider credentials
+         * @description Secrets are never returned; a hint shows their end.
+         *
+         *     Requires `credentials:read`.
+         */
+        get: operations["list-credentials"];
+        put?: never;
+        /**
+         * Add a provider credential
+         * @description Requires `credentials:manage`.
+         */
+        post: operations["create-credential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/credentials/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a provider credential
+         * @description Requires `credentials:read`.
+         */
+        get: operations["get-credential"];
+        /**
+         * Change a provider credential
+         * @description Leave the secret out to keep the stored one.
+         *
+         *     Requires `credentials:manage`.
+         */
+        put: operations["update-credential"];
+        post?: never;
+        /**
+         * Remove a provider credential
+         * @description Requires `credentials:manage`.
+         */
+        delete: operations["delete-credential"];
         options?: never;
         head?: never;
         patch?: never;
@@ -107,6 +243,114 @@ export interface paths {
          * @description Requires `settings:manage`.
          */
         delete: operations["delete-image"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List runs
+         * @description Newest first.
+         *
+         *     Requires `runs:read`.
+         */
+        get: operations["list-runs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{run}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a run
+         * @description Requires `runs:read`.
+         */
+        get: operations["get-run"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{run}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a run
+         * @description A queued run ends at once; a running one is stopped by its agent.
+         *
+         *     Requires `runs:cancel`.
+         */
+        post: operations["cancel-run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{run}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a run's events
+         * @description Events after a sequence number, oldest first. Follow /runs/{run}/stream for live ones.
+         *
+         *     Requires `runs:read`.
+         */
+        get: operations["list-run-events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{run}/rerun": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run again
+         * @description Starts a new run of the task's current revision with the same input.
+         *
+         *     Requires `tasks:run`.
+         */
+        post: operations["rerun-run"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -372,6 +616,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tasks/{task}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a task
+         * @description Queues a run with an input. A task that does not allow overlapping runs may record it as skipped.
+         *
+         *     Requires `tasks:run`.
+         */
+        post: operations["start-run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/{task}/runs/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a run by its number
+         * @description Requires `runs:read`.
+         */
+        get: operations["get-task-run"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users": {
         parameters: {
             query?: never;
@@ -467,6 +753,78 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AgentsAgent: {
+            /** Format: date-time */
+            created_at: string;
+            /** @description Finishes what it has and takes nothing new */
+            draining: boolean;
+            enabled: boolean;
+            host?: unknown;
+            id: string;
+            labels: {
+                [key: string]: string;
+            };
+            /** Format: date-time */
+            last_seen_at?: string;
+            /**
+             * Format: int64
+             * @description Runs it takes at once
+             */
+            max_runs: number;
+            name: string;
+            online: boolean;
+            /**
+             * Format: int64
+             * @description Runs it has now
+             */
+            running: number;
+            /** Format: date-time */
+            updated_at: string;
+            version?: string;
+        };
+        AgentsCreated: {
+            /** Format: date-time */
+            created_at: string;
+            /** @description Finishes what it has and takes nothing new */
+            draining: boolean;
+            enabled: boolean;
+            host?: unknown;
+            id: string;
+            labels: {
+                [key: string]: string;
+            };
+            /** Format: date-time */
+            last_seen_at?: string;
+            /**
+             * Format: int64
+             * @description Runs it takes at once
+             */
+            max_runs: number;
+            name: string;
+            online: boolean;
+            /**
+             * Format: int64
+             * @description Runs it has now
+             */
+            running: number;
+            /** @description Shown only now; give it to foreman-agent */
+            token: string;
+            /** Format: date-time */
+            updated_at: string;
+            version?: string;
+        };
+        AgentsInput: {
+            draining?: boolean;
+            enabled: boolean;
+            /** @description Tasks can require labels, such as gpu=true */
+            labels?: {
+                [key: string]: string;
+            };
+            /** Format: int64 */
+            max_runs: number;
+            /** @description Lower-case letters, digits and dashes */
+            name: string;
+        };
         ApperrFieldError: {
             field: string;
             message: string;
@@ -514,6 +872,76 @@ export interface components {
             platform: string;
             version: string;
         };
+        CredentialsCredential: {
+            /** @description Another Messages API endpoint; empty: Anthropic */
+            base_url?: string;
+            /** Format: date-time */
+            cooldown_until?: string;
+            /** Format: date-time */
+            created_at: string;
+            enabled: boolean;
+            /** @enum {string} */
+            health: "unknown" | "ok" | "cooldown" | "rejected";
+            health_reason?: string;
+            /** @description The last characters of the secret */
+            hint: string;
+            id: string;
+            /**
+             * @description api_key stays on the server; oauth_token (claude setup-token) is given to the run
+             * @enum {string}
+             */
+            kind: "api_key" | "oauth_token";
+            /** Format: date-time */
+            last_used_at?: string;
+            /**
+             * Format: int64
+             * @description Runs using it at once; 0: no limit
+             */
+            max_runs: number;
+            models: string[] | null;
+            name: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        CredentialsInput: {
+            base_url?: string;
+            enabled: boolean;
+            /** @enum {string} */
+            kind: "api_key" | "oauth_token";
+            /** Format: int64 */
+            max_runs?: number;
+            models?: string[] | null;
+            name: string;
+            /** @description Required when creating; leave out to keep the stored one */
+            secret?: string;
+        };
+        Event: {
+            /** Format: int64 */
+            attempt?: number;
+            correlation_id?: string;
+            payload: unknown;
+            run_id?: string;
+            /** Format: int64 */
+            seq: number;
+            source: string;
+            /** Format: date-time */
+            time: string;
+            type: string;
+            /** Format: int64 */
+            v: number;
+        };
+        EventTokens: {
+            /** Format: int64 */
+            cache_read: number;
+            /** Format: int64 */
+            cache_write: number;
+            /** Format: int64 */
+            cache_write_1h?: number;
+            /** Format: int64 */
+            input: number;
+            /** Format: int64 */
+            output: number;
+        };
         HealthCheckResult: {
             code?: string;
             detail?: string;
@@ -551,6 +979,10 @@ export interface components {
             /** @description Used for the run name in the preview */
             slug?: string;
             spec: components["schemas"]["SpecTask"];
+        };
+        HttpapiStartBody: {
+            /** @description Input matching the task's input schema */
+            input?: unknown;
         };
         HttpapiUserBody: {
             disabled?: boolean;
@@ -593,6 +1025,12 @@ export interface components {
             name: string;
             ref: string;
         };
+        ListAgentBody: {
+            items: components["schemas"]["AgentsAgent"][] | null;
+        };
+        ListCredentialBody: {
+            items: components["schemas"]["CredentialsCredential"][] | null;
+        };
         ListImageBody: {
             items: components["schemas"]["ImagesImage"][] | null;
         };
@@ -621,6 +1059,158 @@ export interface components {
             title: string;
             /** @description URI identifying the problem type */
             type: string;
+        };
+        RunsArtifact: {
+            attempt_id: string;
+            /** @enum {string} */
+            category: "result" | "log" | "workspace";
+            /** Format: date-time */
+            created_at: string;
+            description?: string;
+            /** @description Removed by retention; only the record is left */
+            expired?: boolean;
+            id: string;
+            kind: string;
+            media_type: string;
+            name: string;
+            sha256: string;
+            /** Format: int64 */
+            size: number;
+        };
+        RunsAttempt: {
+            agent_id: string;
+            agent_name: string;
+            /** Format: date-time */
+            assigned_at: string;
+            /** @description Image digest, host and versions the attempt ran with */
+            environment?: unknown;
+            /** Format: date-time */
+            finished_at?: string;
+            id: string;
+            message?: string;
+            /** Format: int64 */
+            number: number;
+            outcome?: string;
+            reason?: string;
+            /** Format: date-time */
+            started_at?: string;
+            state: string;
+        };
+        RunsDetail: {
+            agent_id?: string;
+            agent_name?: string;
+            artifacts: components["schemas"]["RunsArtifact"][] | null;
+            /** Format: int64 */
+            attempt: number;
+            attempts: components["schemas"]["RunsAttempt"][] | null;
+            /** @description US dollars */
+            cost: string;
+            /** @description False when a model had no price */
+            cost_complete: boolean;
+            /** Format: date-time */
+            created_at: string;
+            created_by?: string;
+            /** Format: date-time */
+            finished_at?: string;
+            id: string;
+            /**
+             * Format: int64
+             * @description Sequence of the newest event
+             */
+            last_seq: number;
+            /** Format: int64 */
+            mcp_calls: number;
+            message?: string;
+            model?: string;
+            /** @description task-slug/number */
+            name: string;
+            /** Format: int64 */
+            number: number;
+            policy: components["schemas"]["SpecPolicy"];
+            reason?: string;
+            rerun_of?: string;
+            /** Format: int64 */
+            revision: number;
+            spec: components["schemas"]["SpecRun"];
+            /** Format: date-time */
+            started_at?: string;
+            /** @enum {string} */
+            state: "queued" | "assigned" | "preparing" | "starting" | "running" | "finalizing" | "succeeded" | "failed" | "cancelled" | "timed_out" | "budget_exceeded" | "lost";
+            stopping?: string;
+            task_id: string;
+            task_name: string;
+            task_slug: string;
+            /** Format: int64 */
+            tokens: number;
+            trigger: components["schemas"]["RunsTrigger"];
+            /** Format: int64 */
+            turns: number;
+            usage: components["schemas"]["EventTokens"];
+        };
+        RunsEventPage: {
+            done: boolean;
+            items: components["schemas"]["Event"][] | null;
+            /** Format: int64 */
+            last: number;
+        };
+        RunsPage: {
+            items: components["schemas"]["RunsRun"][] | null;
+            next?: string;
+        };
+        RunsRun: {
+            agent_id?: string;
+            agent_name?: string;
+            /** Format: int64 */
+            attempt: number;
+            /** @description US dollars */
+            cost: string;
+            /** @description False when a model had no price */
+            cost_complete: boolean;
+            /** Format: date-time */
+            created_at: string;
+            created_by?: string;
+            /** Format: date-time */
+            finished_at?: string;
+            id: string;
+            /**
+             * Format: int64
+             * @description Sequence of the newest event
+             */
+            last_seq: number;
+            /** Format: int64 */
+            mcp_calls: number;
+            message?: string;
+            model?: string;
+            /** @description task-slug/number */
+            name: string;
+            /** Format: int64 */
+            number: number;
+            reason?: string;
+            rerun_of?: string;
+            /** Format: int64 */
+            revision: number;
+            /** Format: date-time */
+            started_at?: string;
+            /** @enum {string} */
+            state: "queued" | "assigned" | "preparing" | "starting" | "running" | "finalizing" | "succeeded" | "failed" | "cancelled" | "timed_out" | "budget_exceeded" | "lost";
+            stopping?: string;
+            task_id: string;
+            task_name: string;
+            task_slug: string;
+            /** Format: int64 */
+            tokens: number;
+            trigger: components["schemas"]["RunsTrigger"];
+            /** Format: int64 */
+            turns: number;
+            usage: components["schemas"]["EventTokens"];
+        };
+        RunsTrigger: {
+            /** @description The trigger's ID, for automatic triggers */
+            id?: string;
+            /** @description What the trigger recorded, such as the delivery */
+            info?: unknown;
+            /** @enum {string} */
+            kind: "manual" | "schedule" | "webhook" | "pulse" | "rerun" | "retry";
         };
         SettingsContainerMax: {
             /** Format: int64 */
@@ -769,6 +1359,14 @@ export interface components {
             labels?: {
                 [key: string]: string;
             };
+        };
+        SpecPolicy: {
+            concurrency: components["schemas"]["SpecConcurrency"];
+            credential?: string;
+            placement: components["schemas"]["SpecPlacement"];
+            pool?: string;
+            retention: components["schemas"]["SpecRetention"];
+            retry: components["schemas"]["SpecRetry"];
         };
         SpecResult: {
             /** @description Tells the runtime what the result should contain */
@@ -937,6 +1535,199 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    "list-agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListAgentBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "create-agent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentsInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentsCreated"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "get-agent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentsAgent"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "update-agent": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Entity tag of the resource version this update is based on */
+                "If-Match"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentsInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentsAgent"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "delete-agent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "rotate-agent-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentsCreated"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
     "list-audit-events": {
         parameters: {
             query?: {
@@ -996,6 +1787,169 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AuditchainResult"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "list-credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListCredentialBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "create-credential": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CredentialsInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CredentialsCredential"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "get-credential": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CredentialsCredential"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "update-credential": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Entity tag of the resource version this update is based on */
+                "If-Match"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CredentialsInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CredentialsCredential"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "delete-credential": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {
@@ -1153,6 +2107,175 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "list-runs": {
+        parameters: {
+            query?: {
+                /** @description Task ID or slug */
+                task?: string;
+                /** @description Only runs in these states; active means any unfinished one */
+                state?: string[] | null;
+                /** @description Cursor: the ID of the last run of the previous page */
+                before?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunsPage"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "get-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Run ID */
+                run: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunsDetail"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "cancel-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Run ID */
+                run: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunsRun"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "list-run-events": {
+        parameters: {
+            query?: {
+                /** @description Sequence number of the last event already read */
+                after?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Run ID */
+                run: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunsEventPage"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "rerun-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Run ID */
+                run: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunsRun"];
+                };
             };
             /** @description Error */
             default: {
@@ -1788,6 +2911,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Task"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "start-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Task ID or slug */
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HttpapiStartBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunsRun"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "get-task-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Task ID or slug */
+                task: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunsDetail"];
                 };
             };
             /** @description Error */
