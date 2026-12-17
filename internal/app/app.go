@@ -198,7 +198,7 @@ func (a *App) bootstrap(ctx context.Context) error {
 
 // System returns ctx with Foreman itself as the audit actor.
 func System(ctx context.Context, name string) context.Context {
-	return audit.WithActor(ctx, audit.Actor{Kind: "system", ID: name, Name: name})
+	return store.WithActor(ctx, audit.Actor{Kind: "system", ID: name, Name: name})
 }
 
 func (a *App) routes(info buildinfo.Info) error {
@@ -264,7 +264,7 @@ func withActor(next http.Handler) http.Handler {
 			if p.FromToken() {
 				actor.Via = "token " + p.TokenID
 			}
-			r = r.WithContext(audit.WithActor(r.Context(), actor))
+			r = r.WithContext(store.WithActor(r.Context(), actor))
 		}
 		next.ServeHTTP(w, r)
 	})

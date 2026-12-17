@@ -78,3 +78,14 @@ type Retention struct {
 	WorkspaceDays int  `json:"workspace_days,omitempty" minimum:"-1" doc:"Archive of /workspace, when one is kept"`
 	KeepWorkspace bool `json:"keep_workspace,omitempty" doc:"Archive /workspace after the run"`
 }
+
+// Policy is the part of a run's configuration that the server acts on. The
+// container never sees it.
+type Policy struct {
+	Pool        string      `json:"pool,omitempty"`
+	Credential  string      `json:"credential,omitempty"`
+	Placement   Placement   `json:"placement"`
+	Concurrency Concurrency `json:"concurrency"`
+	Retry       Retry       `json:"retry"`
+	Retention   Retention   `json:"retention"`
+}

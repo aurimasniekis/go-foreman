@@ -156,6 +156,19 @@ func (s *Store) Notify(ctx context.Context, tx *sqlitedb.Tx, c Change) error {
 	return err
 }
 
+type actorKey struct{}
+
+// WithActor makes a the one who is recorded for changes.
+func WithActor(ctx context.Context, a audit.Actor) context.Context {
+	return context.WithValue(audit.WithActor(ctx, a), actorKey{}, a)
+}
+
+// ActorName is the name of the actor of ctx, for "created by" columns.
+func ActorName(ctx context.Context) string {
+	a, _ := ctx.Value(actorKey{}).(audit.Actor)
+	return a.Name
+}
+
 // Changed runs a conditional write and reports whether it changed exactly one
 // row, which is how every compare-and-swap in Foreman is done.
 func Changed(ctx context.Context, tx *sqlitedb.Tx, query string, args ...any) (bool, error) {

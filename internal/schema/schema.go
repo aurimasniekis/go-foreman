@@ -92,6 +92,15 @@ func CompileObject(raw json.RawMessage) (*Schema, error) {
 	return s, nil
 }
 
+// Empty accepts only an object without properties.
+func Empty() *Schema {
+	s, err := Compile(json.RawMessage(`{"type":"object","additionalProperties":false}`))
+	if err != nil {
+		panic(err)
+	}
+	return s
+}
+
 // Properties are the names of the declared top-level properties, and whether
 // others may occur too.
 func (s *Schema) Properties() (names []string, open bool) {

@@ -205,6 +205,17 @@ type Tokens struct {
 	Output     int64 `json:"output"`
 	CacheRead  int64 `json:"cache_read"`
 	CacheWrite int64 `json:"cache_write"`
+	// CacheWrite1h is the part of CacheWrite that is kept for an hour, which
+	// costs more. Only the provider broker knows it.
+	CacheWrite1h int64 `json:"cache_write_1h,omitempty"`
+}
+
+// Add is the sum.
+func (t Tokens) Add(o Tokens) Tokens {
+	return Tokens{
+		Input: t.Input + o.Input, Output: t.Output + o.Output, CacheRead: t.CacheRead + o.CacheRead,
+		CacheWrite: t.CacheWrite + o.CacheWrite, CacheWrite1h: t.CacheWrite1h + o.CacheWrite1h,
+	}
 }
 
 // Total is the sum of all four.
