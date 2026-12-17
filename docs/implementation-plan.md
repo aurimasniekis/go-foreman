@@ -92,6 +92,8 @@ Order of work and its state. A box is ticked only when the item works and its te
 
 ## How it is tested
 
+Scenarios A–J, each with what proves it: [acceptance.md](acceptance.md).
+
 | Layer | Method |
 | --- | --- |
 | Logic | Unit tests with a fake clock; no network |
