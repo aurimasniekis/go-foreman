@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -197,13 +198,17 @@ func TestPulseTrigger(t *testing.T) {
 	go r.s.Pulse.Run(ctx)
 	eventually(t, "the event from while away", func() bool { return len(deliveries()) == 4 })
 
-	// A disabled trigger stops listening.
+	// A disabled trigger stops listening, and its consumer is deleted.
+	if n := foremanConsumers(t, ns); n != 1 {
+		t.Fatalf("%d consumers of Foreman's before disabling", n)
+	}
 	h := r.admin.Want(http.StatusOK, "GET", "/api/v1/triggers/"+tr.ID, nil, nil)
 	r.admin.Want(http.StatusOK, "PUT", "/api/v1/triggers/"+tr.ID, map[string]any{
 		"name": "new feed", "kind": "pulse", "enabled": false, "pulse": map[string]any{"subject": "evt.feeds.*.added"},
 		"input": map[string]any{"url": "{{ event.data.url }}"},
 	}, nil, http.Header{"If-Match": {h.Get("ETag")}})
 	eventually(t, "unsubscribing", func() bool { return r.s.Pulse.Status().Listening == 0 })
+	eventually(t, "the consumer deleted", func() bool { return foremanConsumers(t, ns) == 0 })
 
 	// A server that cannot be reached is reported, not fatal.
 	ns.Shutdown()
@@ -266,4 +271,24 @@ func TestPulsePublish(t *testing.T) {
 		t.Fatalf("published again: %+v", e)
 	case <-time.After(300 * time.Millisecond):
 	}
+}
+
+// foremanConsumers counts the trigger consumers on the NATS server.
+func foremanConsumers(t *testing.T, ns *server.Server) int {
+	t.Helper()
+	info, err := ns.Jsz(&server.JSzOptions{Accounts: true, Streams: true, Consumer: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, a := range info.AccountDetails {
+		for _, st := range a.Streams {
+			for _, c := range st.Consumer {
+				if strings.Contains(c.Name, "_foreman-trg-") {
+					n++
+				}
+			}
+		}
+	}
+	return n
 }

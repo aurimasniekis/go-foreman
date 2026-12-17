@@ -19,6 +19,7 @@ import (
 
 	"github.com/aurimasniekis/go-pulse/pkg/pulse"
 	"github.com/nats-io/nats.go"
+	"github.com/nats-io/nats.go/jetstream"
 
 	"github.com/aurimasniekis/go-foreman/internal/settings"
 	"github.com/aurimasniekis/go-foreman/internal/store"
@@ -135,6 +136,17 @@ type sub struct {
 	s    *pulse.Subscription
 }
 
+// forget deletes a durable subscription's consumer on the server. Closing
+// the connection keeps consumers, so events wait for Foreman's return.
+func (c *conn) forget(ctx context.Context, s *sub, log *slog.Logger) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	err := c.client.JetStream().DeleteConsumer(ctx, pulse.DefaultStream, s.s.Consumer())
+	if err != nil && !errors.Is(err, jetstream.ErrConsumerNotFound) {
+		log.Warn("pulse: the consumer of a removed trigger could not be deleted", "consumer", s.s.Consumer(), "error", err)
+	}
+}
+
 func (c *conn) close() {
 	if c == nil {
 		return
@@ -242,6 +254,11 @@ func (b *Bus) reconcile(ctx context.Context, c *conn) (*conn, error) {
 		if t, ok := want[id]; !ok || consumerName(t) != s.name {
 			s.end()
 			delete(c.subs, id)
+			// The trigger is gone, off or listens elsewhere: its consumer
+			// would otherwise keep events on the server for good.
+			if c.durable {
+				c.forget(ctx, s, b.log)
+			}
 		}
 	}
 	var failed []string
