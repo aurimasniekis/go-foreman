@@ -29,16 +29,30 @@ test('a task is run with an input, waits for an agent, and is cancelled', async 
   await page.getByRole('button', { name: 'Run', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Run Parse feed' })
   await expect(dialog).toBeVisible()
-  // The example input comes from the schema; a wrong type is refused by the server.
+  // The form is made from the input schema and checks the obvious first.
+  const url = dialog.getByRole('textbox', { name: /Url/ })
+  await dialog.getByRole('button', { name: 'Run' }).click()
+  await expect(dialog.getByText('Required')).toBeVisible()
+  await url.fill('not an address')
+  await dialog.getByRole('button', { name: 'Run' }).click()
+  await expect(dialog.getByText(/Must be an address/)).toBeVisible()
+  await expectGoodPage(page)
+
+  // As JSON, a wrong type is refused by the server.
+  await dialog.getByRole('radio', { name: 'JSON' }).click()
   const editor = dialog.getByRole('textbox', { name: 'Input' })
   await editor.click()
   await page.keyboard.press('ControlOrMeta+a')
   await page.keyboard.type('{"url": 5}')
   await dialog.getByRole('button', { name: 'Run' }).click()
   await expect(dialog.getByRole('alert')).toContainText('url')
+
+  // Back in the form, the value carries over.
   await editor.click()
   await page.keyboard.press('ControlOrMeta+a')
   await page.keyboard.type('{"url": "https://hnrss.org/newest"}')
+  await dialog.getByRole('radio', { name: 'Form' }).click()
+  await expect(url).toHaveValue('https://hnrss.org/newest')
   await dialog.getByRole('button', { name: 'Run' }).click()
 
   await expect(page).toHaveURL(/\/tasks\/parse-feed\/runs\/1$/)
