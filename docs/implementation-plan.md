@@ -14,7 +14,7 @@ Order of work and its state. A box is ticked only when the item works and its te
 
 ## Phase 1: foundation
 
-- [ ] Repository: module, licence, Makefile, lint, CI
+- [x] Repository: module, licence, Makefile, lint, CI (the workflows have not run: there is no remote yet)
 - [x] `foreman serve`: config, logging, SQLite, migrations, health, graceful stop
 - [x] Sign-in API: password, TOTP, sessions, API tokens, roles, first administrator, audit log
 - [x] API: operations with permissions, OpenAPI, live changes
@@ -77,8 +77,10 @@ Order of work and its state. A box is ticked only when the item works and its te
 
 ## Phase 8: polish
 
-- [ ] Dashboard, command palette, OIDC, accessibility, small screens
-- [ ] Browser tests, security regression tests, operator documentation, release workflow
+- [x] Dashboard, command palette, OIDC, accessibility, small screens
+- [x] Browser tests, security regression tests, operator documentation, release workflow
+- [x] Container images, Compose example, CI, release archives with SBOMs, `foreman backup`
+- [ ] Usage page: tokens and cost by task, credential, model, agent and trigger (API done)
 
 ## How it is tested
 
