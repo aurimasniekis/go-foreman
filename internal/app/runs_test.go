@@ -272,7 +272,11 @@ func TestBudget(t *testing.T) {
 	if res := ask(t, r.agent, a.AttemptID, "First."); res.StatusCode != http.StatusOK {
 		t.Fatalf("%d", res.StatusCode)
 	}
+	// The broker stops the run just after the answer's last byte.
 	d := r.run(t, run.ID)
+	for deadline := time.Now().Add(3 * time.Second); d.Stopping == "" && time.Now().Before(deadline); d = r.run(t, run.ID) {
+		time.Sleep(10 * time.Millisecond)
+	}
 	if d.Stopping != spec.StateBudgetExceeded || d.Reason != "tokens" {
 		t.Fatalf("%+v", d.Run)
 	}
