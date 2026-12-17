@@ -28,6 +28,7 @@ var version, commit, date string
 func main() {
 	cli.Main(cli.Dispatch(
 		cli.Command{Name: "serve", Summary: "run the server", Run: serve},
+		cli.Command{Name: "demo", Summary: "run the server on a throwaway data directory filled with example data", Run: demoServe},
 		cli.Command{Name: "create-admin", Summary: "create an administrator; the password is read from standard input", Run: createAdmin},
 		cli.Command{Name: "config", Summary: "print an example configuration file, or the environment variables with -env", Run: printConfig},
 		cli.Command{Name: "openapi", Summary: "print the OpenAPI document", Run: openapi},

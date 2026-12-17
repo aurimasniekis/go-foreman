@@ -68,3 +68,10 @@ web-dev: web/node_modules
 # The real server binary in a real browser. Once per machine: cd web && pnpm exec playwright install chromium
 e2e: web build
 	$(WEB) run e2e
+
+# ---- Demo ----
+# The server with example data on http://127.0.0.1:8484, kept in .data/demo.
+# make demo RESET=1 starts over; DEMO_ARGS passes more flags to foreman demo.
+.PHONY: demo
+demo: web build
+	./bin/foreman demo $(if $(RESET),-reset) $(DEMO_ARGS)

@@ -12,7 +12,10 @@ import (
 //
 //nolint:gochecknoglobals // read-only definitions
 var visibility = map[string]rbac.Permission{
-	"user": identity.UsersManage,
+	"user":     identity.UsersManage,
+	"task":     identity.TasksRead,
+	"image":    identity.SettingsRead,
+	"settings": identity.SettingsRead,
 }
 
 // MaySee reports whether the caller may learn that a resource of this kind

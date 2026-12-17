@@ -36,7 +36,9 @@ import (
 	"github.com/aurimasniekis/go-foreman/internal/config"
 	"github.com/aurimasniekis/go-foreman/internal/httpapi"
 	"github.com/aurimasniekis/go-foreman/internal/identity"
+	"github.com/aurimasniekis/go-foreman/internal/images"
 	"github.com/aurimasniekis/go-foreman/internal/store"
+	"github.com/aurimasniekis/go-foreman/internal/task"
 	"github.com/aurimasniekis/go-foreman/internal/webui"
 )
 
@@ -51,8 +53,10 @@ const (
 
 // App is the wired server.
 type App struct {
-	Store *store.Store
-	Users *identity.Users
+	Store  *store.Store
+	Users  *identity.Users
+	Tasks  *task.Service
+	Images *images.Service
 	// API gives the OpenAPI document.
 	API huma.API
 
@@ -83,7 +87,7 @@ func New(ctx context.Context, cfg config.Config, o Options) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &App{Store: st, cfg: cfg, log: o.Log}
+	a := &App{Store: st, cfg: cfg, log: o.Log, Tasks: task.New(st), Images: images.New(st)}
 	if err := a.wire(ctx, o); err != nil {
 		return nil, errors.Join(err, st.Close())
 	}
@@ -195,6 +199,9 @@ func (a *App) bootstrap(ctx context.Context) error {
 	a.log.Info("created the first administrator", "username", u.Username)
 	return nil
 }
+
+// URL is where browsers reach the server.
+func (a *App) URL() string { return a.cfg.PublicURL() }
 
 // System returns ctx with Foreman itself as the audit actor.
 func System(ctx context.Context, name string) context.Context {

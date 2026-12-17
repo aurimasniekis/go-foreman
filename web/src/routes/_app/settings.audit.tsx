@@ -75,14 +75,14 @@ function Audit() {
         id: 'action',
         header: 'Action',
         cell: (e) => (
-          <button type="button" onClick={() => setSelected(e)} className="rounded-xs text-left font-mono text-[12.5px] break-all text-primary hover:underline">
+          <button type="button" onClick={() => setSelected(e)} className="rounded-xs text-left font-mono text-[12.5px] break-all text-primary hover:underline sm:break-normal sm:whitespace-nowrap">
             {e.action}
           </button>
         ),
       },
       { id: 'actor', header: 'Actor', from: 'sm', cell: (e) => e.actor?.name || e.actor?.id || '–' },
       { id: 'target', header: 'Target', from: 'lg', cell: (e) => (e.target?.kind ? `${e.target.kind} ${e.target.name || e.target.id || ''}` : '–') },
-      { id: 'ip', header: 'Address', width: '9rem', from: 'xl', className: 'font-mono text-[12.5px]', cell: (e) => e.meta?.ip ?? '–' },
+      { id: 'ip', header: 'Address', width: '9rem', from: 'xl', cell: (e) => <span className="font-mono text-[12.5px]">{e.meta?.ip ?? '–'}</span> },
       { id: 'outcome', header: 'Outcome', width: '6rem', cell: (e) => <OutcomeBadge outcome={e.outcome} /> },
     ],
     [],
