@@ -197,6 +197,29 @@ A task may keep two things between its runs, each optional:
 *(verified)* With Claude Code 2.1.351, a second run's first request carried the first run's `/memory/MEMORY.md` as
 auto memory (`internal/app/state_docker_test.go`).
 
+### D13. Trigger conditions are expr-lang expressions, checked before a run exists
+
+A webhook or Pulse trigger may have a `condition`: an [expr-lang](https://expr-lang.org) expression that must be true
+for a delivery to start a run, such as `event.data.value >= 30` on `evt.pulse.state.changed.playhead.liked_count`.
+
+- **The same names as the input mapping.** Webhooks see `payload`, `headers`, `query` and `trigger`; Pulse triggers
+  see `event` (`id`, `type`, `subject`, `source`, `time`, `data`) and `trigger`. A Pulse state's changes are events
+  on `evt.pulse.state.changed.<name>` with the state in `data`, so its value is `event.data.value`. Schedules have
+  nothing to test and refuse a condition.
+- **Checked on save.** The expression is compiled against a typed environment of its kind with `AsBool` and at most
+  500 nodes, so an unknown name, a syntax error or a result that is not true or false is refused with the reason;
+  `POST /triggers/check-condition` does the same for the editor and evaluates it on a sample.
+- **A sandbox by construction.** expr-lang has no I/O, no loops without bounds and no access to Go beyond the
+  environment, which holds only the delivery's decoded JSON. Programs always end; the 1 MiB body limit and the node
+  limit bound their cost.
+- **Filtered, not rejected.** A delivery whose condition is false, or cannot be evaluated (such as comparing a missing
+  field with a number), starts nothing and is kept as `filtered` with the reason; a webhook answers 200. It is still
+  recorded so a repeated event is recognised, and the latest 100 filtered deliveries of a trigger are kept. One that
+  could not be evaluated becomes the trigger's last error, as it most likely means the condition is wrong. Pulse
+  acknowledges filtered events, so they are not delivered again.
+- **Why expr-lang.** It is what Porch and Harbor Pilot already use for the same job, it compiles once and is checked
+  statically, and go-x has no expression package.
+
 ## Run lifecycle
 
 ```mermaid
@@ -237,7 +260,7 @@ A limit that cannot be enforced on a host blocks placement there; it is never ig
 | Container → runner | Everything in the container is hostile, including what the model runs | Run-scoped token; runner holds no server credential |
 | Runner → agent | The runner may be compromised | Agent fixes run and attempt itself; sizes and rates are bounded |
 | Agent → server | A host may be compromised | Per-agent credential; access only to attempts leased to it |
-| Trigger → run | Payloads are untrusted | Payloads fill declared inputs only, then JSON Schema validation |
+| Trigger → run | Payloads are untrusted | Payloads fill declared inputs only, then JSON Schema validation; conditions are expr-lang over the decoded payload, with no I/O |
 | Artifact → browser | Output is hostile | Sanitized rendering, downloads as attachments, strict CSP |
 
 The hook token is readable by processes in the container, so hook events are treated as reports, never as proof.

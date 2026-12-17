@@ -10,7 +10,13 @@ import { RelativeTime } from '@/components/ui/time'
 import { deliveriesQuery } from '@/lib/api/queries'
 import type { Delivery, Trigger } from '@/lib/api/types'
 import { useCan } from '@/lib/session'
-import { atZone, externalID, outcome, prettyPayload, runRef } from './triggers'
+import { cn } from '@/lib/utils'
+import { atZone, conditionFailed, externalID, outcome, prettyPayload, runRef } from './triggers'
+
+function reasonTone(d: Delivery) {
+  if (d.status !== 'filtered') return 'text-danger-fg'
+  return conditionFailed(d.reason) ? 'text-warning-fg' : 'text-secondary'
+}
 
 /** The server returns at most this many. */
 const MAX = 200
@@ -25,7 +31,7 @@ export function DeliveriesSheet({ trigger, onClose }: { trigger: Trigger; onClos
   const more = !!items && items.length >= limit && limit < MAX
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()}>
-      <SheetContent title={`Deliveries of ${trigger.name}`} description="Newest first. A delivery that was seen before starts nothing and is not listed again." width={520}>
+      <SheetContent title={`Deliveries of ${trigger.name}`} description={`Newest first. A delivery that was seen before starts nothing and is not listed again.${trigger.condition ? ' Of the deliveries its condition filtered out, the latest 100 are kept.' : ''}`} width={520}>
         {q.isError && !items ? (
           <ErrorState title="The deliveries could not be loaded" error={q.error} onRetry={() => void q.refetch()} />
         ) : !items ? (
@@ -76,7 +82,7 @@ function DeliveryItem({ d }: { d: Delivery }) {
           </Link>
         )}
       </div>
-      {d.reason && <p className="text-meta font-normal break-words text-danger-fg">{d.reason}</p>}
+      {d.reason && <p className={cn('text-meta font-normal break-words', reasonTone(d))}>{d.reason}</p>}
       {ext && (
         <p className="text-meta font-normal text-muted">
           Identified by <span className="font-mono break-all text-secondary">{ext}</span>

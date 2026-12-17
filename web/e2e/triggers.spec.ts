@@ -241,3 +241,75 @@ test('people who may only read a task see its triggers but cannot change them', 
   await expect(viewer.getByRole('dialog', { name: 'Deliveries of Nightly' }).getByText('Nothing has arrived yet')).toBeVisible()
   await context.close()
 })
+
+test('a condition decides which deliveries start a run', async ({ page }, info) => {
+  test.setTimeout(90_000)
+  await signIn(page)
+  // The server is shared: the other test may have added these already.
+  const images = (await call(page, 'GET', '/images')) as { items?: unknown[] } | unknown[]
+  if ((Array.isArray(images) ? images : (images.items ?? [])).length === 0) {
+    await call(page, 'POST', '/images', { ref: 'foreman-claude:dev', name: 'Claude Code', default: true })
+    await call(page, 'POST', '/credentials', { name: 'e2e key', kind: 'api_key', secret: 'sk-ant-e2e-not-used', base_url: 'http://127.0.0.1:9', enabled: true })
+  }
+  await call(page, 'POST', '/tasks', { slug: 'liked-30', enabled: true, spec: { name: 'Liked 30', prompt: 'Celebrate.' } })
+  await page.goto('/tasks/liked-30?tab=triggers')
+  const triggers = page.getByRole('list', { name: 'Triggers' })
+
+  // A Pulse trigger: the server's objection to the condition appears as it is typed.
+  await page.getByRole('button', { name: 'New trigger' }).click()
+  let dialog = page.getByRole('dialog', { name: 'New trigger' })
+  await expect(dialog.getByLabel('Condition')).toHaveCount(0) // schedules have none
+  await dialog.getByRole('radio', { name: 'Pulse' }).click()
+  await dialog.getByLabel('Name').fill('30 liked tracks')
+  await dialog.getByLabel('Subjects').fill('evt.pulse.state.changed.playhead.liked_count')
+  const condition = dialog.getByLabel('Condition')
+  await expect(condition).toHaveAttribute('placeholder', 'event.data.value >= 30')
+  await condition.fill('payload.value >= 30')
+  await expect(dialog.getByText(/Unknown name payload/)).toBeVisible()
+  await expect(condition).toHaveAttribute('aria-invalid', 'true')
+  await condition.fill('event.data.value >= 30')
+  await expect(condition).not.toHaveAttribute('aria-invalid', 'true')
+  await expectGoodPage(page)
+  await page.screenshot({ path: info.outputPath('trigger-condition-dialog.png'), fullPage: true })
+  await dialog.getByRole('button', { name: 'Add trigger' }).click()
+  await expect(dialog).toHaveCount(0)
+  const liked = triggers.getByRole('listitem').filter({ hasText: '30 liked tracks' })
+  await expect(liked).toContainText('Only when event.data.value >= 30')
+
+  // A webhook with a condition: only deliveries that meet it start a run.
+  await page.getByRole('button', { name: 'New trigger' }).click()
+  dialog = page.getByRole('dialog', { name: 'New trigger' })
+  await dialog.getByRole('radio', { name: 'Webhook' }).click()
+  await dialog.getByLabel('Name').fill('Counter')
+  await dialog.getByLabel('Condition').fill('payload.count >= 30')
+  await dialog.getByRole('button', { name: 'Add trigger' }).click()
+  dialog = page.getByRole('dialog', { name: 'Copy the webhook’s secret now' })
+  const secret = await secretOf(dialog)
+  await dialog.getByRole('button', { name: 'I have copied it' }).click()
+  const counter = triggers.getByRole('listitem').filter({ hasText: 'Counter' })
+  await expect(counter).toContainText('Only when payload.count >= 30')
+  const list = (await call(page, 'GET', '/triggers?task=liked-30')) as { items: { name: string; path?: string }[] }
+  const path = list.items.find((t) => t.name === 'Counter')!.path!
+  const auth = { Authorization: `Bearer ${secret}` }
+  expect(await hook(page, path, '{"count": 29}', auth)).toEqual({ status: 200, body: expect.objectContaining({ status: 'filtered', reason: 'The condition is false.' }) })
+  expect(await hook(page, path, '{"count": 30}', auth)).toEqual({ status: 202, body: expect.objectContaining({ status: 'started', run: 'liked-30/1' }) })
+  const missing = await hook(page, path, '{"other": 1}', auth)
+  expect(missing.status).toBe(200)
+  expect(missing.body.reason).toMatch(/^The condition could not be evaluated/)
+  // A condition that cannot be evaluated is the trigger's last problem.
+  await expect(counter).toContainText('The condition could not be evaluated')
+  await expect(counter.getByText('Filtered', { exact: true })).toBeVisible()
+
+  await counter.getByRole('button', { name: 'Deliveries of Counter' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Deliveries of Counter' })
+  await expect(sheet).toContainText('the latest 100 are kept')
+  const deliveries = sheet.getByRole('list', { name: 'Deliveries' }).getByRole('listitem')
+  await expect(deliveries).toHaveCount(3)
+  await expect(deliveries.nth(0)).toContainText('Filtered')
+  await expect(deliveries.nth(0)).toContainText('could not be evaluated')
+  await expect(deliveries.nth(1)).toContainText('Started')
+  await expect(deliveries.nth(2)).toContainText('Filtered')
+  await expect(deliveries.nth(2)).toContainText('The condition is false.')
+  await expectGoodPage(page)
+  await page.screenshot({ path: info.outputPath('trigger-condition-deliveries.png'), fullPage: true })
+})

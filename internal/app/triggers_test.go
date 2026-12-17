@@ -230,3 +230,79 @@ func TestTriggerVersion(t *testing.T) {
 		t.Fatalf("%d %+v", code, o)
 	}
 }
+
+// TestWebhookCondition: a webhook's condition decides whether a delivery
+// starts a run; one that is not met is kept as filtered and answered 200.
+func TestWebhookCondition(t *testing.T) {
+	r := newRig(t, nil)
+	// A condition that does not compile, or names what a webhook does not
+	// have, is refused with the reason.
+	var problem struct {
+		Errors []struct{ Location, Message string }
+	}
+	r.admin.Want(http.StatusUnprocessableEntity, "POST", "/api/v1/tasks/parse-feed/triggers", map[string]any{
+		"name": "bad", "kind": "webhook", "enabled": true, "condition": "event.data.value >= 30",
+	}, &problem)
+	if len(problem.Errors) != 1 || !strings.Contains(problem.Errors[0].Message, "unknown name event") {
+		t.Fatalf("%+v", problem)
+	}
+	r.admin.Want(http.StatusUnprocessableEntity, "POST", "/api/v1/tasks/parse-feed/triggers", map[string]any{
+		"name": "bad", "kind": "schedule", "enabled": true, "schedule": map[string]any{"cron": "@daily"}, "condition": "true",
+	}, nil)
+
+	var created struct {
+		Trigger triggers.Trigger
+		Secret  string
+	}
+	r.admin.Want(http.StatusCreated, "POST", "/api/v1/tasks/parse-feed/triggers", map[string]any{
+		"name": "big feeds", "kind": "webhook", "enabled": true, "input": map[string]any{"url": "{{ payload.feed.url }}"},
+		"condition": `payload.feed.items >= 30 && headers["x-source"] == "crawler"`,
+	}, &created)
+	if created.Trigger.Condition == "" {
+		t.Fatalf("%+v", created.Trigger)
+	}
+	url := r.s.URL + created.Trigger.Path
+	auth := func(key string) map[string]string {
+		return map[string]string{"Authorization": "Bearer " + created.Secret, "Idempotency-Key": key, "X-Source": "crawler"}
+	}
+	if code, o := hook(t, url, `{"feed": {"url": "https://example.com/a", "items": 29}}`, auth("a")); code != http.StatusOK || o.Status != "filtered" || o.Run != "" {
+		t.Fatalf("under 30: %d %+v", code, o)
+	}
+	// A field the payload lacks cannot be compared: the delivery is
+	// filtered, and the reason says why.
+	if code, o := hook(t, url, `{"feed": {"url": "https://example.com/b"}}`, auth("b")); code != http.StatusOK || o.Status != "filtered" || !strings.Contains(o.Reason, "could not be evaluated") {
+		t.Fatalf("no items: %d %+v", code, o)
+	}
+	if code, o := hook(t, url, `{"feed": {"url": "https://example.com/c", "items": 30}}`, auth("c")); code != http.StatusAccepted || o.Status != "started" || o.Run != "parse-feed/1" {
+		t.Fatalf("30: %d %+v", code, o)
+	}
+	// A filtered delivery repeated is a duplicate, and starts nothing.
+	if code, o := hook(t, url, `{"feed": {"url": "https://example.com/a", "items": 29}}`, auth("a")); code != http.StatusOK || o.Status != "duplicate" {
+		t.Fatalf("a repeat: %d %+v", code, o)
+	}
+	var page struct{ Items []triggers.Delivery }
+	r.admin.Want(http.StatusOK, "GET", "/api/v1/triggers/"+created.Trigger.ID+"/deliveries", nil, &page)
+	statuses := map[string]int{}
+	for _, d := range page.Items {
+		statuses[d.Status]++
+	}
+	if statuses["filtered"] != 2 || statuses["started"] != 1 {
+		t.Fatalf("%v", statuses)
+	}
+
+	// The check endpoint tries a condition on a sample.
+	var res triggers.ConditionResult
+	r.admin.Want(http.StatusOK, "POST", "/api/v1/triggers/check-condition", map[string]any{
+		"kind": "pulse", "condition": "event.data.value >= 30", "data": map[string]any{"event": map[string]any{"data": map[string]any{"value": 31}}},
+	}, &res)
+	if !res.Matched || res.Error != "" {
+		t.Fatalf("%+v", res)
+	}
+	r.admin.Want(http.StatusOK, "POST", "/api/v1/triggers/check-condition", map[string]any{
+		"kind": "pulse", "condition": "event.data.value >= 30", "data": map[string]any{"event": map[string]any{}},
+	}, &res)
+	if res.Matched || res.Error == "" {
+		t.Fatalf("%+v", res)
+	}
+	r.admin.Want(http.StatusUnprocessableEntity, "POST", "/api/v1/triggers/check-condition", map[string]any{"kind": "pulse", "condition": "event >", "data": map[string]any{}}, nil)
+}

@@ -80,6 +80,12 @@ func AddTriggers(ops *Operations, svc *triggers.Service) {
 			out.Body.Times = times
 			return out, err
 		})
+	Add(ops, huma.Operation{OperationID: "check-trigger-condition", Method: http.MethodPost, Path: "/triggers/check-condition", Summary: "Try a condition on a sample delivery",
+		Description: "Checks a webhook's or Pulse trigger's condition and evaluates it on a sample of what a delivery gives.", Tags: tags}, read,
+		func(_ context.Context, in *struct{ Body triggers.ConditionCheck }) (*struct{ Body triggers.ConditionResult }, error) {
+			res, err := triggers.CheckCondition(in.Body)
+			return &struct{ Body triggers.ConditionResult }{res}, err
+		})
 }
 
 // AddPulse declares the state of the connection to Pulse.

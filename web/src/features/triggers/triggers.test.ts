@@ -162,6 +162,25 @@ describe('form values', () => {
     expect(toInput({ ...v, kind: 'pulse', subject: 'evt.feed.*.created', enabled: false, input: '' })).toEqual({ name: 'Mornings', kind: 'pulse', enabled: false, pulse: { subject: 'evt.feed.*.created' } })
   })
 
+  it('sends a condition only for webhooks and Pulse', () => {
+    const v = { ...toValues(undefined, 'UTC'), name: 'Liked', input: '', condition: ' event.data.value >= 30 ' }
+    expect(toInput({ ...v, kind: 'pulse', subject: 'evt.pulse.state.changed.playhead.liked_count' })).toEqual({
+      name: 'Liked',
+      kind: 'pulse',
+      enabled: true,
+      pulse: { subject: 'evt.pulse.state.changed.playhead.liked_count' },
+      condition: 'event.data.value >= 30',
+    })
+    expect(toInput({ ...v, kind: 'webhook' }).condition).toBe('event.data.value >= 30')
+    // A schedule has nothing to test: a condition left from another kind is not sent.
+    expect(toInput(v).condition).toBeUndefined()
+    expect(toInput({ ...v, kind: 'pulse', condition: '  ' }).condition).toBeUndefined()
+    const t = trigger({ kind: 'pulse', schedule: undefined, pulse: { subject: 'evt.x' }, condition: 'event.data.value >= 30' })
+    expect(toValues(t, 'UTC').condition).toBe('event.data.value >= 30')
+    expect(toInput(toValues(t, 'UTC'))).toEqual(inputOf(t))
+    expect(sameSettings(t, { ...t, condition: 'event.data.value >= 31' })).toBe(false)
+  })
+
   it('round-trips a stored trigger', () => {
     const t = trigger({ input: { url: '{{ schedule.time }}' } })
     const v = toValues(t, 'UTC')
@@ -180,7 +199,7 @@ describe('form values', () => {
 
   it('places the server’s problems next to the fields', () => {
     expect(
-      triggerErrors({ 'schedule.cron': 'is not a cron expression: bad minute', 'schedule.timezone': 'is not a time zone', name: 'enter a name', 'webhook.dedupe_header': 'is not a header name', 'pulse.subject': 'enter the subjects to listen to', input: 'must be a JSON object' }),
+      triggerErrors({ 'schedule.cron': 'is not a cron expression: bad minute', 'schedule.timezone': 'is not a time zone', name: 'enter a name', 'webhook.dedupe_header': 'is not a header name', 'pulse.subject': 'enter the subjects to listen to', input: 'must be a JSON object', condition: 'unknown name evnt (1:1)' }),
     ).toEqual({
       fields: {
         cron: 'This is not a cron expression: bad minute',
@@ -189,6 +208,7 @@ describe('form values', () => {
         dedupe: 'This is not a header name',
         subject: 'Enter the subjects to listen to',
         input: 'Must be a JSON object',
+        condition: 'Unknown name evnt (1:1)',
       },
     })
     expect(triggerErrors({ schedule: 'enter when it runs', something: 'is wrong' })).toEqual({ fields: { cron: 'Enter when it runs' }, form: 'something: is wrong' })
@@ -201,6 +221,8 @@ describe('deliveries', () => {
     expect(outcome({ status: 'started' })).toEqual({ label: 'Started', tone: 'success' })
     expect(outcome({ status: 'skipped' })).toEqual({ label: 'Skipped', tone: 'neutral' })
     expect(outcome({ status: 'rejected' })).toEqual({ label: 'Rejected', tone: 'danger' })
+    expect(outcome({ status: 'filtered', reason: 'The condition is false.' })).toEqual({ label: 'Filtered', tone: 'neutral' })
+    expect(outcome({ status: 'filtered', reason: 'The condition could not be evaluated: cannot fetch value from string (1:12)' })).toEqual({ label: 'Filtered', tone: 'warning' })
   })
 
   it('links to the run it started', () => {

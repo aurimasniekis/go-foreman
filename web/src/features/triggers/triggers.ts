@@ -288,9 +288,20 @@ export interface Values {
   subject: string
   /** The input mapping as JSON text. */
   input: string
+  /** An expr-lang expression a delivery must meet to start a run; webhooks and Pulse only. */
+  condition: string
 }
 
-export const FORM_FIELDS = ['kind', 'name', 'enabled', 'cron', 'timezone', 'missed', 'dedupe', 'subject', 'input'] as const
+export const FORM_FIELDS = ['kind', 'name', 'enabled', 'cron', 'timezone', 'missed', 'dedupe', 'subject', 'input', 'condition'] as const
+
+/** hasCondition says whether a kind of trigger may have a condition: schedules have nothing to test. */
+export const hasCondition = (k: Kind) => k === 'webhook' || k === 'pulse'
+
+/** CONDITION_EXAMPLES are conditions to show as placeholders. */
+export const CONDITION_EXAMPLES: Partial<Record<Kind, string>> = {
+  webhook: 'payload.action == "opened" && headers["x-github-event"] == "issues"',
+  pulse: 'event.data.value >= 30',
+}
 
 export function toValues(t: Trigger | undefined, zone: string): Values {
   return {
@@ -303,6 +314,7 @@ export function toValues(t: Trigger | undefined, zone: string): Values {
     dedupe: t?.webhook?.dedupe_header ?? '',
     subject: t?.pulse?.subject ?? '',
     input: t?.input === undefined || t.input === null ? '' : JSON.stringify(t.input, null, 2),
+    condition: t?.condition ?? '',
   }
 }
 
@@ -317,6 +329,7 @@ export function toInput(v: Values): TriggerInput {
     ...(v.kind === 'webhook' ? { webhook: { dedupe_header: v.dedupe.trim() } } : {}),
     ...(v.kind === 'pulse' ? { pulse: { subject: v.subject.trim() } } : {}),
     ...(mapping ? { input: mapping } : {}),
+    ...(hasCondition(v.kind) && v.condition.trim() ? { condition: v.condition.trim() } : {}),
   }
 }
 
@@ -330,6 +343,7 @@ export function inputOf(t: Trigger): TriggerInput {
     ...(t.webhook ? { webhook: t.webhook } : {}),
     ...(t.pulse ? { pulse: t.pulse } : {}),
     ...(t.input !== undefined && t.input !== null ? { input: t.input } : {}),
+    ...(t.condition ? { condition: t.condition } : {}),
   }
 }
 
@@ -361,6 +375,7 @@ const FIELD_OF: [string, (typeof FORM_FIELDS)[number]][] = [
   ['pulse.subject', 'subject'],
   ['pulse', 'subject'],
   ['input', 'input'],
+  ['condition', 'condition'],
   ['name', 'name'],
   ['kind', 'kind'],
   ['enabled', 'enabled'],
@@ -388,16 +403,22 @@ export function triggerErrors(fields: Record<string, string>): { form?: string; 
 
 // ---- Deliveries -----------------------------------------------------------------
 
-export function outcome(d: Pick<Delivery, 'status'>): { label: string; tone: 'success' | 'neutral' | 'danger' } {
+export function outcome(d: Pick<Delivery, 'status' | 'reason'>): { label: string; tone: 'success' | 'neutral' | 'warning' | 'danger' } {
   switch (d.status) {
     case 'started':
       return { label: 'Started', tone: 'success' }
     case 'skipped':
       return { label: 'Skipped', tone: 'neutral' }
+    case 'filtered':
+      // A condition that could not be evaluated is worth a look; one that was false is what it is for.
+      return { label: 'Filtered', tone: conditionFailed(d.reason) ? 'warning' : 'neutral' }
     default:
       return { label: 'Rejected', tone: 'danger' }
   }
 }
+
+/** conditionFailed says whether a filtered delivery's condition could not be evaluated, rather than being false. */
+export const conditionFailed = (reason: string | undefined) => !!reason?.startsWith('The condition could not be evaluated')
 
 /** runRef reads a run's name, such as parse-feed/12, for a link to it. */
 export function runRef(name: string | undefined): { task: string; number: string } | undefined {

@@ -2581,6 +2581,38 @@ components:
         - created_at
         - created_by
       type: object
+    TriggersConditionCheck:
+      additionalProperties: false
+      properties:
+        condition:
+          maxLength: 2000
+          type: string
+        data:
+          additionalProperties: {}
+          description: "The names the condition sees, as a delivery gives them: payload, headers and query for webhooks; event (with id, type, subject, source, time and data) for Pulse; trigger"
+          type: object
+        kind:
+          enum:
+            - webhook
+            - pulse
+          type: string
+      required:
+        - kind
+        - condition
+        - data
+      type: object
+    TriggersConditionResult:
+      additionalProperties: false
+      properties:
+        error:
+          description: Why the condition could not be evaluated on the sample; such a delivery starts no run
+          type: string
+        matched:
+          description: "The condition is true: the delivery would start a run"
+          type: boolean
+      required:
+        - matched
+      type: object
     TriggersCreated:
       additionalProperties: false
       properties:
@@ -2617,6 +2649,7 @@ components:
             - started
             - skipped
             - rejected
+            - filtered
           type: string
       required:
         - id
@@ -2627,6 +2660,10 @@ components:
     TriggersInput:
       additionalProperties: false
       properties:
+        condition:
+          description: "Webhooks and Pulse: an expr-lang expression over the delivery that must be true for a run to start, such as event.data.value >= 30 or payload.action == \"opened\". It sees what the input mapping sees: payload, headers and query for webhooks, event for Pulse, and trigger. Empty: every delivery starts a run"
+          maxLength: 2000
+          type: string
         enabled:
           type: boolean
         input: {}
@@ -2683,6 +2720,10 @@ components:
     TriggersTrigger:
       additionalProperties: false
       properties:
+        condition:
+          description: "Webhooks and Pulse: an expr-lang expression over the delivery that must be true for a run to start, such as event.data.value >= 30 or payload.action == \"opened\". It sees what the input mapping sees: payload, headers and query for webhooks, event for Pulse, and trigger. Empty: every delivery starts a run"
+          maxLength: 2000
+          type: string
         created_at:
           format: date-time
           type: string
@@ -5304,6 +5345,40 @@ paths:
       tags:
         - Triggers
       x-mcp-class: read
+      x-mcp-permission: tasks:read
+  /triggers/check-condition:
+    post:
+      description: |-
+        Checks a webhook's or Pulse trigger's condition and evaluates it on a sample of what a delivery gives.
+
+        Requires `tasks:read`.
+      operationId: check-trigger-condition
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TriggersConditionCheck"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TriggersConditionResult"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Try a condition on a sample delivery
+      tags:
+        - Triggers
+      x-mcp-class: write
       x-mcp-permission: tasks:read
   /triggers/preview-schedule:
     post:

@@ -59,7 +59,7 @@ func TestEveryOperationIsGuarded(t *testing.T) {
 	viewer := s.SignIn("vic", "a-long-password-1")
 	public := []string{"GET /health"}
 	// Previews compute an answer and store nothing.
-	reads := []string{"POST /tasks/preview", "POST /triggers/preview-schedule"}
+	reads := []string{"POST /tasks/preview", "POST /triggers/preview-schedule", "POST /triggers/check-condition"}
 
 	for path, methods := range operations(t, s) {
 		url := "/api/v1" + param.ReplaceAllString(path, "x")

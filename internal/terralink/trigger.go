@@ -3,6 +3,7 @@ package terralink
 import (
 	"context"
 	"encoding/json"
+	"strings"
 
 	"github.com/aurimasniekis/terraform-provider-terralink/sdk/link"
 	"github.com/aurimasniekis/terraform-provider-terralink/sdk/schema"
@@ -19,7 +20,8 @@ func triggerSchema() schema.Resource {
 			DescriptionMD: "Set the block that matches `kind`. `input` is the run's input as JSON, with `{{ placeholders }}` " +
 				"filled from what arrived: `schedule.time` and `trigger.name` for schedules; `payload`, `headers` and " +
 				"`query` for webhooks; `event.data`, `event.id`, `event.type`, `event.subject`, `event.source` and " +
-				"`event.time` for Pulse.",
+				"`event.time` for Pulse. `condition`, for webhooks and Pulse, is an [expr-lang](https://expr-lang.org) " +
+				"expression over the same names; a delivery starts a run only when it is true.",
 			Examples: []schema.Example{
 				{Title: "Every weekday morning", HCL: `resource "tl_foreman_trigger" "mornings" {
   task = tl_foreman_task.feed.slug
@@ -42,6 +44,13 @@ func triggerSchema() schema.Resource {
 output "hook_secret" {
   value     = tl_foreman_trigger.pushed.secret
   sensitive = true
+}`},
+				{Title: "A Pulse state reaching a value", HCL: `resource "tl_foreman_trigger" "liked" {
+  task      = tl_foreman_task.feed.slug
+  name      = "30 liked tracks"
+  kind      = "pulse"
+  pulse     = { subject = "evt.pulse.state.changed.playhead.liked_count" }
+  condition = "event.data.value >= 30"
 }`},
 			},
 			Notes: []schema.Note{{Kind: "warning", MD: "A webhook's `secret` is kept in Terraform state, which is how Terraform can hand it to the sender. Raise `secret_version` to replace it."}},
@@ -68,7 +77,9 @@ output "hook_secret" {
 				Attributes: map[string]*schema.Attribute{
 					"subject": {Type: schema.TypeString, Required: true, Description: "NATS subject filter, such as evt.feed.*.created."},
 				}},
-			"input":          {Type: schema.TypeString, Optional: true, Description: "The run's input as JSON, with {{ placeholders }}."},
+			"input": {Type: schema.TypeString, Optional: true, Description: "The run's input as JSON, with {{ placeholders }}."},
+			"condition": {Type: schema.TypeString, Optional: true, Validators: &schema.Validators{MaxLength: ptr(int64(triggers.MaxCondition))},
+				Description: "Webhooks and Pulse: an expr-lang expression over what arrived that must be true for a run to start, such as event.data.value >= 30. Unset: every delivery starts a run."},
 			"secret":         {Type: schema.TypeString, Computed: true, Sensitive: true, Description: "Webhooks: the secret to send as a bearer token or to sign the body with."},
 			"secret_version": {Type: schema.TypeInt64, Optional: true, Description: "Webhooks: raise it to replace the secret."},
 			"path":           {Type: schema.TypeString, Computed: true, Stable: true, Description: "Webhooks: the path to POST to, under Foreman's address."},
@@ -103,6 +114,7 @@ type triggerState struct {
 	Webhook       *webhookBlock  `json:"webhook"`
 	Pulse         *pulseBlock    `json:"pulse"`
 	Input         *string        `json:"input"`
+	Condition     *string        `json:"condition"`
 	Secret        *string        `json:"secret"`
 	SecretVersion *int64         `json:"secret_version"`
 	Path          *string        `json:"path"`
@@ -111,6 +123,7 @@ type triggerState struct {
 
 func triggerInput(c triggerState) (triggers.Input, error) {
 	in := triggers.Input{Name: c.Name, Kind: c.Kind, Enabled: c.Enabled}
+	in.Condition = deref(c.Condition)
 	if c.Schedule != nil {
 		in.Schedule = &triggers.Schedule{Cron: c.Schedule.Cron, Timezone: deref(c.Schedule.Timezone), Missed: deref(c.Schedule.Missed)}
 	}
@@ -148,6 +161,9 @@ func triggerOf(t triggers.Trigger, prior triggerState, secret *string) triggerSt
 	}
 	if t.Pulse != nil {
 		s.Pulse = &pulseBlock{Subject: t.Pulse.Subject}
+	}
+	if t.Condition != "" {
+		s.Condition = keep(prior.Condition, prior.Condition != nil && strings.TrimSpace(*prior.Condition) == t.Condition, t.Condition)
 	}
 	if len(t.Input) > 0 && string(t.Input) != "null" {
 		server := compactJSON(t.Input)

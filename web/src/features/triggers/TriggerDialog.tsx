@@ -15,7 +15,7 @@ import { ApiError, api, errorMessage, type Versioned } from '@/lib/api/client'
 import type { Task, Trigger, TriggerCreated } from '@/lib/api/types'
 import { firstError } from '@/lib/form'
 import { useAppMutation } from '@/lib/mutation'
-import { KINDS, ROOTS, atZone, browserZone, describeCron, kindLabel, parseMapping, sameSettings, suggestMapping, timeZones, toInput, toValues, triggerErrors, type Kind, type Values } from './triggers'
+import { CONDITION_EXAMPLES, KINDS, ROOTS, atZone, hasCondition, browserZone, describeCron, kindLabel, parseMapping, sameSettings, suggestMapping, timeZones, toInput, toValues, triggerErrors, type Kind, type Values } from './triggers'
 
 const CodeEditor = React.lazy(() => import('@/components/ui/code-editor').then((m) => ({ default: m.CodeEditor })))
 
@@ -122,6 +122,7 @@ function TriggerForm({ task, trigger, onClose, onSecret }: Props) {
             {kind === 'schedule' && <ScheduleFields form={form} />}
             {kind === 'webhook' && <WebhookFields form={form} isNew={!t} />}
             {kind === 'pulse' && <PulseFields form={form} />}
+            {hasCondition(kind) && <ConditionField form={form} kind={kind} />}
             <MappingField form={form} kind={kind} schema={task.spec.input_schema} />
           </>
         )}
@@ -401,6 +402,71 @@ function MappingField({ form, kind, schema }: { form: TriggerForm; kind: Kind; s
         )
       }}
     </form.Field>
+  )
+}
+
+/** What a condition can read, for the hint. */
+function conditionNames(kind: Kind): React.ReactNode {
+  if (kind === 'webhook') return <>It reads {code('payload')}, {code('headers')} (in lowercase), {code('query')} and {code('trigger')}.</>
+  return (
+    <>
+      It reads {code('event')}, with {code('event.data')}, {code('event.subject')} and the rest, and {code('trigger')}. A Pulse state’s changes arrive on {code('evt.pulse.state.changed.<name>')} with its
+      value in {code('event.data.value')}.
+    </>
+  )
+}
+
+/** ConditionField is the expression a delivery must meet to start a run, checked by the server as it is typed. */
+function ConditionField({ form, kind }: { form: TriggerForm; kind: Kind }) {
+  return (
+    <form.Field name="condition">
+      {(f) => <Condition kind={kind} value={f.state.value} onChange={f.handleChange} onBlur={f.handleBlur} error={firstError(f.state.meta.errors)} />}
+    </form.Field>
+  )
+}
+
+function Condition({ kind, value, onChange, onBlur, error }: { kind: Kind; value: string; onChange: (v: string) => void; onBlur: () => void; error?: string }) {
+  const asked = useDebounced({ kind, condition: value.trim() }, 400)
+  const check = useQuery({
+    queryKey: ['condition-check', asked.kind, asked.condition],
+    queryFn: ({ signal }) => api.post('/triggers/check-condition', { body: { kind: asked.kind as 'webhook' | 'pulse', condition: asked.condition, data: {} }, signal }),
+    enabled: asked.condition !== '',
+    retry: false,
+    staleTime: Infinity,
+  })
+  const stale = asked.condition !== value.trim()
+  const problem = value.trim() && !stale && check.isError ? (check.error instanceof ApiError ? (triggerErrors(check.error.fieldErrors()).fields.condition ?? errorMessage(check.error)) : errorMessage(check.error)) : undefined
+  return (
+    <Field
+      label="Condition"
+      hint={
+        <>
+          Optional. An{' '}
+          <a href="https://expr-lang.org/docs/language-definition" target="_blank" rel="noreferrer" className="text-accent-fg underline underline-offset-2">
+            expr-lang
+          </a>{' '}
+          expression that must be true for a delivery to start a run; the rest are listed as filtered. {conditionNames(kind)} A field that is missing is nil: {code('(event.data?.value ?? 0) >= 30')} treats it as 0.
+        </>
+      }
+      error={error ?? problem}
+    >
+      {(p) => (
+        <div className="flex flex-col gap-1.5">
+          <Input
+            {...p}
+            className="font-mono"
+            autoCapitalize="none"
+            spellCheck={false}
+            maxLength={2000}
+            placeholder={CONDITION_EXAMPLES[kind]}
+            value={value}
+            onBlur={onBlur}
+            onChange={(e) => onChange(e.target.value)}
+          />
+          {value.trim() && (stale || check.isFetching) && <Spinner size={12} label="Checking the condition" />}
+        </div>
+      )}
+    </Field>
   )
 }
 

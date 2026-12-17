@@ -3,7 +3,7 @@ module github.com/aurimasniekis/go-foreman
 go 1.27.5
 
 require (
-	github.com/aurimasniekis/go-pulse v0.2.2
+	github.com/aurimasniekis/go-pulse v0.1.7
 	github.com/aurimasniekis/go-x/apperr v0.3.0
 	github.com/aurimasniekis/go-x/audit v0.3.0
 	github.com/aurimasniekis/go-x/auditchain v0.3.0
@@ -82,6 +82,7 @@ require (
 	github.com/docker/go-connections v0.8.2 // indirect
 	github.com/docker/go-units v0.5.0 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
+	github.com/expr-lang/expr v1.18.1 // indirect
 	github.com/felixge/httpsnoop v1.0.4 // indirect
 	github.com/go-jose/go-jose/v4 v4.1.9 // indirect
 	github.com/go-logr/logr v1.4.2 // indirect

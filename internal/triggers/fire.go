@@ -172,7 +172,7 @@ func (s *Service) Webhook() http.Handler {
 		}
 		status := http.StatusAccepted
 		switch out.Status {
-		case "duplicate":
+		case "duplicate", DeliveryFiltered:
 			status = http.StatusOK
 		case DeliveryRejected:
 			status = http.StatusUnprocessableEntity

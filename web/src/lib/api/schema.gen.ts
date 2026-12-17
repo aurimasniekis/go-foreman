@@ -1048,6 +1048,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/triggers/check-condition": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Try a condition on a sample delivery
+         * @description Checks a webhook's or Pulse trigger's condition and evaluates it on a sample of what a delivery gives.
+         *
+         *     Requires `tasks:read`.
+         */
+        post: operations["check-trigger-condition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/triggers/preview-schedule": {
         parameters: {
             query?: never;
@@ -2422,6 +2444,21 @@ export interface components {
             /** @description Only when one revision is read */
             spec?: components["schemas"]["SpecTask"];
         };
+        TriggersConditionCheck: {
+            condition: string;
+            /** @description The names the condition sees, as a delivery gives them: payload, headers and query for webhooks; event (with id, type, subject, source, time and data) for Pulse; trigger */
+            data: {
+                [key: string]: unknown;
+            };
+            /** @enum {string} */
+            kind: "webhook" | "pulse";
+        };
+        TriggersConditionResult: {
+            /** @description Why the condition could not be evaluated on the sample; such a delivery starts no run */
+            error?: string;
+            /** @description The condition is true: the delivery would start a run */
+            matched: boolean;
+        };
         TriggersCreated: {
             /** @description Webhooks: send it as a bearer token or sign the body with it; it is not shown again */
             secret?: string;
@@ -2439,9 +2476,11 @@ export interface components {
             run_id?: string;
             run_name?: string;
             /** @enum {string} */
-            status: "started" | "skipped" | "rejected";
+            status: "started" | "skipped" | "rejected" | "filtered";
         };
         TriggersInput: {
+            /** @description Webhooks and Pulse: an expr-lang expression over the delivery that must be true for a run to start, such as event.data.value >= 30 or payload.action == "opened". It sees what the input mapping sees: payload, headers and query for webhooks, event for Pulse, and trigger. Empty: every delivery starts a run */
+            condition?: string;
             enabled: boolean;
             input?: unknown;
             /** @enum {string} */
@@ -2467,6 +2506,8 @@ export interface components {
             timezone?: string;
         };
         TriggersTrigger: {
+            /** @description Webhooks and Pulse: an expr-lang expression over the delivery that must be true for a run to start, such as event.data.value >= 30 or payload.action == "opened". It sees what the input mapping sees: payload, headers and query for webhooks, event for Pulse, and trigger. Empty: every delivery starts a run */
+            condition?: string;
             /** Format: date-time */
             created_at: string;
             enabled: boolean;
@@ -4735,6 +4776,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ListTriggerBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "check-trigger-condition": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TriggersConditionCheck"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TriggersConditionResult"];
                 };
             };
             /** @description Error */

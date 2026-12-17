@@ -3,6 +3,7 @@ package app_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -217,6 +218,69 @@ func TestPulseTrigger(t *testing.T) {
 }
 
 // With publishing on, every run's start and end is published once.
+// TestPulseStateCondition: a trigger on a Pulse state's changes, with a
+// condition on its value, starts a run only once the counter reaches 30.
+func TestPulseStateCondition(t *testing.T) {
+	ns, user := natsServer(t)
+	r := newRig(t, nil)
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	go r.s.Pulse.Run(ctx)
+	h := r.admin.Want(http.StatusOK, "GET", "/api/v1/settings/pulse", nil, nil)
+	r.admin.Want(http.StatusOK, "PUT", "/api/v1/settings/pulse", map[string]any{"enabled": true, "url": ns.ClientURL(), "publish": false,
+		"subject": "evt.foreman", "credentials": user("foreman")}, nil, http.Header{"If-Match": {h.Get("ETag")}})
+	eventually(t, "connecting", func() bool { return r.s.Pulse.Status().State == pulsebus.StateConnected })
+
+	var created struct{ Trigger triggers.Trigger }
+	r.admin.Want(http.StatusCreated, "POST", "/api/v1/tasks/parse-feed/triggers", map[string]any{
+		"name": "liked 30", "kind": "pulse", "enabled": true, "pulse": map[string]any{"subject": "evt.pulse.state.changed.playhead.liked_count"},
+		"condition": "event.data.value >= 30", "input": map[string]any{"url": "https://example.com/liked/{{ event.data.value }}"},
+	}, &created)
+	tr := created.Trigger
+	eventually(t, "subscribing", func() bool { return r.s.Pulse.Status().Listening == 1 })
+
+	pc, err := pulse.Connect(ns.ClientURL(), pulse.WithCreds([]byte(user("test"))), pulse.WithSource("pulsed"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pc.Close()
+	// What Pulse publishes when a state changes.
+	for i, v := range []int{28, 29, 30, 31} {
+		data := map[string]any{"name": "playhead.liked_count", "active": true, "value": v, "cause": "event", "revision": i + 1}
+		if _, err := pc.Publish(t.Context(), "evt.pulse.state.changed.playhead.liked_count", "pulse.state.changed.v1", data,
+			pulse.WithID(fmt.Sprintf("state-liked-%d", i+1))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	deliveries := func() []triggers.Delivery {
+		var page struct{ Items []triggers.Delivery }
+		r.admin.Want(http.StatusOK, "GET", "/api/v1/triggers/"+tr.ID+"/deliveries", nil, &page)
+		return page.Items
+	}
+	eventually(t, "four deliveries", func() bool { return len(deliveries()) == 4 })
+	var started []string
+	for _, d := range deliveries() {
+		switch d.Status {
+		case triggers.DeliveryStarted:
+			started = append(started, d.RunName)
+		case triggers.DeliveryFiltered:
+			if d.Reason != "The condition is false." {
+				t.Fatalf("%+v", d)
+			}
+		default:
+			t.Fatalf("%+v", d)
+		}
+	}
+	if len(started) != 2 {
+		t.Fatalf("runs started for 30 and 31 only, got %v", started)
+	}
+	var run runs.Detail
+	r.admin.Want(http.StatusOK, "GET", "/api/v1/tasks/parse-feed/runs/1", nil, &run)
+	if !strings.Contains(string(run.Spec.Input), "/liked/30") {
+		t.Fatalf("%s", run.Spec.Input)
+	}
+}
+
 func TestPulsePublish(t *testing.T) {
 	ns, user := natsServer(t)
 	r := newRig(t, nil)

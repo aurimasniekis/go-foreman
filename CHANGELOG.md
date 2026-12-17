@@ -16,6 +16,8 @@ The first version.
   allowed or denied before the run, never asked about.
 - Results submitted through Foreman's tools and validated twice; reports, JSON and files as artifacts.
 - Triggers: schedules with time zones and missed-run handling, webhooks with secrets, and Pulse (NATS) events.
+  Webhooks and Pulse triggers may have an expr-lang condition, such as `event.data.value >= 30` for a Pulse state;
+  deliveries that do not meet it are kept as filtered and start nothing.
 - Execution agents on any number of Docker hosts, with leases, retries, draining and recovery after restarts.
 - Container network policies (none, an allowlist through an egress proxy, full), limits and image policies.
 - A provider broker so API keys stay on the server; credential pools with priorities, health and run limits; model

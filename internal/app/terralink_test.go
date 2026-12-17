@@ -66,7 +66,7 @@ func TestTerraLinkConformance(t *testing.T) {
 		},
 		"trigger": {
 			Create: map[string]any{"task": "${task.slug}", "name": "Hook", "kind": "webhook", "input": `{"url": "{{ payload.url }}"}`},
-			Update: map[string]any{"task": "${task.slug}", "name": "Hook renamed", "kind": "webhook", "input": `{"url": "{{ payload.url }}"}`},
+			Update: map[string]any{"task": "${task.slug}", "name": "Hook renamed", "kind": "webhook", "input": `{"url": "{{ payload.url }}"}`, "condition": `payload.url != nil`},
 		},
 	}}
 	rep := linktest.Conformance(t, s.Handler(), "", frozen, fixtures, map[string]string{"Authorization": "Bearer " + tok})
@@ -270,6 +270,19 @@ func TestTerraLinkSchedule(t *testing.T) {
 	tr := must(s.Triggers.Get(t.Context(), st.Values["id"].(string)))
 	if tr.Schedule.Cron != "@daily" || tr.Schedule.Missed != "once" || tr.Schedule.Timezone != "" || len(tr.Upcoming) == 0 {
 		t.Fatalf("stored: %+v", tr.Schedule)
+	}
+	// A condition is refused on a schedule, and kept on a Pulse trigger.
+	if _, err := h.TryUpdate("trigger", st, map[string]any{"task": "feed", "name": "Mornings", "kind": "schedule",
+		"schedule": map[string]any{"cron": "@daily"}, "condition": "true"}); err == nil {
+		t.Fatal("a schedule with a condition was accepted")
+	}
+	ps := h.Create("trigger", map[string]any{"task": "feed", "name": "Liked", "kind": "pulse",
+		"pulse": map[string]any{"subject": "evt.pulse.state.changed.playhead.liked_count"}, "condition": " event.data.value >= 30 "})
+	if ps.Values["condition"] != " event.data.value >= 30 " {
+		t.Fatalf("the configuration's form was not kept: %v", ps.Values["condition"])
+	}
+	if pt := must(s.Triggers.Get(t.Context(), ps.Values["id"].(string))); pt.Condition != "event.data.value >= 30" {
+		t.Fatalf("stored: %q", pt.Condition)
 	}
 	// A block of another kind is refused with the reason.
 	if _, err := h.TryUpdate("trigger", st, map[string]any{"task": "feed", "name": "Mornings", "kind": "schedule", "pulse": map[string]any{"subject": "evt.x"}}); err == nil {

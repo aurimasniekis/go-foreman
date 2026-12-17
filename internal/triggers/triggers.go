@@ -42,6 +42,8 @@ const (
 	DeliveryStarted  = "started"
 	DeliverySkipped  = "skipped"
 	DeliveryRejected = "rejected"
+	// DeliveryFiltered is a delivery whose trigger's condition was not met.
+	DeliveryFiltered = "filtered"
 )
 
 // Schedule fires on a cron expression in a time zone.
@@ -73,6 +75,8 @@ type Config struct {
 	// Input is the run's input, with {{ placeholders }} filled from the
 	// delivery.
 	Input json.RawMessage `json:"input,omitempty"`
+	// Condition, when set, must be true for a delivery to start a run.
+	Condition string `json:"condition,omitempty" maxLength:"2000" doc:"Webhooks and Pulse: an expr-lang expression over the delivery that must be true for a run to start, such as event.data.value >= 30 or payload.action == \"opened\". It sees what the input mapping sees: payload, headers and query for webhooks, event for Pulse, and trigger. Empty: every delivery starts a run"`
 }
 
 // Trigger is a trigger as the API shows it.
@@ -124,7 +128,7 @@ type Created struct {
 type Delivery struct {
 	ID         string    `json:"id"`
 	ExternalID string    `json:"external_id" doc:"What identifies the delivery: the event ID, the scheduled time or the dedupe header"`
-	Status     string    `json:"status" enum:"started,skipped,rejected"`
+	Status     string    `json:"status" enum:"started,skipped,rejected,filtered"`
 	RunID      string    `json:"run_id,omitempty"`
 	RunName    string    `json:"run_name,omitempty"`
 	Reason     string    `json:"reason,omitempty"`
@@ -255,7 +259,12 @@ func check(in *Input) error {
 	var v apperr.Validation
 	in.Name = strings.TrimSpace(in.Name)
 	v.Check(in.Name != "", "name", "enter a name")
-	c := Config{Input: in.Input}
+	c := Config{Input: in.Input, Condition: strings.TrimSpace(in.Condition)}
+	if c.Condition != "" {
+		if _, err := compileCondition(in.Kind, c.Condition); err != nil {
+			v.Add("condition", "%s", err.Error())
+		}
+	}
 	switch in.Kind {
 	case KindSchedule:
 		if in.Schedule == nil {
@@ -545,6 +554,20 @@ func (s *Service) Fire(ctx context.Context, tr Trigger, a Arrival) (Outcome, err
 	if prev, ok, err := s.seen(ctx, tr.ID, ext); err != nil || ok {
 		return prev, err
 	}
+	if ok, cerr := matches(tr.Kind, tr.Condition, a.Data); !ok {
+		reason := "The condition is false."
+		if cerr != nil {
+			reason = "The condition could not be evaluated: " + cerr.Error()
+		}
+		err := s.st.Tx(ctx, "trigger.delivery", func(tx *sqlitedb.Tx) error {
+			return s.filtered(ctx, tx, tr, did, ext, reason, cerr != nil, payload)
+		})
+		if sqlitedb.IsConstraint(err) {
+			prev, _, err := s.seen(ctx, tr.ID, ext)
+			return prev, err
+		}
+		return Outcome{Delivery: did, Status: DeliveryFiltered, Reason: reason}, err
+	}
 	var input json.RawMessage
 	if len(tr.Input) > 0 {
 		var mapping any
@@ -632,6 +655,34 @@ func (s *Service) seen(ctx context.Context, triggerID, ext string) (Outcome, boo
 	}
 	o.Status = "duplicate"
 	return o, err == nil, err
+}
+
+// keepFiltered is how many filtered deliveries a trigger keeps: a condition
+// on a busy subject would otherwise fill the table. They are kept at all so a
+// repeated event is still recognised, and to show why nothing started.
+const keepFiltered = 100
+
+// filtered records a delivery whose condition was not met, and drops the
+// trigger's oldest filtered deliveries past keepFiltered. A condition that
+// could not be evaluated is the trigger's last error until a delivery starts
+// a run or is refused.
+func (s *Service) filtered(ctx context.Context, tx *sqlitedb.Tx, tr Trigger, did, ext, reason string, failed bool, payload string) error {
+	now := tx.NowMillis()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO deliveries (id, trigger_id, external_id, status, run_id, reason, payload, received_at) VALUES (?, ?, ?, ?, '', ?, ?, ?)`,
+		did, tr.ID, ext, DeliveryFiltered, reason, payload, now); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM deliveries WHERE trigger_id = ? AND status = ? AND id NOT IN
+		(SELECT id FROM deliveries WHERE trigger_id = ? AND status = ? ORDER BY received_at DESC, id DESC LIMIT ?)`,
+		tr.ID, DeliveryFiltered, tr.ID, DeliveryFiltered, keepFiltered); err != nil {
+		return err
+	}
+	if failed {
+		if _, err := tx.ExecContext(ctx, `UPDATE triggers SET last_at = ?, last_error = ? WHERE id = ?`, now, reason, tr.ID); err != nil {
+			return err
+		}
+	}
+	return s.st.Notify(ctx, tx, store.Change{Kind: "trigger", Action: "update", ID: tr.ID})
 }
 
 func (s *Service) record(ctx context.Context, tx *sqlitedb.Tx, tr Trigger, did, ext, status, runID, reason, payload string) error {

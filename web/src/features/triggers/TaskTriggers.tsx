@@ -19,7 +19,7 @@ import { cn } from '@/lib/utils'
 import { DeliveriesSheet } from './Deliveries'
 import { SecretDialog } from './SecretDialog'
 import { TriggerDialog } from './TriggerDialog'
-import { DEFAULT_DEDUPE, atZone, describeCron, hookURL, inputOf, joinWords, kindLabel, type Kind } from './triggers'
+import { DEFAULT_DEDUPE, atZone, conditionFailed, describeCron, hookURL, inputOf, joinWords, kindLabel, type Kind } from './triggers'
 
 type Open =
   | { kind: 'create' }
@@ -236,6 +236,7 @@ function Details({ t }: { t: Trigger }) {
           <span className="min-w-0 font-mono break-all text-secondary">POST {url}</span>
           <CopyButton text={url} label={`Copy the address of ${t.name}`} done="The address was copied." iconOnly className="shrink-0" />
         </div>
+        <ConditionLine t={t} />
         <p>
           {t.secret_hint ? `Secret ending ${t.secret_hint.replace(/^…/, '')}` : 'No secret'} · repeats are recognised by {t.webhook?.dedupe_header ? <span className="font-mono">{t.webhook.dedupe_header}</span> : joinWords(DEFAULT_DEDUPE, 'or')}
         </p>
@@ -244,22 +245,34 @@ function Details({ t }: { t: Trigger }) {
   }
   if (t.kind === 'pulse' && t.pulse)
     return (
-      <p className="mt-1 text-meta font-normal text-muted">
-        Events on <span className="font-mono break-all text-secondary">{t.pulse.subject}</span>
-      </p>
+      <div className="mt-1 flex flex-col gap-1 text-meta font-normal text-muted">
+        <p>
+          Events on <span className="font-mono break-all text-secondary">{t.pulse.subject}</span>
+        </p>
+        <ConditionLine t={t} />
+      </div>
     )
   return null
+}
+
+function ConditionLine({ t }: { t: Trigger }) {
+  if (!t.condition) return null
+  return (
+    <p className="min-w-0">
+      Only when <span className="font-mono break-all text-secondary">{t.condition}</span>
+    </p>
+  )
 }
 
 function LastDelivery({ t }: { t: Trigger }) {
   if (!t.last_at) return <p className="text-meta font-normal text-muted">Nothing has arrived yet.</p>
   return (
     <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-meta font-normal text-muted">
-      {t.last_error ? <Badge tone="danger">Rejected</Badge> : <Badge tone="success">Accepted</Badge>}
+      {!t.last_error ? <Badge tone="success">Accepted</Badge> : conditionFailed(t.last_error) ? <Badge tone="warning">Filtered</Badge> : <Badge tone="danger">Rejected</Badge>}
       <span>
         Last delivery <RelativeTime value={t.last_at} />
       </span>
-      {t.last_error && <span className="min-w-0 break-words text-danger-fg">{t.last_error}</span>}
+      {t.last_error && <span className={cn('min-w-0 break-words', conditionFailed(t.last_error) ? 'text-warning-fg' : 'text-danger-fg')}>{t.last_error}</span>}
     </p>
   )
 }

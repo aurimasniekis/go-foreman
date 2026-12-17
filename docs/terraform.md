@@ -109,6 +109,16 @@ resource "tl_foreman_trigger" "pushed" {
   input   = jsonencode({ url = "{{ payload.url }}" })
 }
 
+# Only when a Pulse state reaches 30: deliveries below it are kept as filtered.
+resource "tl_foreman_trigger" "liked" {
+  task      = tl_foreman_task.feed.slug
+  name      = "30 liked tracks"
+  kind      = "pulse"
+  pulse     = { subject = "evt.pulse.state.changed.playhead.liked_count" }
+  condition = "event.data.value >= 30"
+  input     = jsonencode({ url = "https://example.com/liked/{{ event.data.value }}" })
+}
+
 resource "tl_foreman_settings" "containers" {
   section = "containers"
   values = jsonencode({
