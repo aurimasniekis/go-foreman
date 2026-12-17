@@ -26,7 +26,9 @@ func TestRoundTrip(t *testing.T) {
 	must(t, os.MkdirAll(filepath.Join(src, "notes", "deep"), 0o755))
 	must(t, os.WriteFile(filepath.Join(src, "MEMORY.md"), []byte("- remember me\n"), 0o644))
 	must(t, os.WriteFile(filepath.Join(src, "notes", "deep", "a.txt"), bytes.Repeat([]byte("a"), 100_000), 0o600))
-	must(t, os.WriteFile(filepath.Join(src, "run.sh"), []byte("#!/bin/sh\n"), 0o4755)) // setuid is dropped
+	// WriteFile is filtered by the umask, so the modes are set explicitly.
+	must(t, os.WriteFile(filepath.Join(src, "run.sh"), []byte("#!/bin/sh\n"), 0o755))
+	must(t, os.Chmod(filepath.Join(src, "run.sh"), os.ModeSetuid|0o755)) // setuid is dropped
 	must(t, os.WriteFile(filepath.Join(outside, "secret"), []byte("not for the archive"), 0o600))
 	must(t, os.Symlink(filepath.Join(outside, "secret"), filepath.Join(src, "escape")))
 
@@ -58,8 +60,13 @@ func TestRoundTrip(t *testing.T) {
 	if info, err := os.Stat(filepath.Join(dst, "notes", "deep", "a.txt")); err != nil || info.Size() != 100_000 {
 		t.Fatalf("%v %v", info, err)
 	}
-	if info, err := os.Stat(filepath.Join(dst, "run.sh")); err != nil || info.Mode()&os.ModeSetuid != 0 || info.Mode().Perm() != 0o755 {
-		t.Fatalf("run.sh: %v %v", info.Mode(), err)
+	// Extract keeps the permission bits of the archive that the umask allows,
+	// so the mode is checked by its bounds, not its exact value: no setuid, no
+	// bits beyond 0755, and the owner can read and write.
+	if info, err := os.Stat(filepath.Join(dst, "run.sh")); err != nil {
+		t.Fatal(err)
+	} else if perm := info.Mode().Perm(); info.Mode()&os.ModeSetuid != 0 || perm&^0o755 != 0 || perm&0o700 != 0o700 {
+		t.Fatalf("run.sh: %v", info.Mode())
 	}
 	if _, err := os.Lstat(filepath.Join(dst, "escape")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the link was kept: %v", err)
