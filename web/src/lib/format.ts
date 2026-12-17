@@ -73,12 +73,13 @@ export function formatCount(n: number | null | undefined): string {
   return n === null || n === undefined || !Number.isFinite(n) ? NONE : n.toLocaleString('en-US')
 }
 
-/** Tokens in short: 950, 12.3k, 1.25M. Show formatCount in the tooltip. */
+/** Tokens in short: 950, 12.3k, 1.25M, 3.4B. Show formatCount in the tooltip. */
 export function formatTokens(n: number | null | undefined): string {
   if (n === null || n === undefined || !Number.isFinite(n)) return NONE
   if (n < 1000) return String(Math.round(n))
   if (n < 999_950) return `${trim((n / 1000).toFixed(1))}k`
-  return `${trim((n / 1_000_000).toFixed(2))}M`
+  if (n < 999_995_000) return `${trim((n / 1_000_000).toFixed(2))}M`
+  return `${trim((n / 1_000_000_000).toFixed(2))}B`
 }
 
 const trim = (s: string) => s.replace(/\.?0+$/, '')

@@ -76,6 +76,19 @@
   --tint-6-fg: #9CC8CC;
   --tint-6-bg: rgba(111, 163, 168, 0.14);
 
+  /* Chart series: seven categorical hues in a fixed order (blue, orange, aqua,
+     yellow, magenta, green, violet) and a neutral for everything else. The
+     order keeps neighbours apart for colour-blind readers; each theme has its
+     own steps for its surface. A colour marks a mark, never text. */
+  --chart-1: #338CED;
+  --chart-2: #E76624;
+  --chart-3: #00A888;
+  --chart-4: #D28E05;
+  --chart-5: #E24D8B;
+  --chart-6: #0AAC23;
+  --chart-7: #9887EF;
+  --chart-other: #8D9AAD;
+
   /* Code and diffs (hues from Night Owl, see NOTICE) */
   --syntax-keyword: #C792EA;
   --syntax-string: #ECC48D;
@@ -156,6 +169,16 @@
   --tint-6: #467E84;
   --tint-6-fg: #2F6066;
   --tint-6-bg: rgba(70, 126, 132, 0.13);
+
+  /* Some light steps are under 3:1 on white: charts that use them have a table. */
+  --chart-1: #257DE0;
+  --chart-2: #F47230;
+  --chart-3: #00B894;
+  --chart-4: #F2A600;
+  --chart-5: #EE7FAC;
+  --chart-6: #008A17;
+  --chart-7: #6A4CE2;
+  --chart-other: #8A8A86;
 
   --syntax-keyword: #7E3FA8;
   --syntax-string: #8F5A00;

@@ -4,6 +4,7 @@ const pages = [
   ['/', 'Home'],
   ['/runs', 'Runs'],
   ['/tasks', 'Tasks'],
+  ['/usage', 'Usage'],
   ['/settings/general', 'General'],
   ['/settings/users', 'Users & Access'],
   ['/settings/authentication', 'Authentication'],
@@ -39,7 +40,7 @@ for (const theme of ['dark', 'light'] as const) {
       await page.goto(path)
       await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible()
       await expect(page).toHaveTitle(`${title} · Foreman`)
-      await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link')).toHaveCount(4)
+      await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link')).toHaveCount(5)
       await expectGoodPage(page)
       await shot(path === '/' ? 'home' : path.slice(1).replaceAll('/', '-'))
     }

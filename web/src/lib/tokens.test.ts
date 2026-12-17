@@ -128,4 +128,13 @@ describe.each(Object.entries(themes))('the %s theme meets WCAG AA', (_, source) 
   it('the focus ring (accent) is visible against the canvas: ≥ 3:1', () => {
     expect(contrast(parse(token('accent-primary')), parse(token('bg-canvas')))).toBeGreaterThanOrEqual(3)
   })
+
+  // Chart series sit on cards. The dark steps clear 3:1; four light steps cannot
+  // and stay distinct for colour-blind readers, so every chart has a table too.
+  it('chart series are visible on a card', () => {
+    const floor = block === themes.dark ? 3 : 2
+    for (const s of ['chart-1', 'chart-2', 'chart-3', 'chart-4', 'chart-5', 'chart-6', 'chart-7', 'chart-other']) {
+      expect(contrast(parse(token(s)), parse(token('bg-surface'))), s).toBeGreaterThanOrEqual(floor)
+    }
+  })
 })

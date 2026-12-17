@@ -14,6 +14,7 @@ import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppRunsRouteImport } from './routes/_app/runs'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
+import { Route as AppUsageRouteImport } from './routes/_app/usage'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings.index'
 import { Route as AppSettingsAgentsRouteImport } from './routes/_app/settings.agents'
 import { Route as AppSettingsAuditRouteImport } from './routes/_app/settings.audit'
@@ -58,6 +59,11 @@ const AppRunsRoute = AppRunsRouteImport.update({
 const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppUsageRoute = AppUsageRouteImport.update({
+  id: '/usage',
+  path: '/usage',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSettingsIndexRoute = AppSettingsIndexRouteImport.update({
@@ -172,6 +178,7 @@ export interface FileRoutesByFullPath {
   '/sign-in': typeof SignInRoute
   '/runs': typeof AppRunsRoute
   '/settings': typeof AppSettingsRouteWithChildren
+  '/usage': typeof AppUsageRoute
   '/settings/agents': typeof AppSettingsAgentsRoute
   '/settings/audit': typeof AppSettingsAuditRoute
   '/settings/authentication': typeof AppSettingsAuthenticationRoute
@@ -197,6 +204,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
   '/runs': typeof AppRunsRoute
+  '/usage': typeof AppUsageRoute
   '/': typeof AppIndexRoute
   '/settings/agents': typeof AppSettingsAgentsRoute
   '/settings/audit': typeof AppSettingsAuditRoute
@@ -226,6 +234,7 @@ export interface FileRoutesById {
   '/sign-in': typeof SignInRoute
   '/_app/runs': typeof AppRunsRoute
   '/_app/settings': typeof AppSettingsRouteWithChildren
+  '/_app/usage': typeof AppUsageRoute
   '/_app/': typeof AppIndexRoute
   '/_app/settings/agents': typeof AppSettingsAgentsRoute
   '/_app/settings/audit': typeof AppSettingsAuditRoute
@@ -256,6 +265,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/runs'
     | '/settings'
+    | '/usage'
     | '/settings/agents'
     | '/settings/audit'
     | '/settings/authentication'
@@ -281,6 +291,7 @@ export interface FileRouteTypes {
   to:
     | '/sign-in'
     | '/runs'
+    | '/usage'
     | '/'
     | '/settings/agents'
     | '/settings/audit'
@@ -309,6 +320,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/_app/runs'
     | '/_app/settings'
+    | '/_app/usage'
     | '/_app/'
     | '/_app/settings/agents'
     | '/_app/settings/audit'
@@ -373,6 +385,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/usage': {
+      id: '/_app/usage'
+      path: '/usage'
+      fullPath: '/usage'
+      preLoaderRoute: typeof AppUsageRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/settings/': {
@@ -570,6 +589,7 @@ const AppSettingsRouteWithChildren = AppSettingsRoute._addFileChildren(
 interface AppRouteChildren {
   AppRunsRoute: typeof AppRunsRoute
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
+  AppUsageRoute: typeof AppUsageRoute
   AppIndexRoute: typeof AppIndexRoute
   AppTasksNewRoute: typeof AppTasksNewRoute
   AppTasksIndexRoute: typeof AppTasksIndexRoute
@@ -581,6 +601,7 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppRunsRoute: AppRunsRoute,
   AppSettingsRoute: AppSettingsRouteWithChildren,
+  AppUsageRoute: AppUsageRoute,
   AppIndexRoute: AppIndexRoute,
   AppTasksNewRoute: AppTasksNewRoute,
   AppTasksIndexRoute: AppTasksIndexRoute,

@@ -167,3 +167,16 @@ export const pricesQuery = queryOptions({
   queryKey: ['prices', 'list'],
   queryFn: async ({ signal }) => (await api.get('/prices', { signal })).items ?? [],
 })
+
+export type UsageParams = QueryOf<'/usage'>
+
+/**
+ * usageQuery sums model usage for the Usage page, with days in the zone `tz`.
+ * The last bucket fills up as runs work, so it is read again every minute.
+ */
+export const usageQuery = (params: UsageParams) =>
+  queryOptions({
+    queryKey: ['runs', 'usage', params],
+    queryFn: ({ signal }) => api.get('/usage', { query: params, signal }),
+    refetchInterval: 60_000,
+  })

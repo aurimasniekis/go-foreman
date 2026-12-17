@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/feedback'
 import { RunStatus } from '@/components/ui/run-status'
+import { StatTile } from '@/components/ui/stat-tile'
 import { Duration, RelativeTime } from '@/components/ui/time'
 import { DayCharts } from '@/features/home/DayCharts'
 import { SetupGuide } from '@/features/home/SetupGuide'
@@ -233,24 +234,10 @@ function Tiles({ overview, updatedAt }: { overview: Overview | undefined; update
 }
 
 function Tile({ label, value, to, tone, children }: { label: string; value: React.ReactNode; to?: 'active' | 'failed' | 'all'; tone?: 'warning'; children: React.ReactNode }) {
-  const inner = (
-    <>
-      <span className="text-meta text-muted">{label}</span>
-      <span className={cn('mt-1 text-[26px] leading-8 font-semibold tracking-tight text-primary tabular', tone === 'warning' && 'text-warning-fg')}>{value}</span>
-      <span className="mt-0.5 truncate text-meta font-normal text-secondary">{children}</span>
-    </>
-  )
-  const box = 'flex h-full min-w-0 flex-col rounded-lg border border-subtle bg-surface px-4 py-3'
   return (
-    <li className="min-w-0">
-      {to ? (
-        <Link to="/runs" search={to === 'all' ? {} : { show: to }} className={cn(box, 'transition-colors hover:border-default hover:bg-surface-hover')}>
-          {inner}
-        </Link>
-      ) : (
-        <div className={box}>{inner}</div>
-      )}
-    </li>
+    <StatTile label={label} value={value} tone={tone} link={to && ((p) => <Link to="/runs" search={to === 'all' ? {} : { show: to }} {...p} />)}>
+      {children}
+    </StatTile>
   )
 }
 
