@@ -208,6 +208,9 @@ func (a *App) wire(ctx context.Context, o Options) error {
 	if err != nil {
 		return err
 	}
+	if err := a.metrics.Register(runs.NewCollector(a.Runs, a.metrics.Namespace())); err != nil {
+		return err
+	}
 	if err := a.metrics.RegisterStoreSizes(a.Store.Sizes); err != nil {
 		return err
 	}

@@ -47,9 +47,9 @@ Order of work and its state. A box is ticked only when the item works and its te
 
 - [x] MCP servers: connect, discover, test
 - [x] Gateway: per-run allowlist, forwarding, audit
-- [ ] Pools: round robin, priority, explicit; cooldown and health
-- [ ] Subscription tokens through the egress proxy
-- [ ] Usage, pricing, cost
+- [x] Pools: round robin, priority, explicit; cooldown and health
+- [x] Subscription tokens through the egress proxy
+- [x] Usage, pricing, cost
 
 ## Phase 4b: the container's screen
 
@@ -64,9 +64,9 @@ Order of work and its state. A box is ticked only when the item works and its te
 
 ## Phase 6: distribution and reliability
 
-- [ ] Several hosts: placement, labels, capacity, drain
-- [ ] Recovery tests: server restart, agent restart, lost container, superseded attempt
-- [ ] Artifact transfer with resume, workspace archives, retention, metrics
+- [x] Several hosts: placement, labels, capacity, drain
+- [x] Recovery tests: server restart, agent restart, lost container, superseded attempt
+- [x] Artifact transfer with resume, workspace archives, retention, metrics
 
 ## Phase 7: Terralink
 

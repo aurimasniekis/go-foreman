@@ -1,6 +1,7 @@
 package app_test
 
 import (
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -103,5 +104,28 @@ func TestSeveralHosts(t *testing.T) {
 	d = get(armRun.ID)
 	if d.State != runs.StateAssigned || d.Reason != "" {
 		t.Fatalf("%s %q", d.State, d.Reason)
+	}
+}
+
+// /metrics reports runs and agents as the database has them.
+func TestRunMetrics(t *testing.T) {
+	r := newRig(t, nil)
+	r.start(t)
+	r.sync(t)
+	r.start(t) // waits: the task runs one at a time
+	res := r.admin.Do(t.Context(), "GET", "/metrics", nil, nil)
+	b, _ := io.ReadAll(res.Body)
+	_ = res.Body.Close()
+	for _, want := range []string{
+		`foreman_runs{state="assigned"} 1`,
+		`foreman_runs{state="queued"} 1`,
+		`foreman_agents{status="online"} 1`,
+		`foreman_agent_capacity{agent="docker-1"} 2`,
+		`foreman_agent_runs{agent="docker-1"} 1`,
+		`foreman_runs_queued_oldest_seconds `,
+	} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("no %q in /metrics", want)
+		}
 	}
 }
