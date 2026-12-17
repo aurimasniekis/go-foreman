@@ -238,6 +238,14 @@
   pre {
     font-family: var(--font-mono);
   }
+  /* Code is read character by character: >= must not become one glyph. */
+  code,
+  kbd,
+  samp,
+  pre,
+  .font-mono {
+    font-variant-ligatures: none;
+  }
   a {
     color: var(--accent-primary-fg);
     text-decoration: none;
