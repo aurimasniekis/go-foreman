@@ -4,8 +4,6 @@ github.com/antithesishq/antithesis-sdk-go v0.9.0-default-no-op h1:TfLnk/It42eZEg
 github.com/antithesishq/antithesis-sdk-go v0.9.0-default-no-op/go.mod h1:FQyySiasQQM8735Ddel3MRojmy4dA1IqCeyJ5jmPMbI=
 github.com/aurimasniekis/go-pulse v0.1.7 h1:mVJ+DVFiD/4EHhWTb1Q9cugfuf0C8FIuGBlYemLGSjs=
 github.com/aurimasniekis/go-pulse v0.1.7/go.mod h1:B9lRZ9CzkgJXvUl5cO6UHeNBPCzU2skG4EZXRLNyMWg=
-github.com/aurimasniekis/go-pulse v0.2.2 h1:n6z53j37rItlCNnm2XpTpVqxhxQBsOcI6LrEEJjYXCs=
-github.com/aurimasniekis/go-pulse v0.2.2/go.mod h1:E3Jgp+pjiW2NMOZHtc853mQQIEzpB+E9eurlMSaD8Zs=
 github.com/aurimasniekis/go-x/apperr v0.3.0 h1:4TxMR4J+m9sTyP6jW7nLDD3BwHkovv+NDP03WvUlbZg=
 github.com/aurimasniekis/go-x/apperr v0.3.0/go.mod h1:sCJNYjzZwRQ9MhwDK3oJ8qkn+dE+dsFcGIMZPR78MMQ=
 github.com/aurimasniekis/go-x/audit v0.3.0 h1:E0WFO2kyGtPTzbfP4nY7e1ilO+Ci7lPl94GY97IqwQo=
@@ -36,8 +34,8 @@ github.com/aurimasniekis/go-x/changefeed v0.2.0 h1:85mZYFt4UVl7irqEmzKbfSyyOS8qj
 github.com/aurimasniekis/go-x/changefeed v0.2.0/go.mod h1:Dn49edGCk2P/ryJ7ejaYLrO4kK9Ji7g0za2lB/vHbBw=
 github.com/aurimasniekis/go-x/claude/dialog v0.1.1 h1:knJyNJ9nff7pfWyETi0/5ZP7uG6yM8g/bGBkKWUaESE=
 github.com/aurimasniekis/go-x/claude/dialog v0.1.1/go.mod h1:Uf2jkV7dagYhKPg/BXEBU5tka66+YFut39neN1Q9P4U=
-github.com/aurimasniekis/go-x/claude/dist v0.1.0 h1:BjKE5pzQnT3WREPuXd4/S4sjt3FF4gvr9hqYrUlL9Io=
-github.com/aurimasniekis/go-x/claude/dist v0.1.0/go.mod h1:xDW1nLPfscbaBTQfKLj8MRp7WMsFK2AkWYXazaPf964=
+github.com/aurimasniekis/go-x/claude/dist v0.1.1 h1:EWTR1ZsmC7jkenMTprdXpX0HlNXGRxM1ncT6/z1AyT4=
+github.com/aurimasniekis/go-x/claude/dist v0.1.1/go.mod h1:x7URG5VReZOj1stLejJGNXbbkXryBs6R/pikF1lhIeI=
 github.com/aurimasniekis/go-x/claude/hooks v0.3.0 h1:oQBcQ23sOk729WG8B8P0DQRypPeBaEnSz4HeEkDglQw=
 github.com/aurimasniekis/go-x/claude/hooks v0.3.0/go.mod h1:l8uFHyCduBB+k5LoUznAasc8klrtI/beA6rd+rB8l0w=
 github.com/aurimasniekis/go-x/claude/interactive v0.2.0 h1:IzvNSPR/P+KIMHkN8mNG8/p8uotunAXj6BxGIvl3CY4=
@@ -130,8 +128,6 @@ github.com/docker/go-units v0.5.0 h1:69rxXcBk27SvSaaxTtLh/8llcHD8vYHT7WSdRZ/jvr4
 github.com/docker/go-units v0.5.0/go.mod h1:fgPhTUdO+D/Jk86RDLlptpiXQzgHJF7gydDDbaIK4Dk=
 github.com/dustin/go-humanize v1.1.0 h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2xWg=
 github.com/dustin/go-humanize v1.1.0/go.mod h1:hc1CvRkJMsgxqjmjMQF3QNRAZBwY8AXBAzKYoSX9sFI=
-github.com/expr-lang/expr v1.17.8 h1:W1loDTT+0PQf5YteHSTpju2qfUfNoBt4yw9+wOEU9VM=
-github.com/expr-lang/expr v1.17.8/go.mod h1:8/vRC7+7HBzESEqt5kKpYXxrxkr31SaO8r40VO/1IT4=
 github.com/expr-lang/expr v1.18.1 h1:mu6I2eTkwUgMP+Q4KgS9Ipc1CrukUpRrG9PsQYPv9js=
 github.com/expr-lang/expr v1.18.1/go.mod h1:8/vRC7+7HBzESEqt5kKpYXxrxkr31SaO8r40VO/1IT4=
 github.com/felixge/httpsnoop v1.0.4 h1:NFTV2Zj1bL4mc9sqWACXbQFVBBg2W3GPvqp8/ESS2Wg=
