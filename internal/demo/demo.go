@@ -102,6 +102,8 @@ func Tasks() []task.Input {
 				Limits:      spec.Limits{TimeoutSeconds: 900, TotalTokens: 100_000, CostUSD: "2"},
 				Concurrency: spec.Concurrency{MaxRuns: 1, Overlap: spec.OverlapQueue},
 				Retention:   spec.Retention{LogsDays: 30, ArtifactsDays: 90, WorkspaceDays: 7},
+				// It remembers what it reported, so a later run can skip it.
+				Persistence: spec.Persistence{Memory: true, Storage: true, StorageMB: 64},
 			},
 		},
 		{

@@ -30,30 +30,42 @@ const AgentName = "this-computer"
 const step = 900 // milliseconds per answer, so a run can be watched
 
 // Script is what the demo model does in every run: it looks at the input,
-// writes a result in the shape the task wants, submits it and stops.
-func Script(tools map[string]string) fakeclaude.Script {
+// writes a result in the shape the task wants, submits it and stops. A task
+// that keeps memory or storage gets a note in each, so later runs show them.
+func Script(c fakeclaude.Conversation) fakeclaude.Script {
+	tools := c.Tools
 	intro := fakeclaude.Step{DelayMS: step, Text: "This is Foreman's **demo model**: a script, not a real AI. " +
 		"It reads the input, writes a placeholder result and submits it, so the whole path of a run can be seen.",
 		Tool: "Read", Input: map[string]string{"file_path": "/foreman/input.json"}}
 	done := fakeclaude.Step{DelayMS: step, Text: "Done. Add an AI provider credential in Settings → Credentials for real runs."}
 	note := "# Demo result\n\nThis run used Foreman's scripted demo model, so this report says nothing about the input.\n\n" +
 		"- The container, the agent and Claude Code were real.\n- The model was a script.\n"
+	script := fakeclaude.Script{intro}
+	now := time.Now().UTC().Format(time.RFC3339)
+	if strings.Contains(c.System, "`/memory`") {
+		script = append(script, fakeclaude.Step{DelayMS: step, Text: "Updating my memory of this task. Claude Code gives it to the next run.",
+			Tool: "Write", Input: map[string]string{"file_path": "/memory/MEMORY.md", "content": "# Memory of this task\n\n" +
+				"- The demo model last ran this task at " + now + ".\n" +
+				"- Claude Code reads this file when a run starts; the demo model writes it again each run.\n"}})
+	}
+	if strings.Contains(c.System, "`/storage`") {
+		script = append(script,
+			fakeclaude.Step{DelayMS: step, Text: "Reading what the last run left in storage (the first run finds nothing).",
+				Tool: "Read", Input: map[string]string{"file_path": "/storage/last-run.txt"}},
+			fakeclaude.Step{DelayMS: step, Text: "Leaving a note for the next run.",
+				Tool: "Write", Input: map[string]string{"file_path": "/storage/last-run.txt", "content": "The previous run ended at about " + now + ".\n"}})
+	}
 	switch {
 	case has(tools, "submit_report"):
-		return fakeclaude.Script{intro,
-			{DelayMS: step, Text: "Writing the report.", Tool: "Write", Input: map[string]string{"file_path": "/output/report.md", "content": note}},
-			{DelayMS: step, Tool: "mcp__foreman__submit_report", Input: map[string]string{"path": "/output/report.md"}},
-			done}
+		script = append(script,
+			fakeclaude.Step{DelayMS: step, Text: "Writing the report.", Tool: "Write", Input: map[string]string{"file_path": "/output/report.md", "content": note}},
+			fakeclaude.Step{DelayMS: step, Tool: "mcp__foreman__submit_report", Input: map[string]string{"path": "/output/report.md"}})
 	case has(tools, "submit_result") && strings.Contains(tools["mcp__foreman__submit_result"], "JSON"):
-		return fakeclaude.Script{intro,
-			{DelayMS: step, Tool: "mcp__foreman__submit_result", Input: map[string]any{"result": map[string]any{"findings": []any{}}}},
-			done}
+		script = append(script, fakeclaude.Step{DelayMS: step, Tool: "mcp__foreman__submit_result", Input: map[string]any{"result": map[string]any{"findings": []any{}}}})
 	case has(tools, "submit_result"):
-		return fakeclaude.Script{intro,
-			{DelayMS: step, Tool: "mcp__foreman__submit_result", Input: map[string]any{"result": note}},
-			done}
+		script = append(script, fakeclaude.Step{DelayMS: step, Tool: "mcp__foreman__submit_result", Input: map[string]any{"result": note}})
 	}
-	return fakeclaude.Script{intro, done}
+	return append(script, done)
 }
 
 func has(tools map[string]string, name string) bool {

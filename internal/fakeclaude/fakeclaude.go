@@ -60,14 +60,22 @@ type Server struct {
 	Key string
 	// OnRequest sees each request to /v1/messages.
 	OnRequest func(r *http.Request)
-	// Fallback gives the script of a conversation whose prompt has none,
-	// from the tools offered by name and description. Without it such a
-	// conversation is answered "Done.".
-	Fallback func(tools map[string]string) Script
+	// Fallback gives the script of a conversation whose prompt has none.
+	// Without it such a conversation is answered "Done.".
+	Fallback func(c Conversation) Script
+}
+
+// Conversation is what a fallback sees of a request.
+type Conversation struct {
+	// Tools are the tools offered, by name and description.
+	Tools map[string]string
+	// System is the system prompt's text.
+	System string
 }
 
 type request struct {
 	Model    string            `json:"model"`
+	System   json.RawMessage   `json:"system"`
 	Tools    []json.RawMessage `json:"tools"`
 	Messages []struct {
 		Role    string          `json:"role"`
@@ -92,7 +100,7 @@ func text(raw json.RawMessage) string {
 	return b.String()
 }
 
-func (q request) step(fallback func(map[string]string) Script) Step {
+func (q request) step(fallback func(Conversation) Script) Step {
 	turn := 0
 	var script Script
 	for _, m := range q.Messages {
@@ -110,7 +118,7 @@ func (q request) step(fallback func(map[string]string) Script) Step {
 				tools[t.Name] = t.Description
 			}
 		}
-		script = fallback(tools)
+		script = fallback(Conversation{Tools: tools, System: text(q.System)})
 	}
 	if len(script) == 0 || len(q.Tools) == 0 { // such as a request for a title
 		return Step{Text: "Done."}
