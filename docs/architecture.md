@@ -142,6 +142,18 @@ tokens and shell, as Playhead did.
 go-x `hostexec` can start and exec in containers by running the `docker` program, but has no image pull, inspect, stats or
 event support. The agent uses Docker's Go client (`github.com/moby/moby/client`, Apache-2.0).
 
+### D11. The admin MCP server is the API
+
+`/mcp` offers every operation of `/api/v1` as an MCP tool, through go-x
+`mcpserver` over streamable HTTP. Tools are derived from the OpenAPI document:
+a GET is `read`, a DELETE `destructive`, anything else `write`, and each tool
+carries the permission its operation needs. A call is dispatched in process
+through the API's own handler with the caller's API token, so authentication,
+permissions, validation and the audit log are the API's; audit entries say
+`via: mcp`. Only API tokens are accepted, a caller sees only the tools its token
+may use, and there are no approval prompts: a tool does exactly what the API
+would do for that token.
+
 ## Run lifecycle
 
 ```mermaid

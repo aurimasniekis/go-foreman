@@ -15,6 +15,7 @@ import (
 	"github.com/aurimasniekis/go-x/auth/rbac"
 	"github.com/aurimasniekis/go-x/auth/webapi"
 	"github.com/aurimasniekis/go-x/humakit"
+	"github.com/aurimasniekis/go-x/mcpserver"
 )
 
 // Prefix is the path of the API.
@@ -79,6 +80,17 @@ func Add[I, O any](ops *Operations, op huma.Operation, rule Rule, h func(context
 		ops.rules = map[string]Rule{}
 	}
 	ops.rules[op.OperationID] = rule
+	// Every operation is also a tool of the admin MCP server (/mcp), which
+	// calls it as the caller, so the rule above holds there too.
+	if op.Extensions == nil {
+		op.Extensions = map[string]any{}
+	}
+	if _, set := op.Extensions[mcpserver.ExtClass]; !set {
+		op.Extensions[mcpserver.ExtClass] = mcpClass(op.Method)
+	}
+	if rule.perm != (rbac.Permission{}) {
+		op.Extensions[mcpserver.ExtPermission] = rule.perm.String()
+	}
 	if !rule.public {
 		op.Security = []map[string][]string{{"session": {}}, {"token": {}}}
 		if rule.perm != (rbac.Permission{}) {
@@ -94,6 +106,18 @@ func Add[I, O any](ops *Operations, op huma.Operation, rule Rule, h func(context
 			return out, nil
 		})
 	})
+}
+
+// mcpClass says what calling an operation does: reads change nothing,
+// deletes cannot be undone.
+func mcpClass(method string) string {
+	switch method {
+	case http.MethodGet, http.MethodHead:
+		return "read"
+	case http.MethodDelete:
+		return "destructive"
+	}
+	return "write"
 }
 
 // hiddenEmbed names the first embedded struct of t with an unexported type.

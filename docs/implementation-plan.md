@@ -37,7 +37,7 @@ Order of work and its state. A box is ticked only when the item works and its te
 ## Phase 3: task configuration
 
 - [x] Revisions: history, compare, restore
-- [ ] Input schema, generated form, raw JSON editor
+- [x] Input schema, generated form, raw JSON editor
 - [x] Prompt templates and harness, with preview
 - [x] Result types and validation
 - [x] Budgets, concurrency, overlap, retries, rerun
@@ -67,7 +67,7 @@ Order of work and its state. A box is ticked only when the item works and its te
 - [ ] Link with tasks, triggers, MCP servers, credentials, pools, images, settings
 - [ ] `linktest` conformance, then a real `terraform apply`, drift and import
 
-- [ ] Admin MCP server at `/mcp`: every API operation as a tool through go-x `mcpserver`, with the caller's API token, so permissions, validation and audit are the API's own
+- [x] Admin MCP server at `/mcp`: every API operation as a tool through go-x `mcpserver`, with the caller's API token, so permissions, validation and audit are the API's own
 
 ## Phase 8: polish
 

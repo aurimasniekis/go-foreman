@@ -251,13 +251,20 @@ func (a *App) routes(info buildinfo.Info) error {
 		}},
 	}}
 
-	ui, err := webui.Handler("/api", "/terralink", "/.well-known")
+	authed := a.authenticate(api)
+	mcpH, err := a.mcpHandler(authed, info.Version)
+	if err != nil {
+		return err
+	}
+
+	ui, err := webui.Handler("/api", "/terralink", "/.well-known", MCPPath)
 	if err != nil {
 		return err
 	}
 	mux := http.NewServeMux()
 	mux.Handle(a.auth.Prefix()+"/", a.auth.Handler())
-	mux.Handle(httpapi.Prefix+"/", a.authenticate(api))
+	mux.Handle(httpapi.Prefix+"/", authed)
+	mux.Handle(MCPPath, mcpH)
 	mux.Handle(agentapi.Prefix+"/", agentAPI.Handler())
 	mux.Handle("GET /healthz", a.health.Liveness())
 	mux.Handle("GET /readyz", a.health.Readiness())

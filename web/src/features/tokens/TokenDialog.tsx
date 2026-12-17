@@ -34,6 +34,11 @@ export function TokenDialog({ onClose }: { onClose: () => void }) {
           <div className="flex flex-col gap-4">
             <CodeBlock caption={issued.name} code={issued.token} copyLabel="Copy token" />
             <CodeBlock caption="Try it" code={`curl -H "Authorization: Bearer $FOREMAN_TOKEN" ${location.origin}${API_PREFIX}/version`} copyLabel="Copy command" />
+            <CodeBlock
+              caption="Use it from an MCP client, such as Claude Code"
+              code={`claude mcp add --transport http foreman ${location.origin}/mcp --header "Authorization: Bearer $FOREMAN_TOKEN"`}
+              copyLabel="Copy command"
+            />
           </div>
           <DialogFooter>
             <Button variant="primary" onClick={onClose}>
