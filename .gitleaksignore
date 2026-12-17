@@ -1,0 +1,2 @@
+# A throwaway NATS .creds file for the Pulse settings test: a fresh key pair that belongs to no server.
+80e15089a505c2cf5cc900571bc75bbd3e3915e0:web/e2e/settings-pulse.spec.ts:jwt:16
