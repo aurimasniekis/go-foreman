@@ -54,9 +54,14 @@ services:
       FOREMAN_SERVER: http://foreman:8080
       FOREMAN_AGENT_TOKEN_FILE: /run/secrets/agent_token
       FOREMAN_AGENT_NAME: ${FOREMAN_AGENT_NAME:-compose}
+      # The Claude Code releases the agent downloads; runs mount the same
+      # volume read-only.
+      FOREMAN_AGENT_CLAUDE_CODE_DIR: /var/cache/foreman-agent
+      FOREMAN_AGENT_CLAUDE_CODE_MOUNT: foreman-claude-code
     secrets: [agent_token]
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
+      - claude-code:/var/cache/foreman-agent
     group_add:
       - "${DOCKER_GID:-0}"
     read_only: true
@@ -67,6 +72,8 @@ services:
 
 volumes:
   foreman-data:
+  claude-code:
+    name: foreman-claude-code
 
 secrets:
   master_key:

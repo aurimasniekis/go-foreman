@@ -35,15 +35,16 @@ printf '%s' '<token>' > secrets/agent_token
 DOCKER_GID=$(stat -c %g /var/run/docker.sock) docker compose --profile agent up -d   # on macOS, DOCKER_GID=0
 ```
 
-Then build the [run image](#the-run-image), add it under **Settings → Docker Images**, add a
-[credential](credentials.md), and tasks can run.
+Then add the [run image](#the-run-image) `docker.io/aurimasniekis/foreman-claude:0.1.0` under **Settings → Docker
+Images**, add a [credential](credentials.md), and tasks can run. The agent downloads Claude Code before the first run.
 
 Behind a reverse proxy with TLS, set `FOREMAN_URL` to the public `https://` address and keep the published port on
 loopback ([behind a proxy](configuration.md#behind-a-reverse-proxy)).
 
 Both images are distroless and run as a non-root user (65532). The server image listens on `0.0.0.0:8080`, keeps its
 data in `/var/lib/foreman` and checks itself with `foreman healthcheck`; Compose adds a read-only root filesystem, no
-capabilities and `no-new-privileges`. `make images` builds `foreman:dev`, `foreman-agent:dev` and `foreman-claude:dev`.
+capabilities and `no-new-privileges`. The agent keeps the Claude Code it downloads for runs in the volume
+`foreman-claude-code`. `make images` builds `foreman:dev`, `foreman-agent:dev` and `foreman-claude:dev`.
 
 ## From source
 
@@ -61,7 +62,7 @@ static (`CGO_ENABLED=0`).
 ## From a release
 
 Each archive holds the three binaries, `LICENSE`, `NOTICE`, `compose.yaml` and `foreman.example.yaml`; SBOMs and
-`SHA256SUMS` are beside them. `foreman-runner` belongs in the run image, which `make image-claude` builds.
+`SHA256SUMS` are beside them. `foreman-runner` belongs in the [run image](#the-run-image).
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
@@ -89,18 +90,18 @@ printf '%s\n' "$PASSWORD" | foreman create-admin -config foreman.yaml -username 
 
 ## The run image
 
-Tasks run in a container built from `deploy/images/foreman-claude/Dockerfile`: Debian 13 with Claude Code (a pinned
-version), herdr-core, `foreman-runner`, Git, curl, jq and ripgrep. It downloads Claude Code while it builds. Claude Code is Anthropic's proprietary software,
-so the image is **not published**: build it on each execution host, or push it to a private registry.
+Tasks run in a container of `aurimasniekis/foreman-claude`, built from `deploy/images/foreman-claude/Dockerfile`:
+Debian 13 with herdr-core, `foreman-runner`, Git, curl, jq and ripgrep. Add it under **Settings → Docker Images**
+(`docker.io/aurimasniekis/foreman-claude:0.1.0`); the first image added becomes the default.
 
-```sh
-make image-claude          # foreman-claude:dev
-```
+The published image has **no Claude Code**, which is Anthropic's proprietary software. The agents download it from
+Anthropic's release host and lend it to each run, read-only; see [Claude Code](execution-agents.md#claude-code).
+`make image-claude` builds an image with a pinned Claude Code inside instead (`foreman-claude:dev`), for the
+**image's** setting or for hosts that cannot reach Anthropic's release host.
 
-Add it under **Settings → Docker Images**; the first image added becomes the default. **Container Policies** sets which
-images a task may name: only the listed ones (the default), any image from listed registries, or any image. A custom
-image should start `FROM foreman-claude` so it keeps the runner, Claude Code and the `/memory` and `/storage`
-directories.
+**Container Policies** sets which images a task may name: only the listed ones (the default), any image from listed
+registries, or any image. A custom image should start `FROM aurimasniekis/foreman-claude` so it keeps the runner and
+the `/memory` and `/storage` directories, and stay glibc-based: the Claude Code the agents lend is the glibc build.
 
 ![Docker Images: foreman-claude:dev, the default, and a team image built from it](../../site/public/screenshots/settings-images.png "Approved run images")
 

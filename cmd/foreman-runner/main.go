@@ -14,6 +14,7 @@ import (
 	"github.com/aurimasniekis/go-x/logger"
 
 	"github.com/aurimasniekis/go-foreman/internal/claude"
+	"github.com/aurimasniekis/go-foreman/internal/claudecode"
 	"github.com/aurimasniekis/go-foreman/internal/runner"
 	"github.com/aurimasniekis/go-foreman/internal/runtime"
 )
@@ -44,7 +45,7 @@ func run(ctx context.Context, _ []string, _, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	r := &runner.Runner{Dirs: runner.DefaultDirs(), Runtimes: []runtime.Runtime{&claude.Runtime{Log: log}}, Self: self, Log: log}
+	r := &runner.Runner{Dirs: runner.DefaultDirs(), Runtimes: []runtime.Runtime{&claude.Runtime{Log: log, Binary: os.Getenv(claudecode.EnvBinary)}}, Self: self, Log: log}
 	return r.Serve(ctx)
 }
 

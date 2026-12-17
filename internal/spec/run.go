@@ -147,6 +147,9 @@ const (
 	CodeInternal            = "internal_error"
 )
 
+// StartFailed begins the message of a run whose runtime did not start.
+const StartFailed = "Claude Code could not be started: "
+
 // Outcome is how an attempt ended, as the runner sees it.
 type Outcome struct {
 	State   string `json:"state"`

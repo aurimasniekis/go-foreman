@@ -27,7 +27,9 @@ runs it in a disposable container, with [Claude Code](https://code.claude.com) i
 
 - **Interactive Claude Code, not headless.** Each run starts the real, interactive Claude Code in a terminal that
   Foreman records, in a fresh Docker container with no network, no host mounts and no capabilities
-  ([what Foreman is](docs/guides/what-is-foreman.md)).
+  ([what Foreman is](docs/guides/what-is-foreman.md)). The agents download each new Claude Code release from Anthropic
+  and lend it to the runs, so Claude Code stays current without a new image
+  ([Claude Code](docs/guides/execution-agents.md#claude-code)).
 - **Tasks with input schemas and typed results.** Prompts with `{{ input.x }}` placeholders, a JSON Schema that becomes
   the Run form, and a result submitted through Foreman's tools (text, Markdown, JSON with a schema, a report or files),
   checked in the container and again on the server. Every change is a revision ([tasks](docs/guides/tasks.md)).
@@ -92,9 +94,9 @@ Sign in as `admin` (or `olivia`, `eddie`, `vera`, one per role) with `foreman-de
 ## Run it
 
 [Releases](https://github.com/aurimasniekis/go-foreman/releases) have archives for Linux and macOS (amd64, arm64) with
-`foreman`, `foreman-agent` and `foreman-runner`, and the images `aurimasniekis/foreman` and `aurimasniekis/foreman-agent`
-are on Docker Hub. The run image with Claude Code is never published: each installation builds it with
-`make image-claude`.
+`foreman`, `foreman-agent` and `foreman-runner`. Docker Hub has the server, the agent and the run image:
+`aurimasniekis/foreman`, `aurimasniekis/foreman-agent` and `aurimasniekis/foreman-claude`. The run image has no
+Claude Code, which is Anthropic's proprietary software: the agents download it from Anthropic for the runs.
 
 With Docker Compose, the server and an agent on one host, built from this repository:
 
@@ -105,7 +107,8 @@ openssl rand -base64 24 > secrets/admin_password
 docker compose up -d foreman                       # http://localhost:8080, sign in as admin
 ```
 
-Then add an agent in the web app and start it with its token, build the run image, and add a credential. Or from
+Then add an agent in the web app and start it with its token, add the run image `aurimasniekis/foreman-claude` under
+**Docker Images**, and add a credential. Or from
 source: `make web build`, then `bin/foreman serve` and `bin/foreman-agent run` ([installation](docs/guides/install.md),
 [configuration](docs/guides/configuration.md)).
 
@@ -132,9 +135,6 @@ Not verified:
 
 By design, or not done yet:
 
-- The run image with Claude Code is not published, as Claude Code is Anthropic's proprietary software: every
-  installation builds `foreman-claude` itself.
-
 - Claude Code is the only runtime, and it always runs interactively.
 - A run is at least once, not exactly once: a retried attempt may repeat outside effects of the first.
 - A Claude subscription token (`oauth_token`) can be read by code in the run. Its token and turn budgets are checked
@@ -144,6 +144,8 @@ By design, or not done yet:
 - Webhook and Pulse deliveries are at least once with repeats recognised by an ID; a sender that retries without a
   delivery ID header starts a second run.
 - Nothing checks that the server, the agents and the run image are of the same release.
+- An agent on macOS cannot download Claude Code yet: go-x `claude/dist` v0.1.0 fails to install there. Agents on Linux
+  are not affected; on macOS, use an image with Claude Code (`make image-claude`) and the **image's** setting.
 - One installation is one team: roles, but no tenants. The server is a single process on SQLite.
 - A task that keeps memory or storage runs one run at a time.
 - Costs are estimates at the prices Foreman ships with or that an administrator set, not a bill.

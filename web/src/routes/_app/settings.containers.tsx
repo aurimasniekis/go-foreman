@@ -21,6 +21,17 @@ export const IMAGE_POLICIES: Record<ImagePolicy, { label: string; hint: string }
   any: { label: 'Any image', hint: 'Tasks may use every image the agents can pull. Use this only when everyone who edits tasks is trusted.' },
 }
 
+type ClaudeMode = 'stable' | 'latest' | 'version' | 'image'
+
+export const CLAUDE_MODES: Record<ClaudeMode, { label: string; hint: string }> = {
+  stable: { label: 'Stable', hint: 'The agents download each release of Claude Code’s stable channel from Anthropic as it comes out, and runs use the newest.' },
+  latest: { label: 'Latest', hint: 'The agents download each new release of Claude Code from Anthropic as it comes out, and runs use the newest.' },
+  version: { label: 'One version', hint: 'The agents download this version from Anthropic, and every run uses it.' },
+  image: { label: 'The image’s', hint: 'Runs use the Claude Code built into their image; the agents download nothing. An image without it cannot run tasks.' },
+}
+
+const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
+
 const NETWORK: { value: NetworkPolicy; label: string }[] = [
   { value: 'gateway', label: 'Model and MCP gateway only' },
   { value: 'allowlist', label: 'Also the hosts below' },
@@ -49,6 +60,8 @@ type Values = {
   max_cpu: string
   max_memory: string
   max_disk: string
+  claude_mode: ClaudeMode
+  claude_version: string
 }
 
 function toDraft(c: ContainerSettings): Values {
@@ -69,7 +82,13 @@ function toDraft(c: ContainerSettings): Values {
     max_cpu: shown(c.maximum.cpu_millis, 1000),
     max_memory: shown(c.maximum.memory_mb, MB_PER_GIB),
     max_disk: shown(c.maximum.disk_mb, MB_PER_GIB),
+    ...claudeDraft(c.claude_code),
   }
+}
+
+function claudeDraft(v: string | undefined): Pick<Values, 'claude_mode' | 'claude_version'> {
+  if (!v || v === 'stable' || v === 'latest' || v === 'image') return { claude_mode: (v || 'stable') as ClaudeMode, claude_version: '' }
+  return { claude_mode: 'version', claude_version: v }
 }
 
 function fromDraft(v: Values, base: ContainerSettings): Parsed<ContainerSettings> {
@@ -83,12 +102,15 @@ function fromDraft(v: Values, base: ContainerSettings): Parsed<ContainerSettings
   const hosts = v.network === 'allowlist' ? lines(v.hosts) : (base.defaults.network?.hosts ?? [])
   if (v.network === 'allowlist') c.check(hosts.length > 0, 'hosts', 'Add at least one host, or choose the gateway only')
   c.check(v.network !== 'full' || v.allow_full_network, 'network', 'Allow the full network above first, or choose another policy')
+  const version = v.claude_version.trim()
+  if (v.claude_mode === 'version') c.check(VERSION.test(version), 'claude_version', 'A version such as 2.1.351')
   const value: ContainerSettings = {
     ...base,
     image_policy: v.image_policy,
     registries,
     allow_full_network: v.allow_full_network,
     private_networks: lines(v.private_networks),
+    claude_code: v.claude_mode === 'version' ? version : v.claude_mode,
     defaults: {
       ...base.defaults,
       cpu_millis: c.number('cpu', v.cpu, { scale: 1000, min: 0.1, required: true, message: 'At least 0.1 cores' }),
@@ -120,6 +142,7 @@ const FIELDS: Record<string, keyof Values & string> = {
   'maximum.cpu_millis': 'max_cpu',
   'maximum.memory_mb': 'max_memory',
   'maximum.disk_mb': 'max_disk',
+  claude_code: 'claude_version',
 }
 
 function Containers() {
@@ -145,6 +168,15 @@ function Containers() {
                 <ImagePolicyField />
                 {v.image_policy === 'registries' && (
                   <LinesField name="registries" label="Registries" placeholder={'ghcr.io/acme/\ndocker.io/library/'} hint="One image name prefix per line, such as ghcr.io/acme/." />
+                )}
+              </div>
+            </SettingsSection>
+
+            <SettingsSection title="Claude Code" description="Which Claude Code runs use. No image Foreman publishes contains it.">
+              <div className="flex flex-col gap-4">
+                <ClaudeModeField />
+                {v.claude_mode === 'version' && (
+                  <TextField name="claude_version" label="Version" placeholder="2.1.351" mono required hint="A release of Claude Code, such as 2.1.351." />
                 )}
               </div>
             </SettingsSection>
@@ -210,6 +242,24 @@ function ImagePolicyField() {
         options={(Object.keys(IMAGE_POLICIES) as ImagePolicy[]).map((p) => ({ value: p, label: IMAGE_POLICIES[p].label }))}
       />
       <p className={errors.image_policy ? 'text-meta font-normal text-danger-fg' : 'text-meta font-normal text-muted'}>{errors.image_policy ?? IMAGE_POLICIES[policy].hint}</p>
+    </div>
+  )
+}
+
+function ClaudeModeField() {
+  const { draft, set, errors, readOnly } = useSectionForm()
+  const mode = draft.claude_mode as ClaudeMode
+  return (
+    <div className="flex flex-col items-start gap-1.5">
+      <span className="text-meta text-secondary">Claude Code in runs</span>
+      <Segmented
+        label="Claude Code in runs"
+        value={mode}
+        disabled={readOnly}
+        onValueChange={(m: ClaudeMode) => set('claude_mode', m)}
+        options={(Object.keys(CLAUDE_MODES) as ClaudeMode[]).map((m) => ({ value: m, label: CLAUDE_MODES[m].label }))}
+      />
+      <p className={errors.claude_mode ? 'text-meta font-normal text-danger-fg' : 'text-meta font-normal text-muted'}>{errors.claude_mode ?? CLAUDE_MODES[mode].hint}</p>
     </div>
   )
 }

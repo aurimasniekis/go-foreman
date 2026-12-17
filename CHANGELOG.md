@@ -21,6 +21,9 @@ The first version.
   Webhooks and Pulse triggers may have an expr-lang condition, such as `event.data.value >= 30` for a Pulse state;
   deliveries that do not meet it are kept as filtered and start nothing.
 - Execution agents on any number of Docker hosts, with leases, retries, draining and recovery after restarts.
+- Claude Code kept current by the agents: they download each release of the chosen channel (`stable` by default,
+  `latest`, or one version) from Anthropic, check it against its release manifest and lend it to the runs read-only.
+  A release that does not start is passed over. The run image `foreman-claude` is published without Claude Code.
 - Container network policies (none, an allowlist through an egress proxy, full), limits and image policies.
 - A provider broker so API keys stay on the server; credential pools with priorities, health and run limits; model
   prices, cost and token budgets.
@@ -31,7 +34,7 @@ The first version.
   identity linking; roles and API tokens; a tamper-evident audit log.
 - A REST API with an OpenAPI document, an MCP server for administrators, and Terraform resources through TerraLink.
 - Retention of runs and their files; Prometheus metrics and health checks.
-- `foreman backup`, server and agent container images, a Compose example and release archives with SBOMs.
+- `foreman backup`, server, agent and run images on Docker Hub, a Compose example and release archives with SBOMs.
 - Memory and storage between runs: a task may keep Claude Code's auto memory (`/memory`) and a `/storage` directory.
   Both are stored on the server as zstd-compressed versions, the newest 10 kept, and can be browsed, downloaded,
   restored and cleared.

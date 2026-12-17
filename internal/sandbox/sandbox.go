@@ -24,6 +24,7 @@ import (
 	"github.com/moby/moby/client"
 
 	"github.com/aurimasniekis/go-foreman/internal/bridge"
+	"github.com/aurimasniekis/go-foreman/internal/claudecode"
 	"github.com/aurimasniekis/go-foreman/internal/runner"
 	"github.com/aurimasniekis/go-foreman/internal/spec"
 )
@@ -34,6 +35,8 @@ const (
 	LabelRun     = "dev.foreman.run"
 	LabelAttempt = "dev.foreman.attempt"
 	LabelName    = "dev.foreman.name"
+	// LabelClaudeCode is the version of Claude Code the agent lent the run.
+	LabelClaudeCode = "dev.foreman.claude-code"
 )
 
 // User is the user every container runs as, whatever its image says.
@@ -161,6 +164,8 @@ type Request struct {
 	RunID, AttemptID, Name string
 	Image                  Image
 	Spec                   spec.Container
+	// ClaudeCode is the agent's Claude Code for the run; nil: the image's.
+	ClaudeCode *claudecode.Lent
 }
 
 // Start creates and starts the container.
@@ -354,9 +359,10 @@ func (d *Docker) List(ctx context.Context) ([]Container, error) {
 }
 
 // configure builds the container of a run. Whatever the spec asks, it is
-// never privileged, has no host mount or Docker socket, drops every
-// capability, cannot gain privileges, runs as the image's unprivileged user
-// and has its CPU, memory and process limits set.
+// never privileged, has no Docker socket and no host mount but the agent's
+// read-only Claude Code, drops every capability, cannot gain privileges, runs
+// as the image's unprivileged user and has its CPU, memory and process limits
+// set.
 func configure(r Request, agent string, quota bool) (*container.Config, *container.HostConfig, error) {
 	// Docker reads a zero limit as none; the server never sends one, and a
 	// run without limits is refused rather than started.
@@ -382,6 +388,10 @@ func configure(r Request, agent string, quota bool) (*container.Config, *contain
 		return nil, nil, fmt.Errorf("unknown network policy %q", r.Spec.Network.Policy)
 	}
 	env["HOME"] = runner.Home
+	delete(env, claudecode.EnvBinary)
+	if cc := r.ClaudeCode; cc != nil {
+		env[claudecode.EnvBinary] = cc.Path
+	}
 	list := make([]string, 0, len(env))
 	for k, v := range env {
 		list = append(list, k+"="+v)
@@ -421,6 +431,15 @@ func configure(r Request, agent string, quota bool) (*container.Config, *contain
 		Image: r.Image.ID, User: User, Env: list, WorkingDir: "/workspace",
 		Entrypoint: []string{runnerPath}, Cmd: []string{"run"},
 		Labels: map[string]string{LabelAgent: agent, LabelRun: r.RunID, LabelAttempt: r.AttemptID, LabelName: r.Name},
+	}
+	// The one mount from outside the container: the agent's Claude Code,
+	// read-only, at a place the agent chose.
+	if cc := r.ClaudeCode; cc != nil {
+		if cc.Mount.Target != claudecode.ContainerDir || !cc.Mount.ReadOnly || !strings.HasPrefix(cc.Path, claudecode.ContainerDir+"/") {
+			return nil, nil, fmt.Errorf("the Claude Code of the run is not where runs read it: %s", cc.Path)
+		}
+		host.Mounts = append(host.Mounts, cc.Mount)
+		cfg.Labels[LabelClaudeCode] = cc.Version
 	}
 	return cfg, host, nil
 }

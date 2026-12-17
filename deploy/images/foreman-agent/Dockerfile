@@ -35,6 +35,7 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
     GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -buildvcs=false \
       -ldflags "-s -w -buildid= -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.date=${BUILD_DATE}" \
       -o /out/foreman-agent ./cmd/foreman-agent
+RUN mkdir -p /out/cache/foreman-agent
 
 FROM ${RUNTIME_IMAGE}
 ARG VERSION=dev
@@ -46,6 +47,9 @@ LABEL org.opencontainers.image.title="foreman-agent" \
       org.opencontainers.image.licenses="Apache-2.0"
 COPY --chown=0:0 --chmod=0444 LICENSE NOTICE /usr/share/doc/foreman/
 COPY --from=build --chown=0:0 --chmod=0555 /out/foreman-agent /usr/local/bin/foreman-agent
+# Where Compose keeps the agent's Claude Code: a new volume takes this owner.
+COPY --from=build --chown=65532:65532 --chmod=0755 /out/cache/foreman-agent /var/cache/foreman-agent
+ENV FOREMAN_AGENT_CLAUDE_CODE_DIR=/var/cache/foreman-agent
 ENV FOREMAN_LOG_FORMAT=json
 USER 65532:65532
 STOPSIGNAL SIGTERM

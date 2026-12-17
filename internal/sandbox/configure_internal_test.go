@@ -7,6 +7,7 @@ import (
 
 	"github.com/moby/moby/api/types/mount"
 
+	"github.com/aurimasniekis/go-foreman/internal/claudecode"
 	"github.com/aurimasniekis/go-foreman/internal/runner"
 	"github.com/aurimasniekis/go-foreman/internal/spec"
 )
@@ -86,5 +87,50 @@ func TestRunContainerNeedsLimits(t *testing.T) {
 	}
 	if _, _, err := configure(Request{Spec: withLimits("bridge")}, "agent", false); err == nil {
 		t.Error("an unknown network policy was accepted")
+	}
+}
+
+// The agent's Claude Code is the one mount from outside, and only read-only
+// at its own place; a task cannot point the runner elsewhere.
+func TestRunContainerClaudeCode(t *testing.T) {
+	lent := &claudecode.Lent{
+		Version: "2.1.351", Path: claudecode.ContainerDir + "/run/2.1.351/claude",
+		Mount: mount.Mount{Type: mount.TypeBind, Source: "/var/cache/foreman-agent/claude-code", Target: claudecode.ContainerDir, ReadOnly: true},
+	}
+	c := withLimits(spec.NetworkGateway)
+	c.Env = map[string]string{claudecode.EnvBinary: "/workspace/claude"}
+	cfg, host, err := configure(Request{Spec: c, ClaudeCode: lent}, "agent", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(cfg.Env, claudecode.EnvBinary+"="+lent.Path) || slices.Contains(cfg.Env, claudecode.EnvBinary+"=/workspace/claude") {
+		t.Errorf("env %v", cfg.Env)
+	}
+	if cfg.Labels[LabelClaudeCode] != "2.1.351" {
+		t.Errorf("labels %v", cfg.Labels)
+	}
+	var found []mount.Mount
+	for _, m := range host.Mounts {
+		if m.Type != mount.TypeVolume || m.Source != "" {
+			found = append(found, m)
+		}
+	}
+	if len(found) != 1 || found[0] != lent.Mount {
+		t.Errorf("mounts from outside %+v", found)
+	}
+	// Without it a task's value is dropped too.
+	cfg, _, err = configure(Request{Spec: c}, "agent", false)
+	if err != nil || slices.ContainsFunc(cfg.Env, func(e string) bool { return strings.HasPrefix(e, claudecode.EnvBinary+"=") }) {
+		t.Errorf("env %v, %v", cfg.Env, err)
+	}
+	for _, bad := range []mount.Mount{
+		{Type: mount.TypeBind, Source: "/", Target: claudecode.ContainerDir},
+		{Type: mount.TypeBind, Source: "/", Target: "/workspace", ReadOnly: true},
+	} {
+		l := *lent
+		l.Mount = bad
+		if _, _, err := configure(Request{Spec: c, ClaudeCode: &l}, "agent", false); err == nil {
+			t.Errorf("mount %+v was accepted", bad)
+		}
 	}
 }

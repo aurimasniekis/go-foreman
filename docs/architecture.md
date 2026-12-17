@@ -220,6 +220,27 @@ for a delivery to start a run, such as `event.data.value >= 30` on `evt.pulse.st
 - **Why expr-lang.** It is what Porch and Harbor Pilot already use for the same job, it compiles once and is checked
   statically, and go-x has no expression package.
 
+### D14. The agents lend Claude Code; no image carries it
+
+Claude Code is Anthropic's proprietary program, so the published run image `foreman-claude` does not contain it.
+Each agent downloads it from Anthropic's release host and mounts it read-only into each run.
+
+- **go-x `claude/dist`.** It resolves a channel (`stable`, `latest`) or an exact version, downloads the release for
+  the Docker host's platform, checks size and SHA-256 against the release manifest before anything is executable, and
+  keeps a cache whose garbage collection never removes a version a run holds. `internal/claudecode` adds what is
+  Foreman's: the setting, the copies runs read, and passing over a release that does not start.
+- **One setting, on the server.** `claude_code` in the container policy, `stable` by default, travels to the agents
+  with every sync. A channel is checked every 15 minutes and its new release downloaded ahead of runs; a run takes the
+  newest verified release and never waits for a download while an older one is there. A release that twice fails to
+  start Claude Code is passed over until the agent restarts. `image` turns all of this off.
+- **The one mount from outside.** The cache stays private to the agent (0700). Runs see a second directory of
+  hard links (or copies) that other users may read, mounted read-only at `/opt/foreman/claude-code`; the runner gets
+  the path in `FOREMAN_CLAUDE_CODE`, which a task cannot set. The agent chooses directory and source; nothing a task
+  configures reaches it. When the agent runs in a container, the directory is a named volume that runs mount by name,
+  since Docker resolves a bind mount on its host.
+- **Why not install it when the container starts.** Runs have no network, a download per run would be slow and fail
+  whenever the release host is unreachable, and a running Claude Code updating itself would change under the run.
+
 ## Run lifecycle
 
 ```mermaid
@@ -260,6 +281,7 @@ A limit that cannot be enforced on a host blocks placement there; it is never ig
 | Container → runner | Everything in the container is hostile, including what the model runs | Run-scoped token; runner holds no server credential |
 | Runner → agent | The runner may be compromised | Agent fixes run and attempt itself; sizes and rates are bounded |
 | Agent → server | A host may be compromised | Per-agent credential; access only to attempts leased to it |
+| Agent → run, Claude Code | The release host or the network may serve a wrong file | Only versions whose size and SHA-256 match the release manifest run; the mount is read-only; the manifest's signature is not checked |
 | Trigger → run | Payloads are untrusted | Payloads fill declared inputs only, then JSON Schema validation; conditions are expr-lang over the decoded payload, with no I/O |
 | Artifact → browser | Output is hostile | Sanitized rendering, downloads as attachments, strict CSP |
 

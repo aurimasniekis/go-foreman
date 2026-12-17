@@ -109,6 +109,15 @@ test('the image policy, network and container defaults are kept', async ({ page 
   await defaults.getByLabel('Network').selectOption('allowlist')
   await defaults.getByLabel('Hosts').fill('api.github.com\n*.githubusercontent.com')
   await page.getByRole('region', { name: 'Maximums' }).getByLabel('Memory').fill('16')
+  // The agents lend the stable channel's Claude Code unless told otherwise.
+  const claude = page.getByRole('region', { name: 'Claude Code' })
+  await expect(claude.getByRole('radio', { name: 'Stable' })).toHaveAttribute('aria-checked', 'true')
+  await expect(claude.getByLabel('Version')).toHaveCount(0)
+  await claude.getByRole('radio', { name: 'One version' }).click()
+  await claude.getByLabel('Version').fill('2.1')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(claude.getByText('A version such as 2.1.351')).toBeVisible()
+  await claude.getByLabel('Version').fill('2.1.351')
   await save(page)
 
   await page.reload()
@@ -118,6 +127,8 @@ test('the image policy, network and container defaults are kept', async ({ page 
   await expect(defaults.getByLabel('CPU')).toHaveValue('1.5')
   await expect(defaults.getByLabel('Hosts')).toHaveValue('api.github.com\n*.githubusercontent.com')
   await expect(page.getByRole('region', { name: 'Maximums' }).getByLabel('Memory')).toHaveValue('16')
+  await expect(claude.getByRole('radio', { name: 'One version' })).toHaveAttribute('aria-checked', 'true')
+  await expect(claude.getByLabel('Version')).toHaveValue('2.1.351')
   await expectGoodPage(page)
   await page.screenshot({ path: info.outputPath('containers.png'), fullPage: true })
 

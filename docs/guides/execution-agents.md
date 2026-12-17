@@ -31,6 +31,8 @@ foreman-agent run
 | `-token-file` | `FOREMAN_AGENT_TOKEN_FILE`, or the token itself in `FOREMAN_AGENT_TOKEN` | |
 | `-name` | `FOREMAN_AGENT_NAME` | Marks this agent's containers; default: the host name |
 | `-tmp` | `FOREMAN_AGENT_TMP` | Where logs wait to be uploaded |
+| `-claude-code-dir` | `FOREMAN_AGENT_CLAUDE_CODE_DIR` | Where the agent keeps the [Claude Code](#claude-code) it downloads; default: the user's cache directory |
+| `-claude-code-mount` | `FOREMAN_AGENT_CLAUDE_CODE_MOUNT` | How Docker reaches that directory when the agent runs in a container: the volume that holds it, or its path on the Docker host |
 | `-log.level`, `-log.format` | `FOREMAN_LOG_LEVEL`, `FOREMAN_LOG_FORMAT` | |
 
 In a container, use the `foreman-agent` image with the Docker socket mounted, as `deploy/compose.yaml` does. **Rotate
@@ -39,6 +41,30 @@ token** on the agent's menu makes a new token and ends the old one at once.
 > **One name per Docker engine.** When it starts, an agent removes containers with its own name's mark that its server
 > does not know. Two agents with the same `-name` on one engine, for example two installations, remove each other's
 > containers. Give every agent on a shared engine its own name.
+
+## Claude Code
+
+No image Foreman publishes contains Claude Code: the agents download it from Anthropic's release host
+(`downloads.claude.ai`), check each download against its release manifest's SHA-256, and lend it to every run,
+mounted read-only at `/opt/foreman/claude-code`. **Container Policies → Claude Code** chooses what they lend:
+
+| Setting | |
+|---|---|
+| **Stable** (the default) | Each release of Claude Code's stable channel. The agent looks for a new one every 15 minutes and downloads it before a run asks for it |
+| **Latest** | The same with every new release |
+| **One version** | That version, such as `2.1.351`, for every run |
+| **The image's** | The `claude` in the run image; the agents download nothing |
+
+A run never waits for a new release: while it downloads, runs take the one before it. A release that twice fails to
+start Claude Code is passed over for the one before it until the agent restarts; pin **one version** to stop following
+the channel. The agent keeps the newest three releases (about 340 MB each) and those in use. Each attempt's page shows
+which Claude Code it ran, and why when it is not the newest.
+
+The agent needs HTTPS to `downloads.claude.ai`. Run containers see only the agent's run copies, never the download
+cache. When the agent runs in a container, give the directory a volume and name it in `-claude-code-mount`, as
+`deploy/compose.yaml` does with `foreman-claude-code`: Docker resolves the mount on its host, not in the agent's
+container, and an agent in a container without it refuses to lend Claude Code. The Claude Code it lends is the
+glibc build for the Docker host's architecture, so run images must be glibc-based, as `foreman-claude` is.
 
 ## Placement
 
@@ -59,7 +85,8 @@ The page also shows each agent's host: operating system, CPUs, memory, Docker ve
 The agent needs the Docker socket, so whoever controls the agent controls the host's Docker. Run containers never get
 it. Each container has:
 
-- no host mounts, no capabilities, no privileges, `no-new-privileges`, a non-root user (10001);
+- no host mounts but the agent's Claude Code, read-only; no capabilities, no privileges, `no-new-privileges`, a
+  non-root user (10001);
 - CPU, memory, process, `/tmp` and disk limits from the task, within the container policy's maximum;
 - by default **no network at all**: the runner talks to the agent over `docker exec`, and the agent carries its model
   requests to the provider broker and its MCP calls to the MCP gateway, both on the server;
@@ -68,7 +95,8 @@ it. Each container has:
   under **Container Policies**.
 
 **Container Policies** (`settings:manage`) sets the images tasks may name, which network policies they may ask for,
-whether private networks may be reached, the default limits and the largest limits a task may set.
+whether private networks may be reached, the default limits and the largest limits a task may set, and which
+[Claude Code](#claude-code) the agents lend.
 
 Details of the boundaries are in the [security model](../../SECURITY.md) and the
 [architecture](../architecture.md#trust-boundaries).

@@ -58,8 +58,11 @@ Closed: `claude/transcript` 0.3.0 reads the `cost-state` record with its per-mod
 
 - herdr-core is Apache-2.0, with static Linux builds and SHA-256 sums in its release manifest. The reference image can
   include it with its licence and notices. The manifest itself is not signed, so the image pins version and checksum.
-- Claude Code is Anthropic's proprietary software. The reference image's Dockerfile installs it at build time; whether a
-  built image may be published must be settled before Foreman publishes one. Until then operators build it themselves.
+- Claude Code is Anthropic's proprietary software, so the published run image does not contain it. The agents
+  download it from Anthropic's release host with go-x `claude/dist`, which checks every download against the release
+  manifest's SHA-256 and keeps a cache that never removes a version in use. The manifest's signature is not checked.
+- go-x `claude/dist` v0.1.0 cannot install on macOS, which refuses to rename a read-only directory; agents run on
+  Linux. The fix (rename, then make read-only) is on go-x's branch `fix/dist-macos-read-only-rename`.
 - With an unreachable API the session stays in `starting` without an error, so the runner has its own start timeout.
 - Claude Code writes `cost-state` when it exits, so the runner ends the session before it reads the final usage.
 

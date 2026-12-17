@@ -20,6 +20,7 @@ import (
 
 	"github.com/aurimasniekis/go-foreman/internal/agents"
 	"github.com/aurimasniekis/go-foreman/internal/broker"
+	"github.com/aurimasniekis/go-foreman/internal/claudecode"
 	"github.com/aurimasniekis/go-foreman/internal/event"
 	"github.com/aurimasniekis/go-foreman/internal/gateway"
 	"github.com/aurimasniekis/go-foreman/internal/runs"
@@ -58,6 +59,9 @@ type SyncResponse struct {
 	// LeaseSeconds is how long the server waits for the next sync before it
 	// gives the agent's attempts up.
 	LeaseSeconds int `json:"lease_seconds"`
+	// ClaudeCode is the Claude Code runs use: a channel, a version, or
+	// "image". Agents keep it ready and lend it to the attempts.
+	ClaudeCode string `json:"claude_code,omitempty"`
 }
 
 // ProgressRequest moves an attempt forward.
@@ -116,6 +120,8 @@ type Server struct {
 	Broker *broker.Broker
 	MCP    *gateway.MCP
 	Log    *slog.Logger
+	// ClaudeCode reads the Claude Code setting; nil: the default.
+	ClaudeCode func(context.Context) (string, error)
 }
 
 type agentKey struct{}
@@ -218,7 +224,14 @@ func (s *Server) sync(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if wake == nil || changed(req.Attempts, as) || !time.Now().Before(deadline) {
-			reply(w, http.StatusOK, SyncResponse{Attempts: as, LeaseSeconds: int(s.Runs.Lease.Seconds())})
+			cc := claudecode.Default
+			if s.ClaudeCode != nil {
+				if cc, err = s.ClaudeCode(ctx); err != nil {
+					s.fail(w, r, "read the Claude Code setting", err)
+					return
+				}
+			}
+			reply(w, http.StatusOK, SyncResponse{Attempts: as, LeaseSeconds: int(s.Runs.Lease.Seconds()), ClaudeCode: cc})
 			return
 		}
 		select {

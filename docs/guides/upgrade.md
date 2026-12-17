@@ -2,7 +2,10 @@
 
 1. Take a [backup](backup.md).
 2. Stop the server, replace the binary or image, and start it.
-3. Upgrade the execution agents and rebuild the run image (`make image-claude`) from the same release.
+3. Upgrade the execution agents and the run image (`aurimasniekis/foreman-claude`) to the same release.
+
+Claude Code is not part of this: with the **Stable** or **Latest** setting the agents keep it up to date by themselves
+([Claude Code](execution-agents.md#claude-code)).
 
 Database migrations run when the server starts. Before each one, the server keeps a copy of the database in
 `snapshots/` next to it; the last three are kept. A migration that fails is rolled back, and the

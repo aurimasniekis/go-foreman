@@ -16,7 +16,7 @@ What to install, which command checks what, and what the tests stand on.
 | `make web` | Builds the web app into `internal/webui/dist` |
 | `make build` | Builds `bin/foreman`, `bin/foreman-agent` and `bin/foreman-runner` (static, `CGO_ENABLED=0`), embedding whatever the last `make web` built |
 | `make images` | The `foreman:dev`, `foreman-agent:dev` and `foreman-claude:dev` images |
-| `make image-claude` | Only the run image, which downloads Claude Code while it builds |
+| `make image-claude` | Only the run image, with Claude Code downloaded while it builds; the published image has none |
 | `make demo`, `make demo-dev` | The demo server, alone or behind Vite ([try it locally](/guide/try-locally)) |
 | `make web-dev` | Vite on port 5173 against a server at `FOREMAN_API` (default `http://127.0.0.1:8080`) |
 

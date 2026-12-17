@@ -2115,6 +2115,8 @@ export interface components {
         SettingsContainers: {
             /** @description Lets tasks use the full network policy */
             allow_full_network: boolean;
+            /** @description The Claude Code runs use: stable or latest (the agents download each new release of that channel from Anthropic), an exact version such as 2.1.351, or image (the one in the run image). Default stable */
+            claude_code?: string;
             /** @description For tasks that do not say otherwise */
             defaults: components["schemas"]["SpecContainer"];
             /**

@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -43,6 +44,9 @@ type Runtime struct {
 	// Zero values use the defaults below.
 	StartTimeout, StallTimeout, PollEvery time.Duration
 	Log                                   *slog.Logger
+	// Binary is the Claude Code the agent lent the run; empty: the image's
+	// claude on PATH.
+	Binary string
 }
 
 // tokenVariable holds the run's token for the MCP gateway.
@@ -140,7 +144,7 @@ func (rt *Runtime) Execute(ctx context.Context, env runtime.Env) spec.Outcome {
 	out := spec.Outcome{State: spec.StateFailed, Code: spec.CodeInternal}
 	stop, err := s.start(run, &wg)
 	if err != nil {
-		out.Message, out.Retryable = "Claude Code could not be started: "+err.Error(), true
+		out.Message, out.Retryable = spec.StartFailed+err.Error(), true
 	} else {
 		out = s.follow(ctx)
 	}
@@ -194,7 +198,14 @@ func (s *session) start(ctx context.Context, wg *sync.WaitGroup) (stop func(), e
 	if err != nil {
 		return stop, fmt.Errorf("configure Claude Code: %w", err)
 	}
-	client := interactive.New(terminals, interactive.WithSecretsDir(s.Private), interactive.WithLogger(s.rt.Log))
+	opts := []interactive.Option{interactive.WithSecretsDir(s.Private), interactive.WithLogger(s.rt.Log)}
+	if b := s.rt.Binary; b != "" {
+		opts = append(opts, interactive.WithBinary(b))
+	} else if _, err := exec.LookPath("claude"); err != nil {
+		return stop, errors.New("the image has no Claude Code: build it from foreman-claude with Claude Code, " +
+			"or let the agents provide Claude Code (Settings → Container Policies)")
+	}
+	client := interactive.New(terminals, opts...)
 	s.claude, err = client.Start(ctx, interactive.Spec{
 		Name: "run", Cwd: s.Work, Launch: bundle.Launch, Prompt: s.Run.Prompt, NoParent: true, Size: size,
 	})

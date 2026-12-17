@@ -15,6 +15,7 @@ import (
 	"github.com/aurimasniekis/go-x/apperr"
 	"github.com/aurimasniekis/go-x/sqlitedb"
 
+	"github.com/aurimasniekis/go-foreman/internal/claudecode"
 	"github.com/aurimasniekis/go-foreman/internal/spec"
 	"github.com/aurimasniekis/go-foreman/internal/store"
 )
@@ -43,6 +44,8 @@ type Containers struct {
 	PrivateNetworks []string       `json:"private_networks" doc:"Private address ranges tasks may list hosts of, such as 10.0.0.0/8"`
 	Defaults        spec.Container `json:"defaults" doc:"For tasks that do not say otherwise"`
 	Maximum         ContainerMax   `json:"maximum" doc:"What a task may ask for at most"`
+	// ClaudeCode is what the agents lend runs.
+	ClaudeCode string `json:"claude_code" required:"false" doc:"The Claude Code runs use: stable or latest (the agents download each new release of that channel from Anthropic), an exact version such as 2.1.351, or image (the one in the run image). Default stable"`
 }
 
 // ContainerMax bounds tasks. Zero means no bound.
@@ -138,7 +141,7 @@ func Default[T Section]() T {
 	switch p := any(&v).(type) {
 	case *Containers:
 		*p = Containers{
-			ImagePolicy: ImagesApproved, Registries: []string{}, PrivateNetworks: []string{},
+			ImagePolicy: ImagesApproved, Registries: []string{}, PrivateNetworks: []string{}, ClaudeCode: claudecode.Default,
 			Defaults: spec.Container{
 				Pull: "missing", CPUMillis: 2000, MemoryMB: 4096, DiskMB: 5120, TmpMB: 512, PIDs: 512, Network: spec.Network{Policy: spec.NetworkGateway},
 			},
@@ -181,6 +184,9 @@ func Get[T Section](ctx context.Context, q querier) (T, error) {
 // Put replaces a section. check sees the current value in the same
 // transaction.
 func Put[T Section](ctx context.Context, st *store.Store, v T, check func(T) error) (T, error) {
+	if p, ok := any(&v).(*Containers); ok && p.ClaudeCode == "" {
+		p.ClaudeCode = claudecode.Default
+	}
 	if err := validate(v); err != nil {
 		return v, err
 	}
@@ -255,6 +261,8 @@ func validate(in any) error {
 	var v apperr.Validation
 	switch s := in.(type) {
 	case Containers:
+		v.Check(claudecode.Valid(s.ClaudeCode), "claude_code", "%q is not stable, latest, image or a version such as 2.1.351", s.ClaudeCode)
+		v.Check(claudecode.Valid(s.ClaudeCode), "claude_code", "%q is not stable, latest, image or a version such as 2.1.351", s.ClaudeCode)
 		for _, n := range s.PrivateNetworks {
 			_, err := netip.ParsePrefix(n)
 			v.Check(err == nil, "private_networks", "%q is not a range such as 10.0.0.0/8", n)

@@ -307,6 +307,8 @@ interface Environment {
   container?: string
   host?: { docker_engine?: string; os?: string; arch?: string; cpu_millis?: number; memory_mb?: number }
   agent_version?: string
+  /** The Claude Code the agent lent the attempt; absent when it ran the image's. */
+  claude_code?: { version?: string; requested?: string; note?: string }
 }
 
 /** The screen of the run's container: live while an attempt runs, a replay afterwards. */
@@ -380,6 +382,18 @@ function Container({ run }: { run: RunDetail }) {
               env.host?.docker_engine && { label: 'Docker', value: env.host.docker_engine },
               env.image?.id && { label: 'Image ID', value: <span className="font-mono break-all">{env.image.digest || env.image.id}</span> },
               env.container && { label: 'Container', value: <span className="font-mono">{env.container.slice(0, 12)}</span> },
+              (env.claude_code?.version || env.container) && {
+                label: 'Claude Code',
+                value: env.claude_code?.version ? (
+                  <span>
+                    {env.claude_code.version}
+                    <span className="text-muted"> · from the agent ({env.claude_code.requested})</span>
+                    {env.claude_code.note && <span className="block text-meta text-muted">{env.claude_code.note}</span>}
+                  </span>
+                ) : (
+                  'The image’s'
+                ),
+              },
             ]}
           />
         ) : (

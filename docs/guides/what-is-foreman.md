@@ -27,8 +27,8 @@ flowchart TD
 1. **A trigger starts a run.** Its input is checked against the task's JSON Schema before anything else happens.
 2. **An execution agent takes it.** `foreman-agent` runs next to Docker on any number of hosts and dials out to the
    server; it needs no open port.
-3. **The agent starts a container** from an approved image: no network by default, no host mounts, no capabilities, a
-   non-root user, CPU, memory, process and disk limits.
+3. **The agent starts a container** from an approved image: no network by default, no host mounts but the Claude Code
+   it lends the run read-only, no capabilities, a non-root user, CPU, memory, process and disk limits.
 4. **Claude Code runs inside it**, the full interactive program, started by `foreman-runner`, the container's main process.
    Tools the task allows run; everything else is refused at once. A session that waits for a person is ended.
 5. **Model requests go through Foreman's provider broker**, which adds the API key on the server, counts tokens and

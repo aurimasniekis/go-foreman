@@ -1,13 +1,15 @@
 name: release
 
 # For a pushed vMAJOR.MINOR.PATCH[-PRE] tag: race tests, archives for Linux and
-# macOS (amd64, arm64) with SBOMs and SHA256SUMS, both container images built
-# and smoke-tested, the images pushed to Docker Hub when the DOCKERHUB_TOKEN
-# secret is set, and a DRAFT GitHub release a maintainer reviews and publishes
-# by hand. A manual run from a branch builds everything and publishes nothing.
+# macOS (amd64, arm64) with SBOMs and SHA256SUMS, the three container images
+# built and smoke-tested, the images pushed to Docker Hub when the
+# DOCKERHUB_TOKEN secret is set, and a DRAFT GitHub release a maintainer
+# reviews and publishes by hand. A manual run from a branch builds everything
+# and publishes nothing.
 #
-# The run image with Claude Code (deploy/images/foreman-claude) is never
-# published: it downloads Anthropic's proprietary software while it builds.
+# The run image (deploy/images/foreman-claude) is published WITHOUT Claude
+# Code, which is Anthropic's proprietary software: the agents download it from
+# Anthropic and lend it to the runs.
 
 on:
   push:
@@ -165,7 +167,21 @@ jobs:
             VERSION=${{ needs.meta.outputs.version }}
             COMMIT=${{ github.sha }}
             BUILD_DATE=${{ needs.meta.outputs.build_date }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/images/foreman-claude/Dockerfile
+          load: true
+          tags: foreman-claude:release-smoke
+          build-args: |
+            VERSION=${{ needs.meta.outputs.version }}
+            CLAUDE_CODE_VERSION=none
       - run: scripts/container-smoke.sh foreman:release-smoke foreman-agent:release-smoke
+      - name: the run image has the runner and no Claude Code
+        run: |
+          set -euo pipefail
+          docker run --rm --entrypoint /usr/local/bin/foreman-runner foreman-claude:release-smoke version
+          docker run --rm --entrypoint /bin/sh foreman-claude:release-smoke -c '! command -v claude && command -v herdr-core && command -v git'
 
   image-publish:
     name: publish ${{ matrix.image }} (linux/amd64, linux/arm64)
@@ -184,6 +200,12 @@ jobs:
             file: deploy/images/foreman/Dockerfile
           - image: foreman-agent
             file: deploy/images/foreman-agent/Dockerfile
+          # Without Claude Code; its last stage installs Debian packages, so
+          # arm64 builds under emulation.
+          - image: foreman-claude
+            file: deploy/images/foreman-claude/Dockerfile
+            build_args: CLAUDE_CODE_VERSION=none
+            emulate: true
     outputs:
       dockerhub: ${{ steps.dockerhub.outputs.enabled }}
     steps:
@@ -197,7 +219,10 @@ jobs:
         run: |
           if [[ -n "$DOCKERHUB_TOKEN" ]]; then echo "enabled=true" >>"$GITHUB_OUTPUT"
           else echo "::warning::DOCKERHUB_TOKEN is not set; no image is published"; echo "enabled=false" >>"$GITHUB_OUTPUT"; fi
-      # Both images cross-compile and copy into distroless, so no emulation is needed.
+      # The server and agent cross-compile and copy into distroless; only the
+      # run image needs emulation.
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        if: steps.dockerhub.outputs.enabled == 'true' && matrix.emulate
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         if: steps.dockerhub.outputs.enabled == 'true'
       - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
@@ -229,6 +254,7 @@ jobs:
             VERSION=${{ needs.meta.outputs.version }}
             COMMIT=${{ github.sha }}
             BUILD_DATE=${{ needs.meta.outputs.build_date }}
+            ${{ matrix.build_args }}
           provenance: mode=max
           sbom: true
       - if: steps.dockerhub.outputs.enabled == 'true'
@@ -292,7 +318,7 @@ jobs:
               echo "No container images are published with this release; build them with \`make images\`."
             fi
             echo
-            echo "The run image with Claude Code is not published; build it with \`make image-claude\`."
+            echo "The run image \`foreman-claude\` has no Claude Code: the agents download it from Anthropic for the runs."
           } >"$notes"
           flags=(--draft --verify-tag --title "$TAG" --notes-file "$notes")
           [[ "$PRERELEASE" == "true" ]] && flags+=(--prerelease)

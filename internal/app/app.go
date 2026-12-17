@@ -289,6 +289,10 @@ func (a *App) routes(info buildinfo.Info) error {
 	api.Handle("GET "+httpapi.Prefix+"/tasks/{task}/state/{kind}/versions/{version}/files/{path...}", httpapi.Can(identity.RunsSensitive).Guard(httpapi.StateFileContent(a.Runs)))
 	api.Handle("GET "+httpapi.Prefix+"/tasks/{task}/state/{kind}/versions/{version}/download", httpapi.Can(identity.RunsSensitive).Guard(httpapi.StateDownload(a.Runs)))
 	agentAPI := &agentapi.Server{Agents: a.Agents, Runs: a.Runs, Creds: a.Creds, Log: a.log,
+		ClaudeCode: func(ctx context.Context) (string, error) {
+			c, err := settings.Get[settings.Containers](ctx, a.Store.Read())
+			return c.ClaudeCode, err
+		},
 		MCP: &gateway.MCP{Runs: a.Runs, Servers: a.MCP, Log: a.log}, Broker: &broker.Broker{
 			Runs: a.Runs, Creds: a.Creds, Log: a.log,
 			Client: &http.Client{Transport: &http.Transport{

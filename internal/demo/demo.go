@@ -54,6 +54,13 @@ func Seed(ctx context.Context, a *app.App) (bool, error) {
 			return false, fmt.Errorf("image %s: %w", in.Ref, err)
 		}
 	}
+	// The demo's agent runs in the demo process and uses the image's Claude
+	// Code: the demo downloads nothing.
+	containers := settings.Default[settings.Containers]()
+	containers.ClaudeCode = "image"
+	if _, err := settings.Put(ctx, a.Store, containers, nil); err != nil {
+		return false, err
+	}
 	if _, err := settings.Put(ctx, a.Store, settings.General{
 		DefaultModel: "claude-opus-5-5",
 		Instructions: "Write in plain English. Prefer small, verifiable steps.",

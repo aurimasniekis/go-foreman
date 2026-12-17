@@ -14,7 +14,7 @@ does.
 
 | Boundary | Assumption | Control |
 | --- | --- | --- |
-| Run container → host | Hostile | No privileges or capabilities, non-root, no host mounts or Docker socket, private namespaces, CPU, memory, process and disk limits. A run without limits is refused |
+| Run container → host | Hostile | No privileges or capabilities, non-root, no Docker socket, no host mounts but the agent's Claude Code (read-only, the agent's own choice of directory), private namespaces, CPU, memory, process and disk limits. A run without limits is refused |
 | Run container → network | Hostile | No network by default. The model and MCP servers are reached only through Foreman's provider broker and MCP gateway; an allowlist policy adds named hosts through an egress proxy |
 | Run container → credentials | Hostile | A run-scoped token instead of an API key; the broker adds the key on the server. One credential per run, never the pool. (A Claude subscription token is the exception: the run can read it, so prefer API keys) |
 | Run → tools | Hostile | Tools are allowed or denied before the run, enforced by Claude Code's settings and hooks in the container and again by the server's MCP gateway. There is no approval prompt, queue or API |

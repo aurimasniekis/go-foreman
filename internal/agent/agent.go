@@ -28,6 +28,7 @@ import (
 
 	"github.com/aurimasniekis/go-foreman/internal/agentapi"
 	"github.com/aurimasniekis/go-foreman/internal/bridge"
+	"github.com/aurimasniekis/go-foreman/internal/claudecode"
 	"github.com/aurimasniekis/go-foreman/internal/egress"
 	"github.com/aurimasniekis/go-foreman/internal/event"
 	"github.com/aurimasniekis/go-foreman/internal/runner"
@@ -48,6 +49,14 @@ type Agent struct {
 	TmpDir string
 	// Net adds exceptions to the egress policy, for tests.
 	Net netpolicy.Policy
+	// ClaudeCode keeps the Claude Code the agent lends runs. Without it, and
+	// without a ClaudeCodeProblem, runs use the image's.
+	ClaudeCode *claudecode.Keeper
+	// ClaudeCodeProblem is why the agent has no ClaudeCode: runs that
+	// should get it from the agent fail with it.
+	ClaudeCodeProblem error
+
+	claudeTarget atomic.Value // string: the server's setting
 
 	mu      sync.Mutex
 	workers map[string]*worker
@@ -66,6 +75,9 @@ func (a *Agent) Run(ctx context.Context) error {
 		a.orphans[c.AttemptID] = c.ID
 	}
 	host, _ := json.Marshal(a.Host)
+	if a.ClaudeCode != nil {
+		go a.ClaudeCode.Run(ctx)
+	}
 	fails := 0
 	for ctx.Err() == nil {
 		res, err := a.Server.Sync(ctx, agentapi.SyncRequest{Version: a.Version, Host: host, Attempts: a.reports(), Wait: true})
@@ -82,6 +94,12 @@ func (a *Agent) Run(ctx context.Context) error {
 			continue
 		}
 		fails = 0
+		if res.ClaudeCode != "" {
+			a.claudeTarget.Store(res.ClaudeCode)
+			if a.ClaudeCode != nil {
+				a.ClaudeCode.Want(res.ClaudeCode)
+			}
+		}
 		a.reconcile(ctx, res.Attempts)
 	}
 	// The containers stay: the next start finds them, and the server still
@@ -187,6 +205,10 @@ type worker struct {
 	shipped uint64
 	// stateProblems say why kept state was not sent, by kind.
 	stateProblems map[string]string
+	// began is set when the runtime reported its session: Claude Code started.
+	began atomic.Bool
+	// lentVersion is the agent's Claude Code the container got.
+	lentVersion string
 }
 
 func (w *worker) requestStop(o spec.Outcome) {
@@ -244,6 +266,7 @@ func (w *worker) run(ctx context.Context) {
 		}
 		out = spec.Outcome{State: spec.StateFailed, Code: spec.CodeInternal, Message: "The agent failed: " + err.Error(), Retryable: true}
 	}
+	w.judgeClaudeCode(out)
 	_ = w.call(ctx, "finish", func() error {
 		_, err := a.Server.End(ctx, w.as.AttemptID, agentapi.FinishRequest{Outcome: out, StateProblems: w.stateProblems})
 		return err
@@ -267,12 +290,21 @@ func (w *worker) execute(ctx context.Context) (spec.Outcome, error) {
 		if err != nil {
 			return spec.Outcome{State: spec.StateFailed, Code: "image_unavailable", Message: err.Error(), Retryable: true}, nil
 		}
-		id, err := a.Docker.Start(ctx, sandbox.Request{RunID: w.as.RunID, AttemptID: w.as.AttemptID, Name: run.Name(), Image: img, Spec: run.Container})
+		lent, release, failed := w.lend(ctx)
+		if failed != nil {
+			return *failed, nil
+		}
+		defer release()
+		id, err := a.Docker.Start(ctx, sandbox.Request{RunID: w.as.RunID, AttemptID: w.as.AttemptID, Name: run.Name(), Image: img, Spec: run.Container, ClaudeCode: lent})
 		if err != nil {
 			return spec.Outcome{State: spec.StateFailed, Code: "container_failed", Message: err.Error(), Retryable: true}, nil
 		}
 		w.container = id
 		env := map[string]any{"image": img, "container": id, "host": a.Host, "agent_version": a.Version}
+		if lent != nil {
+			env["claude_code"] = lent
+			w.lentVersion = lent.Version
+		}
 		if err := w.progress(ctx, runs.StateStarting, "Starting the container.", env); err != nil {
 			return spec.Outcome{}, err
 		}
@@ -352,6 +384,49 @@ func (w *worker) execute(ctx context.Context) (spec.Outcome, error) {
 		}
 	}
 	return out, nil
+}
+
+// judgeClaudeCode tells the keeper whether the lent Claude Code started, so
+// that a release that does not is passed over.
+func (w *worker) judgeClaudeCode(out spec.Outcome) {
+	k := w.agent.ClaudeCode
+	if k == nil || w.lentVersion == "" {
+		return
+	}
+	switch {
+	case w.began.Load():
+		k.Started(w.lentVersion, true)
+	case out.Code == spec.CodeStartTimeout || out.Code == spec.CodeRuntimeExited || strings.HasPrefix(out.Message, spec.StartFailed):
+		k.Started(w.lentVersion, false)
+	}
+}
+
+// lend finds the agent's Claude Code for a new container: nil when the run
+// uses the image's. failed is set when the run cannot get it.
+func (w *worker) lend(ctx context.Context) (lent *claudecode.Lent, release func(), failed *spec.Outcome) {
+	a := w.agent
+	target, _ := a.claudeTarget.Load().(string)
+	if target == "" || target == claudecode.Image || (a.ClaudeCode == nil && a.ClaudeCodeProblem == nil) {
+		return nil, func() {}, nil
+	}
+	unavailable := func(err error) *spec.Outcome {
+		return &spec.Outcome{State: spec.StateFailed, Code: "claude_code_unavailable", Message: err.Error(), Retryable: true}
+	}
+	if a.ClaudeCode == nil {
+		return nil, nil, unavailable(fmt.Errorf("this agent cannot provide Claude Code: %w", a.ClaudeCodeProblem))
+	}
+	if err := w.progress(ctx, runs.StatePreparing, "Preparing Claude Code ("+target+").", nil); err != nil {
+		return nil, nil, unavailable(err)
+	}
+	l, release, err := a.ClaudeCode.Lend(ctx, target)
+	if err != nil {
+		return nil, nil, unavailable(err)
+	}
+	w.log.Info("Claude Code for the run", "version", l.Version, "requested", target, "note", l.Note)
+	if l.Note != "" {
+		_ = w.progress(ctx, runs.StatePreparing, l.Note, nil)
+	}
+	return &l, release, nil
 }
 
 // restoreState gives the runner, before the start, the memory and storage
@@ -541,6 +616,11 @@ func (w *worker) relay(ctx context.Context, c *runner.Client) error {
 			es, err := runner.Decode(line)
 			if err != nil {
 				return err
+			}
+			for _, e := range es {
+				if e.Type == event.TypeSession {
+					w.began.Store(true)
+				}
 			}
 			mu.Lock()
 			batch = append(batch, es...)
