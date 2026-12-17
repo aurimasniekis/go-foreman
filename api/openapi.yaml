@@ -1754,6 +1754,8 @@ paths:
       summary: List execution agents
       tags:
         - Agents
+      x-mcp-class: read
+      x-mcp-permission: agents:read
     post:
       description: |-
         Returns the token foreman-agent signs in with. It is shown only in this answer.
@@ -1785,6 +1787,8 @@ paths:
       summary: Add an execution agent
       tags:
         - Agents
+      x-mcp-class: write
+      x-mcp-permission: agents:manage
   /agents/{id}:
     delete:
       description: |-
@@ -1813,6 +1817,8 @@ paths:
       summary: Remove an execution agent
       tags:
         - Agents
+      x-mcp-class: destructive
+      x-mcp-permission: agents:manage
     get:
       description: Requires `agents:read`.
       operationId: get-agent
@@ -1845,6 +1851,8 @@ paths:
       summary: Get an execution agent
       tags:
         - Agents
+      x-mcp-class: read
+      x-mcp-permission: agents:read
     put:
       description: |-
         A disabled or draining agent finishes its runs and takes no new ones.
@@ -1892,6 +1900,8 @@ paths:
       summary: Change an execution agent
       tags:
         - Agents
+      x-mcp-class: write
+      x-mcp-permission: agents:manage
   /agents/{id}/rotate-token:
     post:
       description: |-
@@ -1924,6 +1934,8 @@ paths:
       summary: Replace an agent's token
       tags:
         - Agents
+      x-mcp-class: write
+      x-mcp-permission: agents:manage
   /audit-events:
     get:
       description: Requires `audit:read`.
@@ -2009,6 +2021,8 @@ paths:
       summary: List audit events, newest first
       tags:
         - System
+      x-mcp-class: read
+      x-mcp-permission: audit:read
   /audit-events/verify:
     post:
       description: Requires `audit:read`.
@@ -2032,6 +2046,8 @@ paths:
       summary: Check the audit log for tampering
       tags:
         - System
+      x-mcp-class: write
+      x-mcp-permission: audit:read
   /credentials:
     get:
       description: |-
@@ -2058,6 +2074,8 @@ paths:
       summary: List provider credentials
       tags:
         - Credentials
+      x-mcp-class: read
+      x-mcp-permission: credentials:read
     post:
       description: Requires `credentials:manage`.
       operationId: create-credential
@@ -2090,6 +2108,8 @@ paths:
       summary: Add a provider credential
       tags:
         - Credentials
+      x-mcp-class: write
+      x-mcp-permission: credentials:manage
   /credentials/{id}:
     delete:
       description: Requires `credentials:manage`.
@@ -2115,6 +2135,8 @@ paths:
       summary: Remove a provider credential
       tags:
         - Credentials
+      x-mcp-class: destructive
+      x-mcp-permission: credentials:manage
     get:
       description: Requires `credentials:read`.
       operationId: get-credential
@@ -2147,6 +2169,8 @@ paths:
       summary: Get a provider credential
       tags:
         - Credentials
+      x-mcp-class: read
+      x-mcp-permission: credentials:read
     put:
       description: |-
         Leave the secret out to keep the stored one.
@@ -2194,6 +2218,8 @@ paths:
       summary: Change a provider credential
       tags:
         - Credentials
+      x-mcp-class: write
+      x-mcp-permission: credentials:manage
   /health:
     get:
       description: Requires `settings:read`.
@@ -2217,6 +2243,8 @@ paths:
       summary: Health checks with details
       tags:
         - System
+      x-mcp-class: read
+      x-mcp-permission: settings:read
   /images:
     get:
       description: Requires `settings:read`.
@@ -2240,6 +2268,8 @@ paths:
       summary: List approved images
       tags:
         - Images
+      x-mcp-class: read
+      x-mcp-permission: settings:read
     post:
       description: Requires `settings:manage`.
       operationId: create-image
@@ -2272,6 +2302,8 @@ paths:
       summary: Approve an image
       tags:
         - Images
+      x-mcp-class: write
+      x-mcp-permission: settings:manage
   /images/{id}:
     delete:
       description: Requires `settings:manage`.
@@ -2297,6 +2329,8 @@ paths:
       summary: Remove an approved image
       tags:
         - Images
+      x-mcp-class: destructive
+      x-mcp-permission: settings:manage
     put:
       description: Requires `settings:manage`.
       operationId: update-image
@@ -2335,6 +2369,8 @@ paths:
       summary: Change an approved image
       tags:
         - Images
+      x-mcp-class: write
+      x-mcp-permission: settings:manage
   /runs:
     get:
       description: |-
@@ -2396,6 +2432,8 @@ paths:
       summary: List runs
       tags:
         - Runs
+      x-mcp-class: read
+      x-mcp-permission: runs:read
   /runs/{run}:
     get:
       description: Requires `runs:read`.
@@ -2427,6 +2465,8 @@ paths:
       summary: Get a run
       tags:
         - Runs
+      x-mcp-class: read
+      x-mcp-permission: runs:read
   /runs/{run}/cancel:
     post:
       description: |-
@@ -2461,6 +2501,8 @@ paths:
       summary: Cancel a run
       tags:
         - Runs
+      x-mcp-class: write
+      x-mcp-permission: runs:cancel
   /runs/{run}/events:
     get:
       description: |-
@@ -2513,6 +2555,8 @@ paths:
       summary: Read a run's events
       tags:
         - Runs
+      x-mcp-class: read
+      x-mcp-permission: runs:read
   /runs/{run}/rerun:
     post:
       description: |-
@@ -2547,6 +2591,8 @@ paths:
       summary: Run again
       tags:
         - Runs
+      x-mcp-class: write
+      x-mcp-permission: tasks:run
   /settings/containers:
     get:
       description: Requires `settings:read`.
@@ -2574,6 +2620,8 @@ paths:
       summary: Get the container policy
       tags:
         - Settings
+      x-mcp-class: read
+      x-mcp-permission: settings:read
     put:
       description: Requires `settings:manage`.
       operationId: update-settings-containers
@@ -2613,6 +2661,8 @@ paths:
       summary: Change the container policy
       tags:
         - Settings
+      x-mcp-class: write
+      x-mcp-permission: settings:manage
   /settings/general:
     get:
       description: Requires `settings:read`.
@@ -2640,6 +2690,8 @@ paths:
       summary: Get general settings
       tags:
         - Settings
+      x-mcp-class: read
+      x-mcp-permission: settings:read
     put:
       description: Requires `settings:manage`.
       operationId: update-settings-general
@@ -2679,6 +2731,8 @@ paths:
       summary: Change general settings
       tags:
         - Settings
+      x-mcp-class: write
+      x-mcp-permission: settings:manage
   /settings/pulse:
     get:
       description: Requires `settings:read`.
@@ -2706,6 +2760,8 @@ paths:
       summary: Get the Pulse connection
       tags:
         - Settings
+      x-mcp-class: read
+      x-mcp-permission: settings:read
     put:
       description: Requires `settings:manage`.
       operationId: update-settings-pulse
@@ -2745,6 +2801,8 @@ paths:
       summary: Change the Pulse connection
       tags:
         - Settings
+      x-mcp-class: write
+      x-mcp-permission: settings:manage
   /settings/retention:
     get:
       description: Requires `settings:read`.
@@ -2772,6 +2830,8 @@ paths:
       summary: Get retention defaults
       tags:
         - Settings
+      x-mcp-class: read
+      x-mcp-permission: settings:read
     put:
       description: Requires `settings:manage`.
       operationId: update-settings-retention
@@ -2811,6 +2871,8 @@ paths:
       summary: Change retention defaults
       tags:
         - Settings
+      x-mcp-class: write
+      x-mcp-permission: settings:manage
   /settings/runs:
     get:
       description: Requires `settings:read`.
@@ -2838,6 +2900,8 @@ paths:
       summary: Get run defaults
       tags:
         - Settings
+      x-mcp-class: read
+      x-mcp-permission: settings:read
     put:
       description: Requires `settings:manage`.
       operationId: update-settings-runs
@@ -2877,6 +2941,8 @@ paths:
       summary: Change run defaults
       tags:
         - Settings
+      x-mcp-class: write
+      x-mcp-permission: settings:manage
   /tasks:
     get:
       description: Requires `tasks:read`.
@@ -2900,6 +2966,8 @@ paths:
       summary: List tasks
       tags:
         - Tasks
+      x-mcp-class: read
+      x-mcp-permission: tasks:read
     post:
       description: Requires `tasks:write`.
       operationId: create-task
@@ -2932,6 +3000,8 @@ paths:
       summary: Create a task
       tags:
         - Tasks
+      x-mcp-class: write
+      x-mcp-permission: tasks:write
   /tasks/preview:
     post:
       description: |-
@@ -2964,6 +3034,8 @@ paths:
       summary: Check and render a specification
       tags:
         - Tasks
+      x-mcp-class: write
+      x-mcp-permission: tasks:read
   /tasks/{task}:
     delete:
       description: |-
@@ -2994,6 +3066,8 @@ paths:
       summary: Delete a task
       tags:
         - Tasks
+      x-mcp-class: destructive
+      x-mcp-permission: tasks:write
     get:
       description: Requires `tasks:read`.
       operationId: get-task
@@ -3028,6 +3102,8 @@ paths:
       summary: Get a task
       tags:
         - Tasks
+      x-mcp-class: read
+      x-mcp-permission: tasks:read
     put:
       description: |-
         A changed specification becomes a new revision. Runs that started keep the revision they started with.
@@ -3077,6 +3153,8 @@ paths:
       summary: Update a task
       tags:
         - Tasks
+      x-mcp-class: write
+      x-mcp-permission: tasks:write
   /tasks/{task}/revisions:
     get:
       description: Requires `tasks:read`.
@@ -3108,6 +3186,8 @@ paths:
       summary: List a task's revisions
       tags:
         - Tasks
+      x-mcp-class: read
+      x-mcp-permission: tasks:read
   /tasks/{task}/revisions/{revision}:
     get:
       description: Requires `tasks:read`.
@@ -3146,6 +3226,8 @@ paths:
       summary: Get one revision of a task
       tags:
         - Tasks
+      x-mcp-class: read
+      x-mcp-permission: tasks:read
   /tasks/{task}/revisions/{revision}/restore:
     post:
       description: |-
@@ -3197,6 +3279,8 @@ paths:
       summary: Restore a revision
       tags:
         - Tasks
+      x-mcp-class: write
+      x-mcp-permission: tasks:write
   /tasks/{task}/runs:
     post:
       description: |-
@@ -3237,6 +3321,8 @@ paths:
       summary: Run a task
       tags:
         - Runs
+      x-mcp-class: write
+      x-mcp-permission: tasks:run
   /tasks/{task}/runs/{number}:
     get:
       description: Requires `runs:read`.
@@ -3275,6 +3361,8 @@ paths:
       summary: Get a run by its number
       tags:
         - Runs
+      x-mcp-class: read
+      x-mcp-permission: runs:read
   /users:
     get:
       description: Requires `users:manage`.
@@ -3298,6 +3386,8 @@ paths:
       summary: List users
       tags:
         - Users
+      x-mcp-class: read
+      x-mcp-permission: users:manage
     post:
       description: Requires `users:manage`.
       operationId: create-user
@@ -3330,6 +3420,8 @@ paths:
       summary: Create a user
       tags:
         - Users
+      x-mcp-class: write
+      x-mcp-permission: users:manage
   /users/{id}:
     delete:
       description: Requires `users:manage`.
@@ -3355,6 +3447,8 @@ paths:
       summary: Delete a user
       tags:
         - Users
+      x-mcp-class: destructive
+      x-mcp-permission: users:manage
     get:
       description: Requires `users:manage`.
       operationId: get-user
@@ -3387,6 +3481,8 @@ paths:
       summary: Get a user
       tags:
         - Users
+      x-mcp-class: read
+      x-mcp-permission: users:manage
     put:
       description: |-
         A new password or disabling the account ends its sessions.
@@ -3434,6 +3530,8 @@ paths:
       summary: Update a user
       tags:
         - Users
+      x-mcp-class: write
+      x-mcp-permission: users:manage
   /users/{id}/reset-two-factor:
     post:
       description: Requires `users:manage`.
@@ -3459,6 +3557,8 @@ paths:
       summary: Turn a user's second factor off
       tags:
         - Users
+      x-mcp-class: write
+      x-mcp-permission: users:manage
   /version:
     get:
       operationId: get-version
@@ -3481,5 +3581,6 @@ paths:
       summary: Server version
       tags:
         - System
+      x-mcp-class: read
 servers:
   - url: /api/v1
