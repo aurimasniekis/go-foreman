@@ -140,6 +140,9 @@ func (s *Server) SignIn(username, pw string) *Client {
 	return c
 }
 
+// Config is the configuration the server runs with.
+func (s *Server) Config() config.Config { return s.cfg }
+
 // Admin returns the signed-in administrator.
 func (s *Server) Admin() *Client { s.tb.Helper(); return s.SignIn(AdminName, AdminPassword) }
 

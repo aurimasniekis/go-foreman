@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"strings"
 
@@ -30,6 +31,7 @@ func main() {
 		cli.Command{Name: "serve", Summary: "run the server", Run: serve},
 		cli.Command{Name: "demo", Summary: "run the server on a throwaway data directory filled with example data", Run: demoServe},
 		cli.Command{Name: "create-admin", Summary: "create an administrator; the password is read from standard input", Run: createAdmin},
+		cli.Command{Name: "backup", Summary: "write a consistent copy of the database, also while the server runs", Run: backup},
 		cli.Command{Name: "config", Summary: "print an example configuration file, or the environment variables with -env", Run: printConfig},
 		cli.Command{Name: "openapi", Summary: "print the OpenAPI document", Run: openapi},
 		cli.VersionCommand(info()),
@@ -41,21 +43,30 @@ func info() buildinfo.Info { return buildinfo.Read("foreman", version, commit, d
 
 // open loads the configuration and wires the server.
 func open(ctx context.Context, name string, args []string, stderr io.Writer, more func(*flag.FlagSet)) (*app.App, error) {
+	cfg, log, err := load(name, args, stderr, more)
+	if err != nil {
+		return nil, err
+	}
+	return app.New(ctx, cfg, app.Options{Info: info(), Log: log})
+}
+
+// load reads the configuration file, the environment and the flags.
+func load(name string, args []string, stderr io.Writer, more func(*flag.FlagSet)) (config.Config, *slog.Logger, error) {
 	fs := flag.NewFlagSet("foreman "+name, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	path := fs.String("config", os.Getenv(config.EnvPrefix+"_CONFIG"), "configuration `file` (default foreman.yaml, if it exists)")
 	flags, err := gxconfig.RegisterFlags[config.Config](fs, config.EnvPrefix)
 	if err != nil {
-		return nil, err
+		return config.Config{}, nil, err
 	}
 	if more != nil {
 		more(fs)
 	}
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			return nil, err
+			return config.Config{}, nil, err
 		}
-		return nil, fmt.Errorf("%w: %w", cli.ErrUsage, err)
+		return config.Config{}, nil, fmt.Errorf("%w: %w", cli.ErrUsage, err)
 	}
 	optional := *path == ""
 	if optional {
@@ -63,16 +74,16 @@ func open(ctx context.Context, name string, args []string, stderr io.Writer, mor
 	}
 	loaded, err := config.Load(*path, optional, flags)
 	if err != nil {
-		return nil, err
+		return config.Config{}, nil, err
 	}
 	log, _, err := logger.New(stderr, logger.Config{Level: loaded.Config.Log.Level, Format: loaded.Config.Log.Format})
 	if err != nil {
-		return nil, err
+		return config.Config{}, nil, err
 	}
 	for _, name := range loaded.UnknownEnv {
 		log.Warn("unknown environment variable", "name", name)
 	}
-	return app.New(ctx, loaded.Config, app.Options{Info: info(), Log: log})
+	return loaded.Config, log, nil
 }
 
 func serve(ctx context.Context, args []string, _, stderr io.Writer) error {
