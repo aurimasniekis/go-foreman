@@ -259,6 +259,8 @@ func (a *App) routes(info buildinfo.Info) error {
 	httpapi.AddTerminal(ops, a.Runs)
 	httpapi.AddAgents(ops, a.Agents, a.URL())
 	httpapi.AddCredentials(ops, a.Creds)
+	httpapi.AddPools(ops, a.Creds)
+	httpapi.AddPrices(ops, a.Runs)
 	httpapi.AddMCPServers(ops, a.MCP)
 	httpapi.AddTriggers(ops, a.Triggers)
 	httpapi.AddPulse(ops, a.Pulse)

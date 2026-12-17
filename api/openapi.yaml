@@ -332,6 +332,108 @@ components:
         - kind
         - enabled
       type: object
+    CredentialsMember:
+      additionalProperties: false
+      properties:
+        credential:
+          description: The credential's ID
+          type: string
+        health:
+          readOnly: true
+          type: string
+        name:
+          readOnly: true
+          type: string
+        priority:
+          description: Higher goes first, with the priority strategy
+          format: int64
+          type: integer
+      required:
+        - credential
+      type: object
+    CredentialsMemberInput:
+      additionalProperties: false
+      properties:
+        credential:
+          description: ID or name
+          type: string
+        priority:
+          format: int64
+          maximum: 1000
+          minimum: -1000
+          type: integer
+      required:
+        - credential
+      type: object
+    CredentialsPool:
+      additionalProperties: false
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        default:
+          description: Tasks that name no pool or credential use it
+          type: boolean
+        id:
+          type: string
+        members:
+          items:
+            $ref: "#/components/schemas/CredentialsMember"
+          type:
+            - array
+            - "null"
+        name:
+          type: string
+        strategy:
+          enum:
+            - round_robin
+            - priority
+          type: string
+        tasks:
+          description: Slugs of the tasks that name this pool
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        updated_at:
+          format: date-time
+          type: string
+      required:
+        - id
+        - name
+        - strategy
+        - default
+        - members
+        - tasks
+        - created_at
+        - updated_at
+      type: object
+    CredentialsPoolInput:
+      additionalProperties: false
+      properties:
+        default:
+          type: boolean
+        members:
+          items:
+            $ref: "#/components/schemas/CredentialsMemberInput"
+          maxItems: 100
+          type:
+            - array
+            - "null"
+        name:
+          maxLength: 100
+          type: string
+        strategy:
+          enum:
+            - round_robin
+            - priority
+          type: string
+      required:
+        - name
+        - strategy
+        - members
+      type: object
     Event:
       additionalProperties: false
       properties:
@@ -469,6 +571,27 @@ components:
           $ref: "#/components/schemas/SpecTask"
       required:
         - spec
+      type: object
+    HttpapiPriceBody:
+      additionalProperties: false
+      properties:
+        cache_read:
+          type: string
+        cache_write:
+          description: Five-minute cache
+          type: string
+        cache_write_1h:
+          description: One-hour cache
+          type: string
+        input:
+          description: Per million input tokens
+          type: string
+        output:
+          description: Per million output tokens
+          type: string
+      required:
+        - input
+        - output
       type: object
     HttpapiStartBody:
       additionalProperties: false
@@ -665,6 +788,30 @@ components:
         items:
           items:
             $ref: "#/components/schemas/ImagesImage"
+          type:
+            - array
+            - "null"
+      required:
+        - items
+      type: object
+    ListModelPriceBody:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/RunsModelPrice"
+          type:
+            - array
+            - "null"
+      required:
+        - items
+      type: object
+    ListPoolBody:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/CredentialsPool"
           type:
             - array
             - "null"
@@ -1185,6 +1332,38 @@ components:
         - items
         - last
         - done
+      type: object
+    RunsModelPrice:
+      additionalProperties: false
+      properties:
+        cache_read:
+          type: string
+        cache_write:
+          description: Five-minute cache
+          type: string
+        cache_write_1h:
+          description: One-hour cache
+          type: string
+        custom:
+          type: boolean
+        input:
+          type: string
+        model:
+          maxLength: 200
+          type: string
+        output:
+          type: string
+        updated_at:
+          format: date-time
+          type: string
+      required:
+        - custom
+        - model
+        - input
+        - output
+        - cache_read
+        - cache_write
+        - cache_write_1h
       type: object
     RunsPage:
       additionalProperties: false
@@ -3070,6 +3249,280 @@ paths:
         - MCP servers
       x-mcp-class: write
       x-mcp-permission: mcp:manage
+  /pools:
+    get:
+      description: |-
+        A run takes one member of its task's pool, or of the default pool; members that are disabled, cooling down, rejected or at their run limit are skipped.
+
+        Requires `credentials:read`.
+      operationId: list-pools
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListPoolBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: List credential pools
+      tags:
+        - Credentials
+      x-mcp-class: read
+      x-mcp-permission: credentials:read
+    post:
+      description: Requires `credentials:manage`.
+      operationId: create-pool
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CredentialsPoolInput"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CredentialsPool"
+          description: Created
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Add a credential pool
+      tags:
+        - Credentials
+      x-mcp-class: write
+      x-mcp-permission: credentials:manage
+  /pools/{id}:
+    delete:
+      description: |-
+        Refused while a task names the pool.
+
+        Requires `credentials:manage`.
+      operationId: delete-pool
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Remove a credential pool
+      tags:
+        - Credentials
+      x-mcp-class: destructive
+      x-mcp-permission: credentials:manage
+    get:
+      description: Requires `credentials:read`.
+      operationId: get-pool
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CredentialsPool"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Get a credential pool
+      tags:
+        - Credentials
+      x-mcp-class: read
+      x-mcp-permission: credentials:read
+    put:
+      description: |-
+        Members are replaced by the list given.
+
+        Requires `credentials:manage`.
+      operationId: update-pool
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - description: Entity tag of the resource version this update is based on
+          in: header
+          name: If-Match
+          schema:
+            description: Entity tag of the resource version this update is based on
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CredentialsPoolInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CredentialsPool"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Change a credential pool
+      tags:
+        - Credentials
+      x-mcp-class: write
+      x-mcp-permission: credentials:manage
+  /prices:
+    get:
+      description: |-
+        Prices stored here, and Anthropic's list prices for the other models. Costs of new usage use them; models with no price are counted in tokens only.
+
+        Requires `settings:read`.
+      operationId: list-prices
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListModelPriceBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: List model prices
+      tags:
+        - Settings
+      x-mcp-class: read
+      x-mcp-permission: settings:read
+  /prices/{model}:
+    delete:
+      description: |-
+        Its list price applies again, if it has one.
+
+        Requires `settings:manage`.
+      operationId: delete-price
+      parameters:
+        - in: path
+          name: model
+          required: true
+          schema:
+            maxLength: 200
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Remove a model's stored price
+      tags:
+        - Settings
+      x-mcp-class: destructive
+      x-mcp-permission: settings:manage
+    put:
+      description: |-
+        US dollars per million tokens, as exact decimals.
+
+        Requires `settings:manage`.
+      operationId: set-price
+      parameters:
+        - in: path
+          name: model
+          required: true
+          schema:
+            maxLength: 200
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HttpapiPriceBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunsModelPrice"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Set a model's price
+      tags:
+        - Settings
+      x-mcp-class: write
+      x-mcp-permission: settings:manage
   /runs:
     get:
       description: |-

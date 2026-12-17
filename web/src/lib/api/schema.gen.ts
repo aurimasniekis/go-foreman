@@ -334,6 +334,114 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/pools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List credential pools
+         * @description A run takes one member of its task's pool, or of the default pool; members that are disabled, cooling down, rejected or at their run limit are skipped.
+         *
+         *     Requires `credentials:read`.
+         */
+        get: operations["list-pools"];
+        put?: never;
+        /**
+         * Add a credential pool
+         * @description Requires `credentials:manage`.
+         */
+        post: operations["create-pool"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pools/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a credential pool
+         * @description Requires `credentials:read`.
+         */
+        get: operations["get-pool"];
+        /**
+         * Change a credential pool
+         * @description Members are replaced by the list given.
+         *
+         *     Requires `credentials:manage`.
+         */
+        put: operations["update-pool"];
+        post?: never;
+        /**
+         * Remove a credential pool
+         * @description Refused while a task names the pool.
+         *
+         *     Requires `credentials:manage`.
+         */
+        delete: operations["delete-pool"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List model prices
+         * @description Prices stored here, and Anthropic's list prices for the other models. Costs of new usage use them; models with no price are counted in tokens only.
+         *
+         *     Requires `settings:read`.
+         */
+        get: operations["list-prices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/prices/{model}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set a model's price
+         * @description US dollars per million tokens, as exact decimals.
+         *
+         *     Requires `settings:manage`.
+         */
+        put: operations["set-price"];
+        post?: never;
+        /**
+         * Remove a model's stored price
+         * @description Its list price applies again, if it has one.
+         *
+         *     Requires `settings:manage`.
+         */
+        delete: operations["delete-price"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/runs": {
         parameters: {
             query?: never;
@@ -1186,6 +1294,45 @@ export interface components {
             /** @description Required when creating; leave out to keep the stored one */
             secret?: string;
         };
+        CredentialsMember: {
+            /** @description The credential's ID */
+            credential: string;
+            readonly health?: string;
+            readonly name?: string;
+            /**
+             * Format: int64
+             * @description Higher goes first, with the priority strategy
+             */
+            priority?: number;
+        };
+        CredentialsMemberInput: {
+            /** @description ID or name */
+            credential: string;
+            /** Format: int64 */
+            priority?: number;
+        };
+        CredentialsPool: {
+            /** Format: date-time */
+            created_at: string;
+            /** @description Tasks that name no pool or credential use it */
+            default: boolean;
+            id: string;
+            members: components["schemas"]["CredentialsMember"][] | null;
+            name: string;
+            /** @enum {string} */
+            strategy: "round_robin" | "priority";
+            /** @description Slugs of the tasks that name this pool */
+            tasks: string[] | null;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        CredentialsPoolInput: {
+            default?: boolean;
+            members: components["schemas"]["CredentialsMemberInput"][] | null;
+            name: string;
+            /** @enum {string} */
+            strategy: "round_robin" | "priority";
+        };
         Event: {
             /** Format: int64 */
             attempt?: number;
@@ -1250,6 +1397,17 @@ export interface components {
             /** @description Used for the run name in the preview */
             slug?: string;
             spec: components["schemas"]["SpecTask"];
+        };
+        HttpapiPriceBody: {
+            cache_read?: string;
+            /** @description Five-minute cache */
+            cache_write?: string;
+            /** @description One-hour cache */
+            cache_write_1h?: string;
+            /** @description Per million input tokens */
+            input: string;
+            /** @description Per million output tokens */
+            output: string;
         };
         HttpapiStartBody: {
             /** @description Input matching the task's input schema */
@@ -1320,6 +1478,12 @@ export interface components {
         };
         ListImageBody: {
             items: components["schemas"]["ImagesImage"][] | null;
+        };
+        ListModelPriceBody: {
+            items: components["schemas"]["RunsModelPrice"][] | null;
+        };
+        ListPoolBody: {
+            items: components["schemas"]["CredentialsPool"][] | null;
         };
         ListRevisionBody: {
             items: components["schemas"]["TaskRevision"][] | null;
@@ -1522,6 +1686,19 @@ export interface components {
             last: number;
             /** @description The run's logs were removed when their retention ended */
             removed?: boolean;
+        };
+        RunsModelPrice: {
+            cache_read: string;
+            /** @description Five-minute cache */
+            cache_write: string;
+            /** @description One-hour cache */
+            cache_write_1h: string;
+            custom: boolean;
+            input: string;
+            model: string;
+            output: string;
+            /** Format: date-time */
+            updated_at?: string;
         };
         RunsPage: {
             items: components["schemas"]["RunsRun"][] | null;
@@ -2793,6 +2970,262 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["McpserversServer"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "list-pools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListPoolBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "create-pool": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CredentialsPoolInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CredentialsPool"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "get-pool": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CredentialsPool"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "update-pool": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Entity tag of the resource version this update is based on */
+                "If-Match"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CredentialsPoolInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CredentialsPool"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "delete-pool": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "list-prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListModelPriceBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "set-price": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HttpapiPriceBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunsModelPrice"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "delete-price": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {
