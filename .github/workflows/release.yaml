@@ -1,0 +1,299 @@
+name: release
+
+# For a pushed vMAJOR.MINOR.PATCH[-PRE] tag: race tests, archives for Linux and
+# macOS (amd64, arm64) with SBOMs and SHA256SUMS, both container images built
+# and smoke-tested, the images pushed to Docker Hub when the DOCKERHUB_TOKEN
+# secret is set, and a DRAFT GitHub release a maintainer reviews and publishes
+# by hand. A manual run from a branch builds everything and publishes nothing.
+#
+# The run image with Claude Code (deploy/images/foreman-claude) is never
+# published: it downloads Anthropic's proprietary software while it builds.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GOTOOLCHAIN: local
+  NODE_VERSION: "24.22.2"
+  SYFT_VERSION: v1.54.0
+  DOCKERHUB_USER: aurimasniekis
+  DOCKERHUB_NAMESPACE: docker.io/aurimasniekis
+
+jobs:
+  meta:
+    name: release metadata
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      file_version: ${{ steps.meta.outputs.file_version }}
+      publish: ${{ steps.meta.outputs.publish }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+      epoch: ${{ steps.meta.outputs.epoch }}
+      build_date: ${{ steps.meta.outputs.build_date }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: meta
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          semver='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'
+          if [[ "$REF_TYPE" == "tag" ]]; then
+            [[ "$REF_NAME" =~ $semver ]] || { echo "::error::tag '$REF_NAME' is not vMAJOR.MINOR.PATCH[-PRERELEASE]"; exit 1; }
+            version="$REF_NAME"; publish=true
+            grep -q "^## \[${version#v}\] - " CHANGELOG.md || { echo "::error::CHANGELOG.md has no '## [${version#v}] - YYYY-MM-DD' section"; exit 1; }
+          else
+            version="v0.0.0-dev+${GITHUB_SHA:0:12}"; publish=false
+          fi
+          prerelease=false
+          [[ "$version" == *-* || "$version" == *+* ]] && prerelease=true
+          file_version="${version#v}"; file_version="${file_version//+/_}"
+          epoch="$(git log -1 --format=%ct)"
+          {
+            echo "version=$version"; echo "file_version=$file_version"; echo "publish=$publish"
+            echo "prerelease=$prerelease"; echo "epoch=$epoch"
+            echo "build_date=$(date -u -d "@$epoch" +%Y-%m-%dT%H:%M:%SZ)"
+          } >>"$GITHUB_OUTPUT"
+
+  test:
+    name: lint and race tests (release gate)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - run: make lint race
+
+  archives:
+    name: archives, SBOMs, checksums
+    needs: [meta, test]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: web app
+        working-directory: web
+        run: pnpm install --frozen-lockfile && pnpm build
+      - id: syft
+        uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        with:
+          syft-version: ${{ env.SYFT_VERSION }}
+      - name: build
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+          COMMIT: ${{ github.sha }}
+          SOURCE_DATE_EPOCH: ${{ needs.meta.outputs.epoch }}
+          SBOM: require
+          SYFT: ${{ steps.syft.outputs.cmd }}
+        run: scripts/release-build.sh -o dist linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
+      - name: smoke-test the linux/amd64 archive
+        env:
+          FILE_VERSION: ${{ needs.meta.outputs.file_version }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          tar -xzf "dist/foreman_${FILE_VERSION}_linux_amd64.tar.gz" -C "$RUNNER_TEMP"
+          dir="$RUNNER_TEMP/foreman_${FILE_VERSION}_linux_amd64"
+          for bin in foreman foreman-agent foreman-runner; do
+            if file "$dir/$bin" | grep -q 'dynamically linked'; then echo "::error::$bin is not static"; exit 1; fi
+          done
+          "$dir/foreman" version | grep -qF "$VERSION"
+          "$dir/foreman-agent" version | grep -qF "$VERSION"
+          for f in LICENSE NOTICE compose.yaml foreman.example.yaml; do test -s "$dir/$f"; done
+      - working-directory: dist
+        run: sha256sum --check SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+
+  images:
+    name: images (build and smoke test)
+    needs: [meta, test]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/images/foreman/Dockerfile
+          load: true
+          tags: foreman:release-smoke
+          build-args: |
+            VERSION=${{ needs.meta.outputs.version }}
+            COMMIT=${{ github.sha }}
+            BUILD_DATE=${{ needs.meta.outputs.build_date }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/images/foreman-agent/Dockerfile
+          load: true
+          tags: foreman-agent:release-smoke
+          build-args: |
+            VERSION=${{ needs.meta.outputs.version }}
+            COMMIT=${{ github.sha }}
+            BUILD_DATE=${{ needs.meta.outputs.build_date }}
+      - run: scripts/container-smoke.sh foreman:release-smoke foreman-agent:release-smoke
+
+  image-publish:
+    name: publish ${{ matrix.image }} (linux/amd64, linux/arm64)
+    needs: [meta, images]
+    if: needs.meta.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - image: foreman
+            file: deploy/images/foreman/Dockerfile
+          - image: foreman-agent
+            file: deploy/images/foreman-agent/Dockerfile
+    outputs:
+      dockerhub: ${{ steps.dockerhub.outputs.enabled }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Docker Hub configured?
+        id: dockerhub
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [[ -n "$DOCKERHUB_TOKEN" ]]; then echo "enabled=true" >>"$GITHUB_OUTPUT"
+          else echo "::warning::DOCKERHUB_TOKEN is not set; no image is published"; echo "enabled=false" >>"$GITHUB_OUTPUT"; fi
+      # Both images cross-compile and copy into distroless, so no emulation is needed.
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: steps.dockerhub.outputs.enabled == 'true'
+      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        if: steps.dockerhub.outputs.enabled == 'true'
+        with:
+          registry: docker.io
+          username: ${{ env.DOCKERHUB_USER }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - id: tags
+        if: steps.dockerhub.outputs.enabled == 'true'
+        env:
+          REPO: ${{ env.DOCKERHUB_NAMESPACE }}/${{ matrix.image }}
+          FILE_VERSION: ${{ needs.meta.outputs.file_version }}
+          PRERELEASE: ${{ needs.meta.outputs.prerelease }}
+        run: |
+          tags="${REPO}:${FILE_VERSION}"
+          [[ "$PRERELEASE" == "true" ]] || tags="${tags},${REPO}:latest"
+          echo "tags=$tags" >>"$GITHUB_OUTPUT"; echo "repo=$REPO" >>"$GITHUB_OUTPUT"
+      - id: push
+        if: steps.dockerhub.outputs.enabled == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ${{ matrix.file }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          build-args: |
+            VERSION=${{ needs.meta.outputs.version }}
+            COMMIT=${{ github.sha }}
+            BUILD_DATE=${{ needs.meta.outputs.build_date }}
+          provenance: mode=max
+          sbom: true
+      - if: steps.dockerhub.outputs.enabled == 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.tags.outputs.repo }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+      - if: steps.dockerhub.outputs.enabled == 'true'
+        env:
+          REPO: ${{ steps.tags.outputs.repo }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+          FILE_VERSION: ${{ needs.meta.outputs.file_version }}
+        run: echo "- \`${REPO}:${FILE_VERSION}\` (\`${REPO}@${DIGEST}\`)" >"$RUNNER_TEMP/${{ matrix.image }}.md"
+      - if: steps.dockerhub.outputs.enabled == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-${{ matrix.image }}
+          path: ${{ runner.temp }}/${{ matrix.image }}.md
+
+  draft-release:
+    name: draft GitHub release
+    needs: [meta, archives, images, image-publish]
+    if: needs.meta.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-dist
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.image-publish.outputs.dockerhub == 'true'
+        with:
+          pattern: image-*
+          path: ${{ runner.temp }}/images
+          merge-multiple: true
+      - working-directory: dist
+        run: sha256sum --check SHA256SUMS
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.meta.outputs.version }}
+          PRERELEASE: ${{ needs.meta.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          notes="$RUNNER_TEMP/notes.md"
+          {
+            awk -v h="## [${TAG#v}] - " 'index($0, h) == 1 {f = 1; next} f && /^## \[/ {exit} f' CHANGELOG.md
+            echo
+            echo "Archives for Linux and macOS (amd64, arm64) hold \`foreman\` (with the web app), \`foreman-agent\`,"
+            echo "\`foreman-runner\`, an example configuration and the Compose file, with SPDX SBOMs and \`SHA256SUMS\`."
+            echo
+            if compgen -G "$RUNNER_TEMP/images/*.md" >/dev/null; then
+              echo "Container images (linux/amd64, linux/arm64):"; echo; cat "$RUNNER_TEMP"/images/*.md
+            else
+              echo "No container images are published with this release; build them with \`make images\`."
+            fi
+            echo
+            echo "The run image with Claude Code is not published; build it with \`make image-claude\`."
+          } >"$notes"
+          flags=(--draft --verify-tag --title "$TAG" --notes-file "$notes")
+          [[ "$PRERELEASE" == "true" ]] && flags+=(--prerelease)
+          gh release create "$TAG" "${flags[@]}" dist/*
