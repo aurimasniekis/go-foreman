@@ -71,9 +71,9 @@ export async function expectGoodPage(page: Page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   expect(overflow, 'sideways overflow of the page in px').toBeLessThanOrEqual(0)
   if (isPhone(page)) {
-    // iOS zooms into focused fields with smaller text.
+    // iOS zooms into focused text fields with smaller text; sliders and boxes are not typed in.
     const small = await page.evaluate(() =>
-      [...document.querySelectorAll<HTMLElement>('input:not([type=checkbox], [type=radio]), textarea, select')]
+      [...document.querySelectorAll<HTMLElement>('input:not([type=checkbox], [type=radio], [type=range]), textarea, select')]
         .filter((el) => el.offsetParent && parseFloat(getComputedStyle(el).fontSize) < 16)
         .map((el) => el.getAttribute('aria-label') ?? el.id),
     )

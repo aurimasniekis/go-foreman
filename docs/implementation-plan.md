@@ -41,21 +41,21 @@ Order of work and its state. A box is ticked only when the item works and its te
 - [x] Prompt templates and harness, with preview
 - [x] Result types and validation
 - [x] Budgets, concurrency, overlap, retries, rerun
-- [ ] Image and container policies
+- [x] Image and container policies
 
 ## Phase 4: MCP gateway and credentials
 
-- [ ] MCP servers: connect, discover, test
-- [ ] Gateway: per-run allowlist, forwarding, audit
+- [x] MCP servers: connect, discover, test
+- [x] Gateway: per-run allowlist, forwarding, audit
 - [ ] Pools: round robin, priority, explicit; cooldown and health
 - [ ] Subscription tokens through the egress proxy
 - [ ] Usage, pricing, cost
 
 ## Phase 4b: the container's screen
 
-- [ ] Capture the interactive Claude Code terminal in the container (herdr-core screen), stream it live to the run page's
+- [x] Capture the interactive Claude Code terminal in the container (herdr-core screen), stream it live to the run page's
       Container tab and keep it as a recording for replay, as Wisp and Spaceman do
-- [ ] Recording retention follows the logs setting; viewing needs `runs:sensitive`
+- [ ] Recording retention follows the logs setting (with the Phase 6 retention sweep); viewing needs `runs:sensitive` (done)
 
 ## Phase 5: automation
 

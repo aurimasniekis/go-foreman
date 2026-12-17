@@ -29,6 +29,8 @@ import { modelLabel } from '@/lib/models'
 import { useAppMutation } from '@/lib/mutation'
 import { requirePermission } from '@/lib/require'
 import { useCan } from '@/lib/session'
+import { Segmented } from '@/components/ui/segmented'
+import { TerminalView } from '@/features/terminal/TerminalView'
 
 const TABS = [
   { id: 'execution', label: 'Execution' },
@@ -306,11 +308,48 @@ interface Environment {
   agent_version?: string
 }
 
+/** The screen of the run's container: live while an attempt runs, a replay afterwards. */
+function RunScreen({ run }: { run: RunDetail }) {
+  const attempts = run.attempts ?? []
+  const latest = attempts.at(-1)?.number ?? 0
+  const [picked, setPicked] = React.useState(0)
+  const attempt = picked || latest
+  const canSee = useCan('runs:sensitive')
+  const live = attempt === latest && isActive(run.state)
+  return (
+    <section className="mb-4" aria-labelledby="run-screen">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h3 id="run-screen" className="text-[13px] font-semibold text-primary">
+          Screen
+        </h3>
+        {attempts.length > 1 && (
+          <Segmented
+            size="sm"
+            label="Attempt"
+            value={String(attempt)}
+            onValueChange={(v) => setPicked(Number(v))}
+            options={attempts.map((a) => ({ value: String(a.number), label: `Attempt #${a.number}` }))}
+          />
+        )}
+      </div>
+      {!canSee ? (
+        <Notice>The container's screen can show inputs and secrets the agent read; it needs the permission to see full run logs.</Notice>
+      ) : attempt === 0 ? (
+        <p className="text-[13px] text-muted">The screen appears once an agent starts the run.</p>
+      ) : (
+        <TerminalView runId={run.id} attempt={attempt} live={live} />
+      )}
+    </section>
+  )
+}
+
 function Container({ run }: { run: RunDetail }) {
   const c = run.spec.container
   const last = (run.attempts ?? []).at(-1)
   const env = (last?.environment ?? {}) as Environment
   return (
+    <>
+    <RunScreen run={run} />
     <div className="grid gap-4 lg:grid-cols-2">
       <Card className="p-4">
         <h3 className="mb-3 text-[13px] font-semibold text-primary">Requested</h3>
@@ -345,6 +384,7 @@ function Container({ run }: { run: RunDetail }) {
         )}
       </Card>
     </div>
+    </>
   )
 }
 

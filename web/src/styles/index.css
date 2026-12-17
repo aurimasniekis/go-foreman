@@ -295,3 +295,9 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* A program's screen keeps the terminal's own dark background in both themes
+   (styles/terminal.ts holds its palette). */
+.fm-terminal {
+  background: #0d1117;
+}
