@@ -93,6 +93,21 @@ export const runsQuery = (filters: RunFilters) =>
     getNextPageParam: (last) => last.next || undefined,
   })
 
+/** overviewQuery sums up runs for Home, with days in the time zone `tz`. The last 24 hours move on, so it is read again every minute. */
+export const overviewQuery = (tz: string) =>
+  queryOptions({
+    queryKey: ['runs', 'overview', tz],
+    queryFn: ({ signal }) => api.get('/overview', { query: { tz }, signal }),
+    refetchInterval: 60_000,
+  })
+
+/** recentRunsQuery reads the newest runs in some states, one page, for Home. */
+export const recentRunsQuery = (state: string[], limit: number) =>
+  queryOptions({
+    queryKey: ['runs', 'recent', state, limit],
+    queryFn: async ({ signal }) => (await api.get('/runs', { query: { state, limit }, signal })).items ?? [],
+  })
+
 /** runQuery reads a run by its task and number, as in /tasks/parse-feed/runs/11. */
 export const runQuery = (task: string, number: number) =>
   queryOptions({
@@ -122,6 +137,12 @@ export const triggersQuery = (task: string) =>
     queryKey: ['triggers', 'list', task],
     queryFn: async ({ signal }) => (await api.get('/triggers', { query: { task }, signal })).items ?? [],
   })
+
+/** allTriggersQuery lists every task's triggers; schedules carry their next times. */
+export const allTriggersQuery = queryOptions({
+  queryKey: ['triggers', 'list', { all: true }],
+  queryFn: async ({ signal }) => (await api.get('/triggers', { signal })).items ?? [],
+})
 
 /** deliveriesQuery reads a trigger's latest deliveries, newest first; the server returns at most 200. */
 export const deliveriesQuery = (id: string, limit: number) =>
