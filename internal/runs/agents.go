@@ -567,6 +567,26 @@ func (s *Service) Sweep(ctx context.Context) error {
 				ev  event.RunState
 			}{l.run, ev})
 		}
+		// Say why queued runs wait when no agent could take them; a claim
+		// clears it.
+		var online int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM agents WHERE enabled = 1 AND draining = 0 AND last_seen_at > ?`,
+			now-time.Minute.Milliseconds()).Scan(&online); err != nil {
+			return err
+		}
+		if online == 0 {
+			rows, err := tx.QueryContext(ctx, `UPDATE runs SET reason = ?, message = ? WHERE state = ? AND reason = '' AND available_at <= ? RETURNING id`,
+				ReasonNoAgent, "No execution agent is online to take the run. Add one in Settings → Execution Agents, or start it.", StateQueued, now)
+			waiting, err := store.Collect(rows, err, func(r *sql.Rows) (string, error) { var id string; return id, r.Scan(&id) })
+			if err != nil {
+				return err
+			}
+			for _, id := range waiting {
+				if err := s.st.Notify(ctx, tx, store.Change{Kind: "run", Action: "update", ID: id}); err != nil {
+					return err
+				}
+			}
+		}
 		// A run past its time limit and a grace period is stopped by the
 		// server, in case the runner's own clock failed.
 		rows, err = tx.QueryContext(ctx, `SELECT id, CAST(json_extract(spec, '$.limits.timeout_seconds') AS INTEGER) FROM runs

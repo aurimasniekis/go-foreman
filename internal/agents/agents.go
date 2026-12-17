@@ -59,6 +59,8 @@ type Input struct {
 type Created struct {
 	Agent
 	Token string `json:"token" doc:"Shown only now; give it to foreman-agent"`
+	// ServerURL is the address foreman-agent should be given.
+	ServerURL string `json:"server_url,omitempty"`
 }
 
 // Service manages agents.
@@ -212,6 +214,10 @@ func (s *Service) Rotate(ctx context.Context, key string) (Created, error) {
 		}
 		return s.st.Record(ctx, tx, store.Change{Kind: "agent", Action: "rotate_token", ID: cur.ID, Name: cur.Name})
 	})
+	if err != nil {
+		return Created{}, err
+	}
+	cur, err = s.Get(ctx, cur.ID)
 	return Created{Agent: cur, Token: token}, err
 }
 

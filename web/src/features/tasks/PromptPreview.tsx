@@ -6,23 +6,15 @@ import { Markdown } from '@/components/ui/markdown'
 import { Notice } from '@/components/ui/notice'
 import { ApiError, api, errorMessage } from '@/lib/api/client'
 import type { TaskPreview } from '@/lib/api/types'
+import { schemaExample } from '@/lib/schema-example'
 import { fromDraft } from './draft'
 import { Group } from './fields'
 import { useEditor } from './fields'
 
 const CodeEditor = React.lazy(() => import('@/components/ui/code-editor').then((m) => ({ default: m.CodeEditor })))
 
-/** example builds an input from a schema's defaults and examples, to start the preview with. */
-function example(schema: unknown): string {
-  const s = schema as { properties?: Record<string, { default?: unknown; examples?: unknown[]; type?: string; format?: string }> } | undefined
-  const out: Record<string, unknown> = {}
-  for (const [k, p] of Object.entries(s?.properties ?? {})) {
-    if (p.default !== undefined) out[k] = p.default
-    else if (p.examples?.length) out[k] = p.examples[0]
-    else if (p.type === 'string') out[k] = p.format === 'uri' || p.format === 'url' ? 'https://example.com/' : p.format === 'email' ? 'someone@example.com' : ''
-  }
-  return JSON.stringify(out, null, 2)
-}
+/** example is the starting input of the preview. */
+const example = (schema: unknown) => JSON.stringify(schemaExample(schema), null, 2)
 
 /**
  * PromptPreview renders the prompt and system instructions with an example

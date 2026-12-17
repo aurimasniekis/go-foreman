@@ -807,6 +807,7 @@ export interface components {
              * @description Runs it has now
              */
             running: number;
+            server_url?: string;
             /** @description Shown only now; give it to foreman-agent */
             token: string;
             /** Format: date-time */

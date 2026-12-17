@@ -14,7 +14,7 @@ import (
 )
 
 // AddAgents declares the execution agents.
-func AddAgents(ops *Operations, svc *agents.Service) {
+func AddAgents(ops *Operations, svc *agents.Service, serverURL string) {
 	read, manage, tags := Can(identity.AgentsRead), Can(identity.AgentsManage), []string{"Agents"}
 	Add(ops, huma.Operation{OperationID: "list-agents", Method: http.MethodGet, Path: "/agents", Summary: "List execution agents", Tags: tags}, read,
 		func(ctx context.Context, _ *struct{}) (*List[agents.Agent], error) {
@@ -29,6 +29,7 @@ func AddAgents(ops *Operations, svc *agents.Service) {
 		Description: "Returns the token foreman-agent signs in with. It is shown only in this answer.", Tags: tags, DefaultStatus: http.StatusCreated}, manage,
 		func(ctx context.Context, in *struct{ Body agents.Input }) (*struct{ Body agents.Created }, error) {
 			c, err := svc.Create(ctx, in.Body)
+			c.ServerURL = serverURL
 			return &struct{ Body agents.Created }{c}, err
 		})
 	Add(ops, huma.Operation{OperationID: "update-agent", Method: http.MethodPut, Path: "/agents/{id}", Summary: "Change an execution agent",
@@ -44,6 +45,7 @@ func AddAgents(ops *Operations, svc *agents.Service) {
 		Description: "The old token stops working at once.", Tags: tags}, manage,
 		func(ctx context.Context, in *ByID) (*struct{ Body agents.Created }, error) {
 			c, err := svc.Rotate(ctx, in.ID)
+			c.ServerURL = serverURL
 			return &struct{ Body agents.Created }{c}, err
 		})
 	Add(ops, huma.Operation{OperationID: "delete-agent", Method: http.MethodDelete, Path: "/agents/{id}", Summary: "Remove an execution agent",

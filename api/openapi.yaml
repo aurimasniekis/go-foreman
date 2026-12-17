@@ -83,6 +83,8 @@ components:
           description: Runs it has now
           format: int64
           type: integer
+        server_url:
+          type: string
         token:
           description: Shown only now; give it to foreman-agent
           type: string

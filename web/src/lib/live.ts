@@ -13,6 +13,9 @@ const affected: Record<string, (id: string) => QueryKey[]> = {
   task: () => [['tasks']],
   image: () => [['images']],
   settings: () => [['settings']],
+  run: () => [['runs']],
+  agent: () => [['agents']],
+  credential: () => [['credentials']],
 }
 
 /** Every change also adds to the audit log. */

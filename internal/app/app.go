@@ -229,7 +229,7 @@ func (a *App) routes(info buildinfo.Info) error {
 	httpapi.AddImages(ops, a.Images)
 	httpapi.AddSettings(ops, a.Store)
 	httpapi.AddRuns(ops, a.Runs)
-	httpapi.AddAgents(ops, a.Agents)
+	httpapi.AddAgents(ops, a.Agents, a.URL())
 	httpapi.AddCredentials(ops, a.Creds)
 	httpapi.AddSystem(ops, info, a.health, a.Store.Chain)
 

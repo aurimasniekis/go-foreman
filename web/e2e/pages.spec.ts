@@ -8,6 +8,9 @@ const pages = [
   ['/settings/users', 'Users & Access'],
   ['/settings/authentication', 'Authentication'],
   ['/settings/tokens', 'API Tokens'],
+  ['/settings/agents', 'Execution Agents'],
+  ['/settings/credentials', 'Credentials'],
+  ['/runs', 'Runs'],
   ['/settings/audit', 'Audit Logs'],
   ['/settings/health', 'System Health'],
 ] as const

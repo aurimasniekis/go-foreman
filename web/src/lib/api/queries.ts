@@ -71,3 +71,32 @@ export const runSettingsQuery = queryOptions({ queryKey: ['settings', 'runs'], q
 export const containerSettingsQuery = queryOptions({ queryKey: ['settings', 'containers'], queryFn: ({ signal }) => api.get('/settings/containers', { signal }) })
 export const retentionSettingsQuery = queryOptions({ queryKey: ['settings', 'retention'], queryFn: ({ signal }) => api.get('/settings/retention', { signal }) })
 export const generalSettingsQuery = queryOptions({ queryKey: ['settings', 'general'], queryFn: ({ signal }) => api.get('/settings/general', { signal }) })
+
+export type RunFilters = Omit<QueryOf<'/runs'>, 'before' | 'limit'>
+
+/** runsQuery pages through runs, newest first. */
+export const runsQuery = (filters: RunFilters) =>
+  infiniteQueryOptions({
+    queryKey: ['runs', 'list', filters],
+    queryFn: ({ pageParam, signal }) => api.get('/runs', { query: { ...filters, before: pageParam, limit: 50 }, signal }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.next || undefined,
+  })
+
+/** runQuery reads a run by its task and number, as in /tasks/parse-feed/runs/11. */
+export const runQuery = (task: string, number: number) =>
+  queryOptions({
+    queryKey: ['runs', 'one', task, number],
+    queryFn: ({ signal }) => api.get('/tasks/{task}/runs/{number}', { path: { task, number }, signal }),
+  })
+
+export const agentsQuery = queryOptions({
+  queryKey: ['agents', 'list'],
+  queryFn: async ({ signal }) => (await api.get('/agents', { signal })).items ?? [],
+  refetchInterval: 30_000,
+})
+
+export const credentialsQuery = queryOptions({
+  queryKey: ['credentials', 'list'],
+  queryFn: async ({ signal }) => (await api.get('/credentials', { signal })).items ?? [],
+})

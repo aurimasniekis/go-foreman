@@ -1,13 +1,14 @@
 import * as React from 'react'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Ellipsis, History, Trash2 } from 'lucide-react'
+import { Ellipsis, History, ListVideo, Play, Trash2 } from 'lucide-react'
 import { PageContainer, PageHeader } from '@/components/shell/PageHeader'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ErrorState, Skeleton } from '@/components/ui/feedback'
+import { RunTaskDialog } from '@/features/runs/RunTaskDialog'
 import { TaskEditor } from '@/features/tasks/TaskEditor'
 import { ApiError, api } from '@/lib/api/client'
 import { taskQuery } from '@/lib/api/queries'
@@ -24,7 +25,10 @@ function TaskPage() {
   const navigate = Route.useNavigate()
   const q = useQuery(taskQuery(key))
   const canWrite = useCan('tasks:write')
+  const canRun = useCan('tasks:run')
+  const canSeeRuns = useCan('runs:read')
   const [deleting, setDeleting] = React.useState(false)
+  const [running, setRunning] = React.useState(false)
   const remove = useAppMutation({
     mutationFn: (id: string) => api.delete('/tasks/{task}', { path: { task: id } }),
     invalidate: [['tasks']],
@@ -68,11 +72,23 @@ function TaskPage() {
         description={t.spec.description}
         actions={
           <>
+            {canSeeRuns && (
+              <Button asChild>
+                <Link to="/runs" search={{ task: t.slug }}>
+                  <ListVideo aria-hidden="true" /> Runs
+                </Link>
+              </Button>
+            )}
             <Button asChild>
               <Link to="/tasks/$task/history" params={{ task: t.slug }}>
                 <History aria-hidden="true" /> History
               </Link>
             </Button>
+            {canRun && (
+              <Button variant="primary" onClick={() => setRunning(true)} disabled={!t.enabled} title={t.enabled ? undefined : 'The task is disabled'}>
+                <Play aria-hidden="true" /> Run
+              </Button>
+            )}
             {canWrite && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -91,6 +107,7 @@ function TaskPage() {
         }
       />
       <TaskEditor key={t.id} task={q.data} tab={tab} readOnly={!canWrite} onTab={(next) => void navigate({ search: { tab: next }, replace: true })} />
+      {running && <RunTaskDialog task={t} open onOpenChange={setRunning} />}
       {deleting && (
         <ConfirmDialog
           open

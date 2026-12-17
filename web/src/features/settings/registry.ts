@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
-import { Activity, Info, KeyRound, ScrollText, ShieldCheck, Users } from 'lucide-react'
+import { Activity, Info, KeyRound, LockKeyhole, ScrollText, Server, ShieldCheck, Users } from 'lucide-react'
 import type { FileRouteTypes } from '@/routeTree.gen'
 import type { Permission } from '@/lib/session'
 
@@ -18,7 +18,7 @@ export interface SettingsEntry {
 }
 
 /** Groups in the order they are shown. */
-export const SETTINGS_GROUPS = ['General', 'Access', 'System'] as const
+export const SETTINGS_GROUPS = ['General', 'Execution', 'Access', 'System'] as const
 export type SettingsGroup = (typeof SETTINGS_GROUPS)[number]
 
 /**
@@ -28,6 +28,26 @@ export type SettingsGroup = (typeof SETTINGS_GROUPS)[number]
  */
 export const settingsPages: SettingsEntry[] = [
   { id: 'general', to: '/settings/general', label: 'General', icon: Info, group: 'General', description: 'Version, status and appearance', keywords: ['about', 'theme', 'dark', 'light', 'build'] },
+  {
+    id: 'agents',
+    to: '/settings/agents',
+    label: 'Execution Agents',
+    icon: Server,
+    group: 'Execution',
+    perm: 'agents:read',
+    description: 'Machines that run tasks in Docker',
+    keywords: ['agent', 'workers', 'docker', 'hosts', 'runners', 'foreman-agent', 'token', 'drain'],
+  },
+  {
+    id: 'credentials',
+    to: '/settings/credentials',
+    label: 'Credentials',
+    icon: LockKeyhole,
+    group: 'Execution',
+    perm: 'credentials:read',
+    description: 'AI provider keys and tokens for runs',
+    keywords: ['anthropic', 'claude', 'api key', 'oauth', 'setup-token', 'secrets', 'provider'],
+  },
   { id: 'users', to: '/settings/users', label: 'Users & Access', icon: Users, group: 'Access', perm: 'users:manage', description: 'Who can sign in and what they may do', keywords: ['roles', 'accounts', 'admin', 'permissions'] },
   {
     id: 'authentication',

@@ -31,10 +31,10 @@ export function CopyButton({ text, label = 'Copy', done = 'Copied', iconOnly, cl
       size="sm"
       className={cn('pointer-coarse:h-10', className)}
       onClick={async () => setCopied(await copyText(text, done))}
-      aria-label={label}
     >
       {icon}
-      <span aria-hidden="true">{copied ? 'Copied' : label}</span>
+      {/* The visible words are the name, so it changes with them. */}
+      <span>{copied ? done : label}</span>
     </Button>
   )
 }

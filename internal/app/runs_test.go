@@ -324,3 +324,21 @@ func TestAgentToken(t *testing.T) {
 		t.Errorf("the API shows the secret: %s", b)
 	}
 }
+
+// A queued run says so when no agent is online.
+func TestNoAgentOnline(t *testing.T) {
+	r := newRig(t, nil)
+	run := r.start(t)
+	if err := r.s.Runs.Sweep(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if d := r.run(t, run.ID); d.Reason != runs.ReasonNoAgent {
+		t.Fatalf("%+v", d.Run)
+	}
+	if as := r.sync(t); len(as) != 1 {
+		t.Fatalf("%+v", as)
+	}
+	if d := r.run(t, run.ID); d.Reason != "" || d.State != runs.StateAssigned {
+		t.Fatalf("the claim kept the reason: %+v", d.Run)
+	}
+}
