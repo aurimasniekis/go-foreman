@@ -1,0 +1,77 @@
+# Foreman and one execution agent on one Docker host.
+#
+#   cd deploy
+#   mkdir -p secrets
+#   openssl rand -base64 32 > secrets/master_key     # back this up
+#   openssl rand -base64 24 > secrets/admin_password # the first administrator's
+#   docker compose up -d foreman
+#
+# Sign in at http://localhost:8080 as admin, add an execution agent under
+# Settings → Execution Agents, and save its token:
+#
+#   printf '%s' '<token>' > secrets/agent_token
+#   DOCKER_GID=$(stat -c %g /var/run/docker.sock) docker compose --profile agent up -d
+#
+# (On macOS, Docker Desktop's socket group is 0.) Then approve a run image under
+# Settings → Images and add a credential, and tasks can run.
+#
+# Behind a reverse proxy with TLS, set FOREMAN_URL to its https address and
+# keep the published port on loopback.
+
+name: foreman
+
+services:
+  foreman:
+    build:
+      context: ..
+      dockerfile: deploy/images/foreman/Dockerfile
+    image: foreman:local
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      FOREMAN_HTTP_EXTERNAL_URL: ${FOREMAN_URL:-http://localhost:8080}
+      FOREMAN_SECRETS_MASTER_KEY_FILE: /run/secrets/master_key
+      FOREMAN_BOOTSTRAP_PASSWORD_FILE: /run/secrets/admin_password
+    secrets: [master_key, admin_password]
+    volumes:
+      - foreman-data:/var/lib/foreman
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  agent:
+    profiles: [agent]
+    build:
+      context: ..
+      dockerfile: deploy/images/foreman-agent/Dockerfile
+    image: foreman-agent:local
+    restart: unless-stopped
+    depends_on:
+      foreman:
+        condition: service_healthy
+    environment:
+      FOREMAN_SERVER: http://foreman:8080
+      FOREMAN_AGENT_TOKEN_FILE: /run/secrets/agent_token
+      FOREMAN_AGENT_NAME: ${FOREMAN_AGENT_NAME:-compose}
+    secrets: [agent_token]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    group_add:
+      - "${DOCKER_GID:-0}"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  foreman-data:
+
+secrets:
+  master_key:
+    file: ./secrets/master_key
+  admin_password:
+    file: ./secrets/admin_password
+  agent_token:
+    file: ./secrets/agent_token

@@ -19,3 +19,4 @@ internal/webui/dist/*
 !internal/webui/dist/.gitkeep
 coverage.out
 .DS_Store
+deploy/secrets/

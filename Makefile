@@ -18,6 +18,21 @@ test:
 race:
 	$(GO) test -race -count=1 ./...
 
+COMMIT ?= $(shell git rev-parse HEAD 2>/dev/null)
+BUILD_DATE ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
+IMAGE_ARGS := --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) --build-arg BUILD_DATE=$(BUILD_DATE)
+
+.PHONY: image image-agent images
+
+# The server with the web app inside, and the execution agent.
+image:
+	docker build -f deploy/images/foreman/Dockerfile $(IMAGE_ARGS) -t foreman:dev .
+
+image-agent:
+	docker build -f deploy/images/foreman-agent/Dockerfile $(IMAGE_ARGS) -t foreman-agent:dev .
+
+images: image image-agent image-claude
+
 # The run image, with Claude Code downloaded during the build.
 image-claude:
 	docker build -f deploy/images/foreman-claude/Dockerfile --build-arg VERSION=$(VERSION) -t foreman-claude:dev .

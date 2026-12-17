@@ -1,0 +1,146 @@
+name: ci
+
+# Every push and pull request: Go lint and race tests, the web app's checks,
+# the browser tests against the real server, and the container images. Runs
+# in real containers with the real Claude Code (make test-docker) run on main
+# and by hand, as they download Claude Code and take longer.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GOTOOLCHAIN: local
+  NODE_VERSION: "24.22.2"
+
+jobs:
+  go:
+    name: go (lint, race tests)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: generated files are current
+        run: |
+          go run ./cmd/foreman openapi > api/openapi.yaml
+          git diff --exit-code -- api/openapi.yaml
+      - run: make lint
+      - run: make race
+
+  web:
+    name: web (types, lint, unit tests, build)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - working-directory: web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm gen:api
+          git diff --exit-code -- src/lib/api/schema.gen.ts
+          pnpm typecheck
+          pnpm lint
+          pnpm test
+          pnpm build
+
+  e2e:
+    name: browser tests (desktop, laptop, phone)
+    needs: [web]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: build the server with the web app
+        run: |
+          cd web && pnpm install --frozen-lockfile && pnpm build && cd ..
+          make build
+      - name: browsers
+        working-directory: web
+        run: pnpm exec playwright install --with-deps chromium
+      - name: playwright
+        working-directory: web
+        env:
+          FOREMAN_BIN: ${{ github.workspace }}/bin/foreman
+        run: pnpm exec playwright test
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-results
+          path: web/test-results
+          retention-days: 7
+
+  images:
+    name: container images (build and smoke test)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/images/foreman/Dockerfile
+          load: true
+          tags: foreman:ci
+          build-args: |
+            VERSION=v0.0.0-ci
+            COMMIT=${{ github.sha }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/images/foreman-agent/Dockerfile
+          load: true
+          tags: foreman-agent:ci
+          build-args: |
+            VERSION=v0.0.0-ci
+            COMMIT=${{ github.sha }}
+      - run: scripts/container-smoke.sh foreman:ci foreman-agent:ci
+
+  docker:
+    name: runs in real containers
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - run: make test-docker
