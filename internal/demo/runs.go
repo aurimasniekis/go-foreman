@@ -43,6 +43,9 @@ func Script(c fakeclaude.Conversation) fakeclaude.Script {
 	script := fakeclaude.Script{intro}
 	now := time.Now().UTC().Format(time.RFC3339)
 	if strings.Contains(c.System, "`/memory`") {
+		// Claude Code refuses to overwrite a file that was not read first.
+		script = append(script, fakeclaude.Step{DelayMS: step, Text: "Reading my memory of this task (the first run finds none).",
+			Tool: "Read", Input: map[string]string{"file_path": "/memory/MEMORY.md"}})
 		script = append(script, fakeclaude.Step{DelayMS: step, Text: "Updating my memory of this task. Claude Code gives it to the next run.",
 			Tool: "Write", Input: map[string]string{"file_path": "/memory/MEMORY.md", "content": "# Memory of this task\n\n" +
 				"- The demo model last ran this task at " + now + ".\n" +

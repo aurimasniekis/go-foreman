@@ -47,7 +47,7 @@ func Seed(ctx context.Context, a *app.App) (bool, error) {
 		}
 	}
 	for _, in := range []images.Input{
-		{Ref: "foreman-claude:dev", Name: "Claude Code", Description: "Reference image built with make image-claude: Claude Code, Git, Node and Python.", Default: true},
+		{Ref: "foreman-claude:dev", Name: "Claude Code", Description: "Reference image built with make image-claude: Claude Code, Git, curl, jq and ripgrep.", Default: true},
 		{Ref: "registry.example.com/platform/foreman-claude-python:1", Name: "Claude Code with Python tools", Description: "A team image built FROM foreman-claude, kept in a private registry."},
 	} {
 		if _, err := a.Images.Create(ctx, in); err != nil {

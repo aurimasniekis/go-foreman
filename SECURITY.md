@@ -39,4 +39,6 @@ API and every container network policy. [docs/architecture.md](docs/architecture
 
 - **The master key**, which decrypts every stored secret. Keep it out of backups of the data directory.
 - **The execution hosts.** An agent controls its host's Docker engine, so anyone who controls an agent controls the host.
-- **The `full` network policy**, which gives a run the host's network. Allow it only for tasks that need it.
+- **The `full` network policy**, which puts a run on Foreman's `foreman-runs` bridge with unrestricted outbound access
+  (the internet and whatever the Docker host can reach; runs on it cannot reach each other). Allow it only for tasks
+  that need it.

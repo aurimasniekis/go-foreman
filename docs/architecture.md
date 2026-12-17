@@ -18,7 +18,7 @@ flowchart LR
     subgraph host["execution host"]
         AG[foreman-agent] --- DK[Docker]
         subgraph ctr["run container, no network by default"]
-            RN["foreman-runner (PID 1)"] --- HC[herdr-core] --- CC[Claude Code, interactive]
+            RN["foreman-runner"] --- HC[herdr-core] --- CC[Claude Code, interactive]
         end
     end
     AG -- "outbound HTTPS" --> API
@@ -32,7 +32,7 @@ flowchart LR
 | --- | --- | --- |
 | `foreman` | Server | UI, API, SQLite, triggers, queue, leases, provider broker, MCP gateway, storage, Terralink |
 | `foreman-agent` | Each Docker host | Dials out to the server, reconciles containers with assignments, relays events and files |
-| `foreman-runner` | PID 1 in every run container | Starts the AI runtime, normalizes its events, enforces policy, validates the result |
+| `foreman-runner` | The entrypoint of every run container, under Docker's init | Starts the AI runtime, normalizes its events, enforces policy, validates the result |
 
 Terminology follows the specification: an *agent* is always an execution worker; Claude Code is an *AI runtime*.
 
@@ -59,7 +59,7 @@ user. First API request after 0.26 s. Spaceman's docs say nobody had run herdr-c
 
 ### D2. A container-side runner, reached over `docker exec` stdio
 
-`foreman-runner` is PID 1 and listens only on a Unix socket inside the container. The agent reaches it by running
+`foreman-runner` is the container's entrypoint (Docker's init is PID 1 and reaps orphans) and listens only on a Unix socket inside the container. The agent reaches it by running
 `foreman-runner connect` through `docker exec` and speaking HTTP over that process's stdin and stdout.
 
 - It needs no published port, no shared network and no bind-mounted socket, so it works with `--network none` and on

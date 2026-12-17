@@ -61,7 +61,7 @@ func TestDemoScriptKeeps(t *testing.T) {
 			paths = append(paths, st.Tool+" "+in["file_path"])
 		}
 	}
-	want := []string{"Read /foreman/input.json", "Write /memory/MEMORY.md", "Read /storage/last-run.txt", "Write /storage/last-run.txt", "Write /output/report.md"}
+	want := []string{"Read /foreman/input.json", "Read /memory/MEMORY.md", "Write /memory/MEMORY.md", "Read /storage/last-run.txt", "Write /storage/last-run.txt", "Write /output/report.md"}
 	if strings.Join(paths, ",") != strings.Join(want, ",") {
 		t.Errorf("steps: %v", paths)
 	}
