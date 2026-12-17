@@ -14,12 +14,12 @@ const CodeEditor = React.lazy(() => import('@/components/ui/code-editor').then((
 
 /** example builds an input from a schema's defaults and examples, to start the preview with. */
 function example(schema: unknown): string {
-  const s = schema as { properties?: Record<string, { default?: unknown; examples?: unknown[]; type?: string }> } | undefined
+  const s = schema as { properties?: Record<string, { default?: unknown; examples?: unknown[]; type?: string; format?: string }> } | undefined
   const out: Record<string, unknown> = {}
   for (const [k, p] of Object.entries(s?.properties ?? {})) {
     if (p.default !== undefined) out[k] = p.default
     else if (p.examples?.length) out[k] = p.examples[0]
-    else if (p.type === 'string') out[k] = ''
+    else if (p.type === 'string') out[k] = p.format === 'uri' || p.format === 'url' ? 'https://example.com/' : p.format === 'email' ? 'someone@example.com' : ''
   }
   return JSON.stringify(out, null, 2)
 }

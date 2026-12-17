@@ -92,6 +92,8 @@ export function CodeEditor({ value, onChange, onBlur, language = 'text', label, 
       EditorView.contentAttributes.of({
         'aria-label': label,
         'aria-multiline': 'true',
+        // Already focusable; saying so lets checkers see that its scrolling area can be reached.
+        tabindex: '0',
         ...(id ? { id } : {}),
         ...(aria['aria-invalid'] ? { 'aria-invalid': 'true' } : {}),
         ...(aria['aria-describedby'] ? { 'aria-describedby': aria['aria-describedby'] } : {}),

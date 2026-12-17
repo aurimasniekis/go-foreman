@@ -11,6 +11,8 @@ import { containerSettingsQuery, imagesQuery, runSettingsQuery } from '@/lib/api
 import type { Task } from '@/lib/api/types'
 import { announce } from '@/lib/announce'
 import { EFFORTS, MODELS } from '@/lib/models'
+import { useIsMobile } from '@/lib/platform'
+import { cn } from '@/lib/utils'
 import { COMMON_TOOLS, TABS, fieldFor, fromDraft, setIn, tabOf, toDraft, type Errors, type TabId } from './draft'
 import { CheckList, CodeField, EditorProvider, Group, NumberField, Row, SelectField, SwitchField, TextAreaField, TextField, useEditor } from './fields'
 import { PromptPreview } from './PromptPreview'
@@ -37,6 +39,7 @@ const slugify = (v: string) =>
 export function TaskEditor({ task, tab, onTab, readOnly = false }: Props) {
   const navigate = useNavigate()
   const qc = useQueryClient()
+  const mobile = useIsMobile()
   const [base, setBase] = React.useState(task)
   const [initial, setInitial] = React.useState(() => toDraft(task?.data))
   const [draft, setDraft] = React.useState(initial)
@@ -84,7 +87,10 @@ export function TaskEditor({ task, tab, onTab, readOnly = false }: Props) {
       qc.setQueryData(['tasks', 'one', saved.data.slug], saved)
       void qc.invalidateQueries({ queryKey: ['tasks'] })
       announce(base ? (saved.data.revision === base.data.revision ? `${saved.data.spec.name} was saved.` : `${saved.data.spec.name} was saved as revision ${saved.data.revision}.`) : `${saved.data.spec.name} was created.`, 'success')
-      if (!base || saved.data.slug !== base.data.slug) void navigate({ to: '/tasks/$task', params: { task: saved.data.slug }, search: { tab }, replace: !!base })
+      if (!base || saved.data.slug !== base.data.slug) {
+        leaving.current = true
+        void navigate({ to: '/tasks/$task', params: { task: saved.data.slug }, search: { tab }, replace: !!base }).finally(() => (leaving.current = false))
+      }
     } catch (e) {
       if (e instanceof ApiError && e.status === 412) {
         setConflict(true)
@@ -117,7 +123,13 @@ export function TaskEditor({ task, tab, onTab, readOnly = false }: Props) {
     setConflict(false)
   }
 
-  const blocker = useBlocker({ shouldBlockFn: () => dirty && !saving, enableBeforeUnload: () => dirty, withResolver: true })
+  // Only leaving the task asks first: switching tabs changes just the search.
+  const leaving = React.useRef(false)
+  const blocker = useBlocker({
+    shouldBlockFn: ({ current, next }) => dirty && !leaving.current && current.pathname !== next.pathname,
+    enableBeforeUnload: () => dirty,
+    withResolver: true,
+  })
   const errorTabs = new Set(Object.keys(errors).map(tabOf))
 
   return (
@@ -128,7 +140,7 @@ export function TaskEditor({ task, tab, onTab, readOnly = false }: Props) {
           e.preventDefault()
           void save()
         }}
-        className="pb-24"
+        className="pb-6"
       >
         {conflict && !formError && (
           <Notice tone="warning" className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -186,8 +198,9 @@ export function TaskEditor({ task, tab, onTab, readOnly = false }: Props) {
         </Tabs>
 
         {!readOnly && (dirty || !base) && (
-          <div className="fixed inset-x-0 bottom-0 z-30 border-t border-subtle bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:left-[var(--sidebar-width,0px)]">
-            <div className="mx-auto flex max-w-[1100px] flex-wrap items-center gap-3 px-4 py-3 sm:px-6 lg:px-8">
+          // Sticks to the bottom of the window, above the tab bar on phones.
+          <div className={cn('sticky z-30 mt-6 rounded-lg border border-default bg-elevated/95 shadow-lg backdrop-blur', mobile ? 'bottom-[calc(var(--tabbar-height)+env(safe-area-inset-bottom)+8px)]' : 'bottom-4')}>
+            <div className="flex flex-wrap items-center gap-3 px-4 py-3">
               <span className="text-[13px] text-secondary">{base ? 'Unsaved changes' : 'New task'}</span>
               {base && (
                 <Input
