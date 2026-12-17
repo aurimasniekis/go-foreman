@@ -1,0 +1,40 @@
+import { expect, expectGoodPage, isPhone, settled, signIn, test } from './fixtures'
+
+const pages = [
+  ['/', 'Home'],
+  ['/runs', 'Runs'],
+  ['/tasks', 'Tasks'],
+  ['/settings/general', 'General'],
+  ['/settings/users', 'Users & Access'],
+  ['/settings/authentication', 'Authentication'],
+  ['/settings/tokens', 'API Tokens'],
+  ['/settings/audit', 'Audit Logs'],
+  ['/settings/health', 'System Health'],
+] as const
+
+/** Every page, opened directly, in both themes. Screenshots land in test-results/<test>/. */
+for (const theme of ['dark', 'light'] as const) {
+  test(`every page works in the ${theme} theme`, async ({ page }, info) => {
+    test.setTimeout(90_000)
+    await page.addInitScript((t) => localStorage.setItem('foreman.ui.v1', JSON.stringify({ theme: t })), theme)
+    const shot = async (name: string) => {
+      await settled(page)
+      await page.screenshot({ path: info.outputPath(`${name}.png`), fullPage: true })
+    }
+    await page.goto('/sign-in')
+    await expectGoodPage(page)
+    await shot('sign-in')
+    await signIn(page)
+    for (const [path, title] of isPhone(page) ? [...pages, ['/settings', 'Settings'] as const] : pages) {
+      await page.goto(path)
+      await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible()
+      await expect(page).toHaveTitle(`${title} · Foreman`)
+      await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link')).toHaveCount(4)
+      await expectGoodPage(page)
+      await shot(path === '/' ? 'home' : path.slice(1).replaceAll('/', '-'))
+    }
+    await page.goto('/nowhere')
+    await expect(page.getByText('There is no page at this address.')).toBeVisible()
+    await expectGoodPage(page)
+  })
+}

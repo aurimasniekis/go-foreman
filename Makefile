@@ -34,5 +34,37 @@ lint:
 # Regenerate committed files derived from code.
 gen:
 	$(GO) run ./cmd/foreman openapi > api/openapi.yaml
+	$(MAKE) web-types
 
 check: lint race
+
+# ---- Web interface (needs Node and pnpm) ----
+# `make web build` embeds it into the binary. `make build` alone embeds what the
+# last `make web` left in internal/webui/dist, or nothing, and needs no Node.
+WEB := cd web && pnpm
+
+.PHONY: web web-types web-check web-dev e2e
+
+web/node_modules: web/package.json web/pnpm-lock.yaml
+	$(WEB) install --frozen-lockfile
+	@touch $@
+
+web: web/node_modules
+	$(WEB) run build
+
+# TypeScript types of the API, from api/openapi.yaml.
+web-types: web/node_modules
+	$(WEB) run gen:api
+
+web-check: web/node_modules
+	$(WEB) run typecheck
+	$(WEB) run lint
+	$(WEB) run test
+
+# Vite with hot reload on :5173, against the server at FOREMAN_API (default http://127.0.0.1:8080).
+web-dev: web/node_modules
+	$(WEB) run dev
+
+# The real server binary in a real browser. Once per machine: cd web && pnpm exec playwright install chromium
+e2e: web build
+	$(WEB) run e2e

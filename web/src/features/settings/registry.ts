@@ -1,0 +1,44 @@
+import type { LucideIcon } from 'lucide-react'
+import { Activity, Info, KeyRound, ScrollText, ShieldCheck, Users } from 'lucide-react'
+import type { FileRouteTypes } from '@/routeTree.gen'
+import type { Permission } from '@/lib/session'
+
+export interface SettingsEntry {
+  id: string
+  to: Extract<FileRouteTypes['to'], `/settings/${string}`>
+  label: string
+  icon: LucideIcon
+  /** One short line for the list on phones and the command palette. */
+  description: string
+  group: SettingsGroup
+  /** Hidden unless the session holds this permission. Leave out for pages about the user's own account. */
+  perm?: Permission
+  /** Extra words the command palette matches. */
+  keywords?: string[]
+}
+
+/** Groups in the order they are shown. */
+export const SETTINGS_GROUPS = ['General', 'Access', 'System'] as const
+export type SettingsGroup = (typeof SETTINGS_GROUPS)[number]
+
+/**
+ * Every settings page. The sub-navigation, the list on phones and the command
+ * palette are made from it. To add a page, create
+ * src/routes/_app/settings.<id>.tsx and add a line here.
+ */
+export const settingsPages: SettingsEntry[] = [
+  { id: 'general', to: '/settings/general', label: 'General', icon: Info, group: 'General', description: 'Version, status and appearance', keywords: ['about', 'theme', 'dark', 'light', 'build'] },
+  { id: 'users', to: '/settings/users', label: 'Users & Access', icon: Users, group: 'Access', perm: 'users:manage', description: 'Who can sign in and what they may do', keywords: ['roles', 'accounts', 'admin', 'permissions'] },
+  {
+    id: 'authentication',
+    to: '/settings/authentication',
+    label: 'Authentication',
+    icon: ShieldCheck,
+    group: 'Access',
+    description: 'Your password, two-factor and sessions',
+    keywords: ['2fa', 'totp', 'mfa', 'recovery codes', 'sign-in', 'profile', 'account'],
+  },
+  { id: 'tokens', to: '/settings/tokens', label: 'API Tokens', icon: KeyRound, group: 'Access', description: 'Access for scripts and tools', keywords: ['bearer', 'terraform', 'automation'] },
+  { id: 'audit', to: '/settings/audit', label: 'Audit Logs', icon: ScrollText, group: 'System', perm: 'audit:read', description: 'Who did what, and when', keywords: ['history', 'events', 'security'] },
+  { id: 'health', to: '/settings/health', label: 'System Health', icon: Activity, group: 'System', perm: 'settings:read', description: 'Checks of the server', keywords: ['status', 'database', 'disk'] },
+]
