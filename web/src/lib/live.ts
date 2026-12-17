@@ -10,6 +10,9 @@ import { createWatch, watchStore, type ChangeEvent } from './watch'
  */
 const affected: Record<string, (id: string) => QueryKey[]> = {
   user: () => [['users']],
+  task: () => [['tasks']],
+  image: () => [['images']],
+  settings: () => [['settings']],
 }
 
 /** Every change also adds to the audit log. */

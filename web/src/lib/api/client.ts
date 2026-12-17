@@ -205,6 +205,13 @@ export interface Versioned<T> {
   etag: string
 }
 
+const callVersioned =
+  <M extends Method>(method: M) =>
+  async <P extends PathsWith<M>>(template: P, ...[o]: Args<P, M>): Promise<Versioned<ResponseOf<P, M>>> => {
+    const res = await raw(method, template, o)
+    return { etag: res.headers.get('ETag') ?? '', data: await decode<ResponseOf<P, M>>(res) }
+  }
+
 export const api = {
   get: call('get'),
   post: call('post'),
@@ -212,8 +219,8 @@ export const api = {
   patch: call('patch'),
   delete: call('delete'),
   /** Like get, with the entity tag an update has to name. */
-  getVersioned: async <P extends PathsWith<'get'>>(template: P, ...[o]: Args<P, 'get'>): Promise<Versioned<ResponseOf<P>>> => {
-    const res = await raw('get', template, o)
-    return { etag: res.headers.get('ETag') ?? '', data: await decode<ResponseOf<P>>(res) }
-  },
+  getVersioned: callVersioned('get'),
+  /** Like post and put, with the entity tag of the stored result. */
+  postVersioned: callVersioned('post'),
+  putVersioned: callVersioned('put'),
 }

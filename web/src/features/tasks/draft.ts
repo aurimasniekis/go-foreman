@@ -1,0 +1,178 @@
+import type { Task, TaskInput, TaskSpec } from '@/lib/api/types'
+
+/**
+ * A Draft is a task while it is being edited. Values that are typed as text
+ * (JSON Schemas, key=value lists, one-per-line lists) stay text until saved,
+ * so a half-typed value is not lost or reformatted.
+ */
+export interface Draft {
+  slug: string
+  enabled: boolean
+  note: string
+  spec: TaskSpec
+  text: {
+    inputSchema: string
+    resultSchema: string
+    labels: string
+    env: string
+    hosts: string
+    placementLabels: string
+    agents: string
+    required: string
+    otherTools: string
+  }
+  tools: string[]
+}
+
+/** Built-in tools offered as checkboxes; anything else is written as a rule. */
+export const COMMON_TOOLS = ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'Bash', 'WebFetch', 'WebSearch', 'TodoWrite', 'Task', 'NotebookEdit'] as const
+
+export const NEW_SPEC: TaskSpec = {
+  name: '',
+  prompt: '',
+  runtime: { name: 'claude-code' },
+  tools: { builtin: ['Read', 'Write', 'Edit', 'Glob', 'Grep'] },
+  result: { type: 'markdown' },
+}
+
+const json = (v: unknown) => (v === undefined || v === null ? '' : JSON.stringify(v, null, 2))
+const pairs = (m: Record<string, string> | undefined) =>
+  Object.entries(m ?? {})
+    .map(([k, v]) => `${k}=${v}`)
+    .join('\n')
+const lines = (l: readonly string[] | null | undefined) => (l ?? []).join('\n')
+
+export function toDraft(task?: Pick<Task, 'slug' | 'enabled' | 'spec'>): Draft {
+  const spec = structuredClone(task?.spec ?? NEW_SPEC)
+  const builtin = spec.tools?.builtin ?? []
+  return {
+    slug: task?.slug ?? '',
+    enabled: task?.enabled ?? true,
+    note: '',
+    spec,
+    text: {
+      inputSchema: json(spec.input_schema),
+      resultSchema: json(spec.result?.schema),
+      labels: pairs(spec.labels),
+      env: pairs(spec.container?.env),
+      hosts: lines(spec.container?.network?.hosts),
+      placementLabels: pairs(spec.placement?.labels),
+      agents: lines(spec.placement?.agents),
+      required: lines(spec.result?.required),
+      otherTools: lines(builtin.filter((t) => !(COMMON_TOOLS as readonly string[]).includes(t))),
+    },
+    tools: builtin.filter((t) => (COMMON_TOOLS as readonly string[]).includes(t)),
+  }
+}
+
+export type Errors = Record<string, string>
+
+function parseJSON(text: string, field: string, errors: Errors): unknown {
+  if (!text.trim()) return undefined
+  try {
+    return JSON.parse(text)
+  } catch (e) {
+    errors[field] = `Not valid JSON: ${(e as Error).message}`
+    return undefined
+  }
+}
+
+function parsePairs(text: string, field: string, errors: Errors): Record<string, string> | undefined {
+  const out: Record<string, string> = {}
+  text.split('\n').forEach((raw, i) => {
+    const line = raw.trim()
+    if (!line || line.startsWith('#')) return
+    const eq = line.indexOf('=')
+    if (eq <= 0) {
+      errors[field] ??= `Line ${i + 1}: write key=value`
+      return
+    }
+    out[line.slice(0, eq).trim()] = line.slice(eq + 1).trim()
+  })
+  return Object.keys(out).length ? out : undefined
+}
+
+const parseLines = (text: string) => {
+  const l = text
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean)
+  return l.length ? l : undefined
+}
+
+/** Drops empty strings, undefined values and objects left empty, so the stored document stays small. */
+export function prune<T>(v: T): T {
+  if (Array.isArray(v)) return v as T
+  if (v && typeof v === 'object') {
+    const out: Record<string, unknown> = {}
+    for (const [k, x] of Object.entries(v)) {
+      const p = prune(x)
+      if (p === undefined || p === '' || (p && typeof p === 'object' && !Array.isArray(p) && Object.keys(p).length === 0 && k !== 'input_schema' && k !== 'schema')) continue
+      out[k] = p
+    }
+    return out as T
+  }
+  return v
+}
+
+/** fromDraft builds what is sent to the server, or the fields that cannot be read. */
+export function fromDraft(d: Draft): { input: TaskInput; errors?: undefined } | { input?: undefined; errors: Errors } {
+  const errors: Errors = {}
+  const s = structuredClone(d.spec)
+  s.input_schema = parseJSON(d.text.inputSchema, 'text.inputSchema', errors)
+  s.labels = parsePairs(d.text.labels, 'text.labels', errors)
+  s.container = { ...s.container, env: parsePairs(d.text.env, 'text.env', errors), network: { ...s.container?.network, hosts: parseLines(d.text.hosts) } }
+  s.placement = { ...s.placement, labels: parsePairs(d.text.placementLabels, 'text.placementLabels', errors), agents: parseLines(d.text.agents) }
+  s.result = { ...s.result, schema: s.result?.type === 'json' ? parseJSON(d.text.resultSchema, 'text.resultSchema', errors) : undefined, required: parseLines(d.text.required) }
+  const tools = [...d.tools, ...(parseLines(d.text.otherTools) ?? [])]
+  s.tools = { ...s.tools, builtin: tools.length ? tools : undefined }
+  if (Object.keys(errors).length) return { errors }
+  return { input: { slug: d.slug.trim(), enabled: d.enabled, note: d.note.trim() || undefined, spec: prune(s) } }
+}
+
+/** Server field names that are edited as text under another name. */
+const aliases: [string, string][] = [
+  ['spec.input_schema', 'text.inputSchema'],
+  ['spec.result.schema', 'text.resultSchema'],
+  ['spec.result.required', 'text.required'],
+  ['spec.labels', 'text.labels'],
+  ['spec.container.env', 'text.env'],
+  ['spec.container.network.hosts', 'text.hosts'],
+  ['spec.placement.labels', 'text.placementLabels'],
+  ['spec.placement.agents', 'text.agents'],
+  ['spec.tools.builtin', 'text.otherTools'],
+]
+
+/** fieldFor maps a field the server named to the input that edits it. */
+export function fieldFor(server: string): string {
+  const f = server.replace(/^body\./, '')
+  for (const [from, to] of aliases) if (f === from || f.startsWith(from + '.') || f.startsWith(from + '[')) return to
+  return f.replace(/\[\d+\]$/, '')
+}
+
+export type TabId = 'general' | 'prompt' | 'agent' | 'tools' | 'results' | 'limits' | 'advanced'
+
+export const TABS: { id: TabId; label: string; fields: string[] }[] = [
+  { id: 'general', label: 'General', fields: ['slug', 'enabled', 'spec.name', 'spec.description', 'spec.icon', 'text.labels', 'note'] },
+  { id: 'prompt', label: 'Input & Prompt', fields: ['spec.prompt', 'spec.instructions', 'text.inputSchema'] },
+  { id: 'agent', label: 'Agent & Docker', fields: ['spec.runtime', 'spec.container', 'text.env', 'text.hosts'] },
+  { id: 'tools', label: 'Tools & MCP', fields: ['spec.tools', 'text.otherTools'] },
+  { id: 'results', label: 'Results', fields: ['spec.result', 'text.resultSchema', 'text.required'] },
+  { id: 'limits', label: 'Budgets & Limits', fields: ['spec.limits', 'spec.concurrency', 'spec.retry'] },
+  { id: 'advanced', label: 'Advanced', fields: ['spec.retention', 'spec.placement', 'text.placementLabels', 'text.agents'] },
+]
+
+export function tabOf(field: string): TabId | undefined {
+  return TABS.find((t) => t.fields.some((f) => field === f || field.startsWith(f + '.')))?.id
+}
+
+/** getIn and setIn read and replace a value at a dotted path, copying the objects on the way. */
+export function getIn(o: unknown, path: string): unknown {
+  return path.split('.').reduce<unknown>((v, k) => (v && typeof v === 'object' ? (v as Record<string, unknown>)[k] : undefined), o)
+}
+
+export function setIn<T>(o: T, path: string, value: unknown): T {
+  const [head, ...rest] = path.split('.')
+  const cur = (o ?? {}) as Record<string, unknown>
+  return { ...cur, [head!]: rest.length ? setIn(cur[head!], rest.join('.'), value) : value } as T
+}

@@ -36,3 +36,38 @@ export const tokensQuery = queryOptions({
   queryKey: ['tokens'],
   queryFn: ({ signal }) => request<ApiToken[]>('/auth/tokens', { signal }),
 })
+
+export const tasksQuery = queryOptions({
+  queryKey: ['tasks', 'list'],
+  queryFn: async ({ signal }) => (await api.get('/tasks', { signal })).items ?? [],
+})
+
+/** taskQuery reads a task by ID or slug, with the version an update has to name. */
+export const taskQuery = (key: string) =>
+  queryOptions({
+    queryKey: ['tasks', 'one', key],
+    queryFn: ({ signal }) => api.getVersioned('/tasks/{task}', { path: { task: key }, signal }),
+  })
+
+export const taskRevisionsQuery = (key: string) =>
+  queryOptions({
+    queryKey: ['tasks', 'revisions', key],
+    queryFn: async ({ signal }) => (await api.get('/tasks/{task}/revisions', { path: { task: key }, signal })).items ?? [],
+  })
+
+export const taskRevisionQuery = (key: string, revision: number) =>
+  queryOptions({
+    queryKey: ['tasks', 'revision', key, revision],
+    queryFn: ({ signal }) => api.get('/tasks/{task}/revisions/{revision}', { path: { task: key, revision }, signal }),
+    staleTime: Infinity,
+  })
+
+export const imagesQuery = queryOptions({
+  queryKey: ['images', 'list'],
+  queryFn: async ({ signal }) => (await api.get('/images', { signal })).items ?? [],
+})
+
+export const runSettingsQuery = queryOptions({ queryKey: ['settings', 'runs'], queryFn: ({ signal }) => api.get('/settings/runs', { signal }) })
+export const containerSettingsQuery = queryOptions({ queryKey: ['settings', 'containers'], queryFn: ({ signal }) => api.get('/settings/containers', { signal }) })
+export const retentionSettingsQuery = queryOptions({ queryKey: ['settings', 'retention'], queryFn: ({ signal }) => api.get('/settings/retention', { signal }) })
+export const generalSettingsQuery = queryOptions({ queryKey: ['settings', 'general'], queryFn: ({ signal }) => api.get('/settings/general', { signal }) })
