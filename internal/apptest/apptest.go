@@ -40,12 +40,16 @@ type Server struct {
 }
 
 // New starts a server on an empty data directory. It stops with the test.
-func New(tb testing.TB) *Server {
+// configure functions change the configuration before the server starts.
+func New(tb testing.TB, configure ...func(*config.Config)) *Server {
 	tb.Helper()
 	s := &Server{tb: tb, cfg: config.Config{
 		Data:      config.Data{Dir: tb.TempDir()},
 		Bootstrap: config.Bootstrap{Username: AdminName, Password: gxconfig.NewSecret(AdminPassword)},
 	}}
+	for _, c := range configure {
+		c(&s.cfg)
+	}
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if h := s.handler.Load(); h != nil {
 			(*h).ServeHTTP(w, r)

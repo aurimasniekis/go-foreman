@@ -178,17 +178,22 @@ func (a *App) wire(ctx context.Context, o Options) error {
 	if err != nil {
 		return err
 	}
-	a.auth, err = webapi.New(webapi.Config{
-		PublicURL: a.cfg.PublicURL(), Users: users, Sessions: a.sessions, RBAC: engine, Domain: identity.Domain,
-		RecoveryKey: recovery, Hasher: hasher, Tokens: tokens,
-	},
-		webapi.WithPrefix(httpapi.Prefix+"/auth"), webapi.WithIssuer("Foreman"), webapi.WithLogger(a.log),
+	sso, err := a.ssoOptions(users)
+	if err != nil {
+		return err
+	}
+	authOpts := append([]webapi.Option{
+		webapi.WithPrefix(httpapi.Prefix + "/auth"), webapi.WithIssuer("Foreman"), webapi.WithLogger(a.log),
 		webapi.WithRecorder(a.Store.Audit), webapi.WithSealer(a.Store.Keys.Sealer(store.KeyTOTP)),
 		webapi.WithThrottle(ratelimit.NewBackoff(sqlstore.Backoff(a.Store.DB))),
 		webapi.WithCookie(session.Cookie{Name: "foreman_session", Secure: strings.HasPrefix(a.cfg.PublicURL(), "https://"), MaxAge: sessionLifetime}),
 		webapi.WithClientIP(func(r *http.Request) netip.Addr { return httpmw.ClientIPFrom(r.Context()) }),
 		webapi.WithLoopbackAlias(true),
-	)
+	}, sso...)
+	a.auth, err = webapi.New(webapi.Config{
+		PublicURL: a.cfg.PublicURL(), Users: users, Sessions: a.sessions, RBAC: engine, Domain: identity.Domain,
+		RecoveryKey: recovery, Hasher: hasher, Tokens: tokens,
+	}, authOpts...)
 	if err != nil {
 		return err
 	}

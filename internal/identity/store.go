@@ -197,3 +197,69 @@ func (st *Store) LoadGrants(ctx context.Context) ([]rbac.Grant, error) {
 		return g, err
 	})
 }
+
+// LinkIdentity implements webapi.IdentityLinker.
+func (st *Store) LinkIdentity(ctx context.Context, userID, issuer, subject string) error {
+	return st.db.Tx(ctx, "user.link_identity", func(tx *sqlitedb.Tx) error {
+		var exists int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM users WHERE id = ?`, userID).Scan(&exists); err != nil {
+			return err
+		}
+		if exists == 0 {
+			return fmt.Errorf("user %s: %w", userID, webapi.ErrNotFound)
+		}
+		var holder string
+		err := tx.QueryRowContext(ctx, `SELECT user_id FROM user_identities WHERE issuer = ? AND subject = ?`, issuer, subject).Scan(&holder)
+		switch {
+		case err == nil && holder == userID:
+			return nil
+		case err == nil:
+			return webapi.ErrIdentityLinked
+		case !errors.Is(err, sql.ErrNoRows):
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO user_identities (issuer, subject, user_id, created_at) VALUES (?, ?, ?, ?)`,
+			issuer, subject, userID, tx.NowMillis())
+		return err
+	})
+}
+
+// UnlinkIdentity implements webapi.IdentityLinker. SQLite runs one write
+// transaction at a time, so the count and the removal cannot interleave with
+// another unlink.
+func (st *Store) UnlinkIdentity(ctx context.Context, userID, issuer, subject string) error {
+	return st.db.Tx(ctx, "user.unlink_identity", func(tx *sqlitedb.Tx) error {
+		var held int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM user_identities WHERE issuer = ? AND subject = ? AND user_id = ?`,
+			issuer, subject, userID).Scan(&held); err != nil || held == 0 {
+			return err
+		}
+		var hash string
+		var others int
+		if err := tx.QueryRowContext(ctx, `SELECT password_hash, (SELECT count(*) FROM user_identities WHERE user_id = users.id) - 1
+			FROM users WHERE id = ?`, userID).Scan(&hash, &others); err != nil {
+			return err
+		}
+		if hash == "" && others == 0 {
+			return webapi.ErrLastSignInMethod
+		}
+		_, err := tx.ExecContext(ctx, `DELETE FROM user_identities WHERE issuer = ? AND subject = ? AND user_id = ?`, issuer, subject, userID)
+		return err
+	})
+}
+
+// Identities implements webapi.IdentityLinker.
+func (st *Store) Identities(ctx context.Context, userID string) ([]webapi.Identity, error) {
+	rows, err := st.db.Read().QueryContext(ctx, `SELECT issuer, subject, created_at FROM user_identities WHERE user_id = ? ORDER BY created_at, issuer, subject`, userID)
+	out, err := store.Collect(rows, err, func(r *sql.Rows) (webapi.Identity, error) {
+		var id webapi.Identity
+		var at int64
+		err := r.Scan(&id.Issuer, &id.Subject, &at)
+		id.LinkedAt = time.UnixMilli(at)
+		return id, err
+	})
+	if out == nil {
+		out = []webapi.Identity{}
+	}
+	return out, err
+}
