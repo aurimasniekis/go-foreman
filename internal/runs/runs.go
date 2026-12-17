@@ -256,7 +256,7 @@ type Filter struct {
 	Before string   `query:"before" doc:"Cursor: the ID of the last run of the previous page"`
 	// FinishedAfter keeps runs that ended after the time.
 	FinishedAfter time.Time `query:"finished_after" doc:"Only runs that ended after this time, such as 2026-12-17T08:00:00Z"`
-	Limit  int      `query:"limit" minimum:"1" maximum:"200" default:"50"`
+	Limit         int       `query:"limit" minimum:"1" maximum:"200" default:"50"`
 }
 
 // Page is runs, newest first, and the cursor of the next page.
