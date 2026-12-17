@@ -31,7 +31,7 @@ import (
 // Names of what a run leaves in its state directory.
 const (
 	TranscriptFile = "transcript.jsonl"
-	RecordingDir   = "terminal"
+	RecordingDir   = runtime.TerminalDir
 )
 
 // ChildCommand is the runner's subcommand that Claude Code calls for hooks,
@@ -203,10 +203,23 @@ func (s *session) start(ctx context.Context, wg *sync.WaitGroup) (stop func(), e
 	}
 	s.path = s.claude.Transcript(config)
 
-	rec, err := recording.Open(filepath.Join(s.State, RecordingDir))
+	rec, err := recording.Open(filepath.Join(s.State, RecordingDir), recording.WithSegmentLimits(runtime.TerminalSegmentBytes, 0))
 	if err != nil {
 		return stop, fmt.Errorf("record the terminal: %w", err)
 	}
+	// The live view reads what reached the disk: flush often.
+	wg.Go(func() {
+		t := time.NewTicker(250 * time.Millisecond)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				_ = rec.Flush()
+			}
+		}
+	})
 	wg.Go(func() {
 		defer func() { _ = rec.Close() }()
 		if err := s.claude.Record(ctx, rec); err != nil && ctx.Err() == nil {

@@ -14,11 +14,13 @@ import (
 	"time"
 
 	"github.com/aurimasniekis/go-x/netpolicy"
+	"github.com/aurimasniekis/go-x/term/recording"
 
 	"github.com/aurimasniekis/go-foreman/internal/agent"
 	"github.com/aurimasniekis/go-foreman/internal/agentapi"
 	"github.com/aurimasniekis/go-foreman/internal/apptest"
 	"github.com/aurimasniekis/go-foreman/internal/fakeclaude"
+	"github.com/aurimasniekis/go-foreman/internal/httpapi"
 	"github.com/aurimasniekis/go-foreman/internal/runs"
 	"github.com/aurimasniekis/go-foreman/internal/sandbox"
 	"github.com/aurimasniekis/go-foreman/internal/spec"
@@ -155,6 +157,22 @@ func TestAgentEndToEnd(t *testing.T) {
 	if string(b) != "# Feed\n\n- one\n" {
 		t.Errorf("report: %q", b)
 	}
+	// Claude Code's screen was recorded in the container and shipped.
+	var screen httpapi.TerminalPage
+	admin.Want(http.StatusOK, "GET", "/api/v1/runs/"+run.ID+"/terminal/records", nil, &screen)
+	var output []byte
+	opened := false
+	for _, rec := range screen.Records {
+		opened = opened || rec.Kind == recording.KindOpen
+		if rec.Kind == recording.KindOutput {
+			output = append(output, rec.Data...)
+		}
+	}
+	if !opened || len(output) < 500 || screen.Live {
+		t.Errorf("the screen: open %v, %d bytes of output, live %v", opened, len(output), screen.Live)
+	}
+	t.Logf("screen: %d records, %d bytes of output", len(screen.Records), len(output))
+
 	// The agent removes the container once the run has ended.
 	for deadline := time.Now().Add(30 * time.Second); ; {
 		cs, err := d.List(ctx)

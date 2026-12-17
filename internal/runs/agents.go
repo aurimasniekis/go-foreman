@@ -419,13 +419,14 @@ func Price(ctx context.Context, q Querier, model string) (money.Price, bool, err
 // tried again while the task's retries allow it.
 func (s *Service) Finish(ctx context.Context, agentID, attemptID string, out spec.Outcome) (Run, error) {
 	var runID string
+	var number int64
 	var final event.RunState
 	err := s.st.Tx(ctx, "run.finish", func(tx *sqlitedb.Tx) error {
 		c, err := s.current(ctx, tx, agentID, attemptID)
 		if err != nil {
 			return err
 		}
-		runID = c.runID
+		runID, number = c.runID, c.number
 		var sp, pol string
 		if err := tx.QueryRowContext(ctx, `SELECT spec, policy FROM runs WHERE id = ?`, c.runID).Scan(&sp, &pol); err != nil {
 			return err
@@ -480,6 +481,7 @@ func (s *Service) Finish(ctx context.Context, agentID, attemptID string, out spe
 	if err != nil {
 		return Run{}, err
 	}
+	s.closeTerminal(runID, number)
 	s.appendServer(ctx, runID, final)
 	s.Wake.Publish("", struct{}{})
 	return Find(ctx, s.st.Read(), runID)
@@ -509,6 +511,7 @@ func (s *Service) retry(ctx context.Context, tx *sqlitedb.Tx, p spec.Policy, att
 // Sweep ends attempts whose agent stopped renewing their lease, and asks
 // agents to stop runs that are past their time.
 func (s *Service) Sweep(ctx context.Context) error {
+	s.closeEndedTerminals(ctx)
 	type lost struct {
 		attempt, run string
 		number       int64

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/aurimasniekis/go-x/apperr"
+	"github.com/aurimasniekis/go-x/term/recording"
 
 	"github.com/aurimasniekis/go-foreman/internal/agents"
 	"github.com/aurimasniekis/go-foreman/internal/broker"
@@ -32,6 +33,9 @@ const (
 	MaxJSON  = 16 << 20
 	MaxFile  = 2 << 30
 	MaxModel = 64 << 20
+	// MaxTerminal limits one batch of terminal records (base64 grows the
+	// runner's 2 MiB batches).
+	MaxTerminal = 4 << 20
 	// MaxMCP limits an MCP request of the runtime.
 	MaxMCP   = 4 << 20
 	longPoll = 25 * time.Second
@@ -72,6 +76,17 @@ type EventsResponse struct {
 	LastEvent int64 `json:"last_event"`
 }
 
+// TerminalRequest carries terminal records of an attempt, numbered by the
+// runtime's recorder.
+type TerminalRequest struct {
+	Records []recording.Record `json:"records"`
+}
+
+// TerminalResponse says up to which record the server has stored.
+type TerminalResponse struct {
+	Stored uint64 `json:"stored"`
+}
+
 // FinishRequest ends an attempt.
 type FinishRequest struct {
 	Outcome spec.Outcome `json:"outcome"`
@@ -102,6 +117,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST "+Prefix+"/sync", s.sync)
 	mux.HandleFunc("POST "+Prefix+"/attempts/{attempt}/progress", s.progress)
 	mux.HandleFunc("POST "+Prefix+"/attempts/{attempt}/events", s.events)
+	mux.HandleFunc("POST "+Prefix+"/attempts/{attempt}/terminal", s.terminal)
 	mux.HandleFunc("PUT "+Prefix+"/attempts/{attempt}/files/{category}/{name...}", s.file)
 	mux.HandleFunc("POST "+Prefix+"/attempts/{attempt}/finish", s.finish)
 	mux.HandleFunc(Prefix+"/attempts/{attempt}/llm/{path...}", s.llm)
@@ -245,6 +261,20 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply(w, http.StatusOK, EventsResponse{LastEvent: last})
+}
+
+func (s *Server) terminal(w http.ResponseWriter, r *http.Request) {
+	var req TerminalRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, MaxTerminal)).Decode(&req); err != nil {
+		problem(w, apperr.New(apperr.CodeInvalid, "the body is not valid JSON: %v", err))
+		return
+	}
+	stored, err := s.Runs.AddTerminal(r.Context(), agentOf(r).ID, r.PathValue("attempt"), req.Records)
+	if err != nil {
+		s.fail(w, r, "store terminal records", err)
+		return
+	}
+	reply(w, http.StatusOK, TerminalResponse{Stored: stored})
 }
 
 func (s *Server) file(w http.ResponseWriter, r *http.Request) {

@@ -11,6 +11,8 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/aurimasniekis/go-x/term/recording"
+
 	"github.com/aurimasniekis/go-foreman/internal/event"
 	"github.com/aurimasniekis/go-foreman/internal/runs"
 	"github.com/aurimasniekis/go-foreman/internal/spec"
@@ -104,6 +106,12 @@ func (c *Client) Progress(ctx context.Context, attemptID string, req ProgressReq
 func (c *Client) Events(ctx context.Context, attemptID string, events []event.Event) (int64, error) {
 	var out EventsResponse
 	return out.LastEvent, c.post(ctx, attempt(attemptID)+"/events", EventsRequest{Events: events}, &out)
+}
+
+// Terminal ships terminal records and returns how far the server stored them.
+func (c *Client) Terminal(ctx context.Context, attemptID string, recs []recording.Record) (uint64, error) {
+	var out TerminalResponse
+	return out.Stored, c.post(ctx, attempt(attemptID)+"/terminal", TerminalRequest{Records: recs}, &out)
 }
 
 // Upload sends a file of an attempt.

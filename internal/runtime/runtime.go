@@ -10,6 +10,14 @@ import (
 	"github.com/aurimasniekis/go-foreman/internal/spec"
 )
 
+// TerminalDir is where, under the state directory, a runtime records its
+// terminal (a go-x term/recording directory) for the live view and replay.
+const TerminalDir = "terminal"
+
+// TerminalSegmentBytes keeps recording segments small, so the runner reads
+// only the newest when it is asked for what is new.
+const TerminalSegmentBytes = 1 << 20
+
 // Runtime runs one attempt with an AI program.
 type Runtime interface {
 	// Name is the value of spec.Runtime.Name.

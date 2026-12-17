@@ -476,6 +476,39 @@ components:
         input:
           description: Input matching the task's input schema
       type: object
+    HttpapiTerminalPage:
+      additionalProperties: false
+      properties:
+        attempt:
+          format: int64
+          type: integer
+        gaps:
+          format: int64
+          type: integer
+        last_seq:
+          format: int64
+          minimum: 0
+          type: integer
+        live:
+          description: The attempt may still add records
+          type: boolean
+        more:
+          description: More records follow; ask again with after=last_seq
+          type: boolean
+        records:
+          items:
+            $ref: "#/components/schemas/RecordingRecord"
+          type:
+            - array
+            - "null"
+      required:
+        - attempt
+        - records
+        - last_seq
+        - more
+        - live
+        - gaps
+      type: object
     HttpapiUserBody:
       additionalProperties: false
       properties:
@@ -857,6 +890,45 @@ components:
         - title
         - status
         - code
+      type: object
+    RecordingRecord:
+      additionalProperties: false
+      properties:
+        cols:
+          format: int64
+          type: integer
+        d:
+          contentEncoding: base64
+          type: string
+        exit_code:
+          format: int64
+          type: integer
+        k:
+          type: string
+        label:
+          type: string
+        meta:
+          additionalProperties:
+            type: string
+          type: object
+        reason:
+          type: string
+        rows:
+          format: int64
+          type: integer
+        seq:
+          format: int64
+          minimum: 0
+          type: integer
+        t:
+          format: int64
+          type: integer
+        why:
+          type: string
+      required:
+        - seq
+        - t
+        - k
       type: object
     RunsArtifact:
       additionalProperties: false
@@ -3168,6 +3240,58 @@ paths:
         - Runs
       x-mcp-class: write
       x-mcp-permission: tasks:run
+  /runs/{run}/terminal/records:
+    get:
+      description: |-
+        The terminal output of an attempt, in pages of records, for replay. Output is base64. GET /runs/{run}/terminal/stream follows it live, and /runs/{run}/terminal.cast downloads it for asciinema.
+
+        Requires `runs:sensitive`.
+      operationId: list-terminal-records
+      parameters:
+        - in: path
+          name: run
+          required: true
+          schema:
+            type: string
+        - description: "The attempt's number; 0: the latest"
+          explode: false
+          in: query
+          name: attempt
+          schema:
+            description: "The attempt's number; 0: the latest"
+            format: int64
+            minimum: 0
+            type: integer
+        - description: Records after this sequence number
+          explode: false
+          in: query
+          name: after
+          schema:
+            description: Records after this sequence number
+            format: int64
+            minimum: 0
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HttpapiTerminalPage"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Read a run's screen recording
+      tags:
+        - Runs
+      x-mcp-class: read
+      x-mcp-permission: runs:sensitive
   /settings/containers:
     get:
       description: Requires `settings:read`.

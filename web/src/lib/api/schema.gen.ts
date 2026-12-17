@@ -442,6 +442,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/runs/{run}/terminal/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a run's screen recording
+         * @description The terminal output of an attempt, in pages of records, for replay. Output is base64. GET /runs/{run}/terminal/stream follows it live, and /runs/{run}/terminal.cast downloads it for asciinema.
+         *
+         *     Requires `runs:sensitive`.
+         */
+        get: operations["list-terminal-records"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/settings/containers": {
         parameters: {
             query?: never;
@@ -1213,6 +1235,19 @@ export interface components {
             /** @description Input matching the task's input schema */
             input?: unknown;
         };
+        HttpapiTerminalPage: {
+            /** Format: int64 */
+            attempt: number;
+            /** Format: int64 */
+            gaps: number;
+            /** Format: int64 */
+            last_seq: number;
+            /** @description The attempt may still add records */
+            live: boolean;
+            /** @description More records follow; ask again with after=last_seq */
+            more: boolean;
+            records: components["schemas"]["RecordingRecord"][] | null;
+        };
         HttpapiUserBody: {
             disabled?: boolean;
             display_name?: string;
@@ -1341,6 +1376,26 @@ export interface components {
             title: string;
             /** @description URI identifying the problem type */
             type: string;
+        };
+        RecordingRecord: {
+            /** Format: int64 */
+            cols?: number;
+            d?: string;
+            /** Format: int64 */
+            exit_code?: number;
+            k: string;
+            label?: string;
+            meta?: {
+                [key: string]: string;
+            };
+            reason?: string;
+            /** Format: int64 */
+            rows?: number;
+            /** Format: int64 */
+            seq: number;
+            /** Format: int64 */
+            t: number;
+            why?: string;
         };
         RunsArtifact: {
             attempt_id: string;
@@ -2861,6 +2916,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunsRun"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "list-terminal-records": {
+        parameters: {
+            query?: {
+                /** @description The attempt's number; 0: the latest */
+                attempt?: number;
+                /** @description Records after this sequence number */
+                after?: number;
+            };
+            header?: never;
+            path: {
+                run: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HttpapiTerminalPage"];
                 };
             };
             /** @description Error */

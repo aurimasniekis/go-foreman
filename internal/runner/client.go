@@ -57,6 +57,17 @@ func (c *Client) do(ctx context.Context, method, path string, in any, header htt
 	return res, nil
 }
 
+// Terminal returns the terminal records after a sequence number.
+func (c *Client) Terminal(ctx context.Context, after uint64) (Terminal, error) {
+	res, err := c.do(ctx, http.MethodGet, "terminal?after="+strconv.FormatUint(after, 10), nil, nil)
+	if err != nil {
+		return Terminal{}, err
+	}
+	defer func() { _ = res.Body.Close() }()
+	var t Terminal
+	return t, json.NewDecoder(res.Body).Decode(&t)
+}
+
 // Error is a refusal by the runner.
 type Error struct {
 	Status  int

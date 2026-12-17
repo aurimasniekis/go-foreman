@@ -173,6 +173,10 @@ type worker struct {
 	// still be cleaning up.
 	ended atomic.Bool
 	log   *slog.Logger
+	// shipMu serializes shipping the terminal; shipped is the last record
+	// the server stored.
+	shipMu  sync.Mutex
+	shipped uint64
 }
 
 func (w *worker) requestStop(o spec.Outcome) {
@@ -272,11 +276,17 @@ func (w *worker) execute(ctx context.Context) (spec.Outcome, error) {
 	rctx, stopRelay := context.WithCancel(ctx)
 	defer stopRelay()
 	go w.watch(rctx, c)
+	go w.shipTerminal(rctx, c)
 	if err := w.relay(rctx, c); err != nil {
 		if agentapi.Superseded(err) || ctx.Err() != nil {
 			return spec.Outcome{}, errors.Join(err, ctx.Err())
 		}
 		return w.died(ctx, err), nil
+	}
+	stopRelay()
+	// The end of the screen, before the attempt finishes.
+	if err := w.sendTerminal(ctx, c); err != nil {
+		w.log.Warn("ship the end of the terminal", "error", err)
 	}
 	status, err := c.Status(ctx)
 	if err != nil || status.Outcome == nil {
@@ -460,6 +470,47 @@ func logType(name string) string {
 		return "text/plain; charset=utf-8"
 	}
 	return "application/octet-stream"
+}
+
+// shipTerminal sends the terminal's new records to the server twice a
+// second, for the live view, until ctx ends.
+func (w *worker) shipTerminal(ctx context.Context, c *runner.Client) {
+	t := time.NewTicker(500 * time.Millisecond)
+	defer t.Stop()
+	for {
+		if err := w.sendTerminal(ctx, c); err != nil && ctx.Err() == nil {
+			w.log.Debug("ship the terminal", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// sendTerminal sends what the server does not have yet.
+func (w *worker) sendTerminal(ctx context.Context, c *runner.Client) error {
+	w.shipMu.Lock()
+	defer w.shipMu.Unlock()
+	for range 64 {
+		batch, err := c.Terminal(ctx, w.shipped)
+		if err != nil || len(batch.Records) == 0 {
+			return err
+		}
+		stored, err := w.agent.Server.Terminal(ctx, w.as.AttemptID, batch.Records)
+		if err != nil {
+			return err
+		}
+		if stored <= w.shipped {
+			return nil // nothing more was stored; try again later
+		}
+		w.shipped = stored
+		if !batch.More {
+			return nil
+		}
+	}
+	return nil
 }
 
 // slugRE is the form of an MCP server's slug.

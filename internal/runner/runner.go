@@ -206,6 +206,7 @@ func (r *Runner) control(ctx context.Context, redactor *redact.Redactor) http.Ha
 		writeJSON(w, http.StatusAccepted, r.Status())
 	})
 	mux.HandleFunc("GET /v1/events", r.events)
+	mux.HandleFunc("GET /v1/terminal", r.terminalHandler())
 	mux.HandleFunc("GET /v1/files/{name...}", func(w http.ResponseWriter, q *http.Request) {
 		r.mu.Lock()
 		results := r.results

@@ -144,6 +144,7 @@ type Service struct {
 	Lease time.Duration
 
 	locks sync.Map // run ID → *sync.Mutex for its event file
+	term  terminals
 	now   func() time.Time
 }
 
