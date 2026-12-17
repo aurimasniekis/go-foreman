@@ -59,9 +59,7 @@ export function rewriteDocLink(href: string): string | undefined {
 
   if (/^(?:\.\.\/)*SECURITY\.md$/.test(path)) return '/operators/security-model' + hash;
   if (/^(?:\.\.\/)*CHANGELOG\.md$/.test(path)) return '/development/changelog' + hash;
-  if (/^(?:\.\.\/)*README\.md$/.test(path)) {
-    return hash === '#known-limits' ? '/reference/limits' : repo + '/blob/main/README.md' + hash;
-  }
+  if (/^(?:\.\.\/)*README\.md$/.test(path)) return repo + '/blob/main/README.md' + hash;
   // The generated example configuration is shown whole on the configuration keys page; the OpenAPI document becomes
   // the HTTP API page.
   if (/^(?:\.\.\/)*(?:docs\/)?reference\/foreman\.example\.yaml$/.test(path)) return '/reference/configuration' + hash;
@@ -209,7 +207,6 @@ export default withMermaid(
             { text: 'Admin MCP tools', link: '/reference/mcp-tools' },
             { text: 'Configuration keys', link: '/reference/configuration' },
             { text: 'Events and webhooks', link: '/reference/events' },
-            { text: 'Known limits', link: '/reference/limits' },
           ],
         },
         {

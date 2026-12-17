@@ -14,8 +14,7 @@
   <a href="https://aurimasniekis.github.io/go-foreman/">Documentation</a> ·
   <a href="docs/guides/try-locally.md">Try it locally</a> ·
   <a href="docs/guides/install.md">Install</a> ·
-  <a href="docs/terraform.md">Terraform</a> ·
-  <a href="#known-limits">Known limits</a>
+  <a href="docs/terraform.md">Terraform</a>
 </p>
 
 <img src="site/public/screenshots/home.png" alt="Home: two runs at work, a run that used up its token budget under Needs attention, the execution agents, the next scheduled start and the runs and cost of the last 14 days">
@@ -118,40 +117,6 @@ The guides live in [`docs/guides/`](docs/guides/) and are published with the gen
 MCP tools, configuration keys) at <https://aurimasniekis.github.io/go-foreman/>. The site is built from
 [`site/`](site/) with VitePress: `make site`. How Foreman is built and why is in
 [docs/architecture.md](docs/architecture.md).
-
-<!-- #region known-limits -->
-## Known limits
-
-Not verified:
-
-- **Live runs are tried by hand, not tested automatically.** Runs with a Claude subscription token have been used
-  against Anthropic's API. The automated tests and the demo run the real Claude Code against `internal/fakeclaude`, a
-  scripted stand-in for the Messages API, and API keys through the broker have only run against it.
-- **Single sign-on** is tested against a stub OpenID Connect provider, not against Okta, Entra ID or Google.
-  **Pulse** is tested against an embedded NATS server, not a Pulse deployment.
-- Phone layouts are tested in a 390 px browser window; the installed app has not been tried on a phone.
-- The three concept screenshots for the web app never arrived; its layouts follow the written description and Orbit's
-  design.
-
-By design, or not done yet:
-
-- Claude Code is the only runtime, and it always runs interactively.
-- A run is at least once, not exactly once: a retried attempt may repeat outside effects of the first.
-- A Claude subscription token (`oauth_token`) can be read by code in the run. Its token and turn budgets are checked
-  after each message rather than before each request, and its cost budget is not enforced: its cost is only recorded,
-  at API prices. Prefer API keys. With an API key, requests already in
-  flight can take a run slightly past its budget.
-- Webhook and Pulse deliveries are at least once with repeats recognised by an ID; a sender that retries without a
-  delivery ID header starts a second run.
-- Nothing checks that the server, the agents and the run image are of the same release.
-- An agent on macOS cannot download Claude Code yet: go-x `claude/dist` v0.1.0 fails to install there. Agents on Linux
-  are not affected; on macOS, use an image with Claude Code (`make image-claude`) and the **image's** setting.
-- One installation is one team: roles, but no tenants. The server is a single process on SQLite.
-- A task that keeps memory or storage runs one run at a time.
-- Costs are estimates at the prices Foreman ships with or that an administrator set, not a bill.
-- **The demo:** run one demo per Docker engine. Its agent is always named `demo` and removes containers with that name
-  that its own server does not know, so two demos on one engine remove each other's containers.
-<!-- #endregion known-limits -->
 
 ## Development
 

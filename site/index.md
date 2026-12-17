@@ -15,9 +15,6 @@ hero:
     - theme: alt
       text: What is Foreman?
       link: /guide/what-is-foreman
-    - theme: alt
-      text: Known limits
-      link: /reference/limits
 
 features:
   - title: The real Claude Code, interactive

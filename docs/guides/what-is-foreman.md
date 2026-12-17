@@ -76,4 +76,3 @@ web app does is in the [HTTP API](../../api/openapi.yaml), the [admin MCP server
   that costs nothing.
 - [The web app](web-app.md), page by page.
 - [Install](install.md) it for real.
-- [Known limits](../../README.md#known-limits): what has not been run or verified yet.

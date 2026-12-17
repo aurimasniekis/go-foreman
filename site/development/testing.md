@@ -54,8 +54,6 @@ are current, the web app's checks and build, the Playwright tests at three sizes
 smoke test. The tests in real containers run on `main` and by hand. `release.yaml` builds a release for a version tag,
 and `pages.yaml` publishes this site.
 
-None of these workflows has run on GitHub yet ([known limits](/reference/limits)).
-
 ## Generated files
 
 Committed, regenerated with `make gen`, and checked by CI:
