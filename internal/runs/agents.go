@@ -186,12 +186,24 @@ func (s *Service) claim(ctx context.Context, tx *sqlitedb.Tx, a Agent, creds Cre
 	if err != nil {
 		return nil, err
 	}
+	others, err := s.peers(ctx, tx, a.ID, now)
+	if err != nil {
+		return nil, err
+	}
 	var got []string
 	for _, q := range waiting {
 		if len(got) == room {
 			break
 		}
 		if !fits(a, q.policy.Placement) {
+			continue
+		}
+		// Work spreads: a run is left to an online agent that fits it and is
+		// less busy, which takes it at its own sync.
+		load := float64(mine+len(got)) / float64(a.MaxRuns)
+		if slices.ContainsFunc(others, func(o peer) bool {
+			return o.running < o.MaxRuns && float64(o.running)/float64(o.MaxRuns) < load && fits(o.Agent, q.policy.Placement)
+		}) {
 			continue
 		}
 		limit := q.policy.Concurrency.MaxRuns
@@ -240,6 +252,96 @@ func (s *Service) claim(ctx context.Context, tx *sqlitedb.Tx, a Agent, creds Cre
 		got = append(got, q.id)
 	}
 	return got, nil
+}
+
+// explainPlacement says why a queued run waits when agents are online but
+// none of them fits its placement, and takes the message back once one does.
+func (s *Service) explainPlacement(ctx context.Context, tx *sqlitedb.Tx, now int64) error {
+	rows, err := tx.QueryContext(ctx, `SELECT id, reason, json_extract(policy, '$.placement') FROM runs
+		WHERE state = ? AND available_at <= ? AND reason IN ('', ?) AND json_extract(policy, '$.placement') IS NOT NULL LIMIT 500`,
+		StateQueued, now, ReasonNoAgent)
+	type waiting struct {
+		id, reason string
+		placement  spec.Placement
+	}
+	list, err := store.Collect(rows, err, func(r *sql.Rows) (waiting, error) {
+		var w waiting
+		var p string
+		if err := r.Scan(&w.id, &w.reason, &p); err != nil {
+			return w, err
+		}
+		return w, json.Unmarshal([]byte(p), &w.placement)
+	})
+	if err != nil || len(list) == 0 {
+		return err
+	}
+	agents, err := s.peers(ctx, tx, "", now)
+	if err != nil {
+		return err
+	}
+	for _, w := range list {
+		fit := slices.ContainsFunc(agents, func(o peer) bool { return fits(o.Agent, w.placement) })
+		var changed bool
+		switch {
+		case !fit && w.reason == "":
+			changed, err = store.Changed(ctx, tx, `UPDATE runs SET reason = ?, message = ? WHERE id = ? AND state = ?`, ReasonNoAgent,
+				"No online execution agent fits the task's placement, which asks for "+placementText(w.placement)+". Change the task's placement or an agent's labels, or start a matching agent.",
+				w.id, StateQueued)
+		case fit && w.reason == ReasonNoAgent:
+			changed, err = store.Changed(ctx, tx, `UPDATE runs SET reason = '', message = '' WHERE id = ? AND state = ?`, w.id, StateQueued)
+		}
+		if err != nil {
+			return err
+		}
+		if changed {
+			if err := s.st.Notify(ctx, tx, store.Change{Kind: "run", Action: "update", ID: w.id}); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// peer is another agent that takes runs, and how many it has.
+type peer struct {
+	Agent
+	running int
+}
+
+// online is how recently an agent must have synced to count as online.
+const online = time.Minute
+
+// peers lists the other agents that are online and take new runs.
+func (s *Service) peers(ctx context.Context, tx *sqlitedb.Tx, self string, now int64) ([]peer, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT a.id, a.name, a.labels, a.max_runs,
+		(SELECT COUNT(*) FROM runs r WHERE r.agent_id = a.id AND r.state IN (?, ?, ?, ?, ?))
+		FROM agents a WHERE a.enabled = 1 AND a.draining = 0 AND a.last_seen_at > ? AND a.id <> ?`,
+		StateAssigned, StatePreparing, StateStarting, StateRunning, StateFinalizing, now-online.Milliseconds(), self)
+	return store.Collect(rows, err, func(r *sql.Rows) (peer, error) {
+		var p peer
+		var labels string
+		if err := r.Scan(&p.ID, &p.Name, &labels, &p.MaxRuns, &p.running); err != nil {
+			return p, err
+		}
+		p.Accepting = true
+		return p, json.Unmarshal([]byte(labels), &p.Labels)
+	})
+}
+
+// placementText says what a placement asks for, for a waiting run's message.
+func placementText(p spec.Placement) string {
+	var parts []string
+	if len(p.Agents) > 0 {
+		parts = append(parts, "one of the agents "+strings.Join(p.Agents, ", "))
+	}
+	if len(p.Labels) > 0 {
+		var ls []string
+		for _, k := range slices.Sorted(maps.Keys(p.Labels)) {
+			ls = append(ls, k+"="+p.Labels[k])
+		}
+		parts = append(parts, "the labels "+strings.Join(ls, ", "))
+	}
+	return strings.Join(parts, " and ")
 }
 
 // fits reports whether an agent may take runs placed with p.
@@ -589,6 +691,8 @@ func (s *Service) Sweep(ctx context.Context) error {
 					return err
 				}
 			}
+		} else if err := s.explainPlacement(ctx, tx, now); err != nil {
+			return err
 		}
 		// A run past its time limit and a grace period is stopped by the
 		// server, in case the runner's own clock failed.
