@@ -160,4 +160,8 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
+      # The unit tests run here too, beside containers that keep the runner
+      # busy; the go job holds them to go-x's 100 ms write-lock limit.
       - run: make test-docker
+        env:
+          SQLITETEST_TX_MAX: 500ms
