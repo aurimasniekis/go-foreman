@@ -18,14 +18,17 @@ Order of work and its state. A box is ticked only when the item works and its te
 - [x] `foreman serve`: config, logging, SQLite, migrations, health, graceful stop
 - [x] Sign-in API: password, TOTP, sessions, API tokens, roles, first administrator, audit log
 - [x] API: operations with permissions, OpenAPI, live changes
-- [ ] Generated TypeScript types
-- [ ] Web shell from Orbit: Home, Runs, Tasks, Settings
+- [x] Generated TypeScript types
+- [x] Web shell from Orbit: sign-in, shell, account and system settings, browser tests at three sizes
+- [x] Installable PWA: manifest, icons, Workbox service worker, update prompt
+- [x] `make demo` / `make demo-dev`: the server with example data, alone or behind Vite
 
 ## Phase 2: first complete run (milestone)
 
 - [x] Event model and transcript normalizer, with recorded transcripts as fixtures
-- [ ] `foreman-runner`: session, hooks, result tools, journal, deadlines
-- [ ] Reference image `foreman-claude`
+- [x] `foreman-runner`: session, hooks, result tools, journal, deadlines
+- [x] Reference image `foreman-claude`
+- [x] Task document, JSON Schema checks, prompt templates, revisions, run resolution, harness
 - [ ] `foreman-agent`: enrol, sync, containers, relay, reconcile
 - [ ] Server: tasks, runs, queue, leases, provider broker for API keys
 - [ ] UI: create a task, run it, watch it live, reopen it later
@@ -63,6 +66,8 @@ Order of work and its state. A box is ticked only when the item works and its te
 
 - [ ] Link with tasks, triggers, MCP servers, credentials, pools, images, settings
 - [ ] `linktest` conformance, then a real `terraform apply`, drift and import
+
+- [ ] Admin MCP server at `/mcp`: every API operation as a tool through go-x `mcpserver`, with the caller's API token, so permissions, validation and audit are the API's own
 
 ## Phase 8: polish
 
