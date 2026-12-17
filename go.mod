@@ -4,16 +4,16 @@ go 1.27.5
 
 require (
 	github.com/aurimasniekis/go-pulse v0.2.2
-	github.com/aurimasniekis/go-x/apperr v0.2.1
+	github.com/aurimasniekis/go-x/apperr v0.3.0
 	github.com/aurimasniekis/go-x/audit v0.3.0
-	github.com/aurimasniekis/go-x/auditchain v0.2.0
+	github.com/aurimasniekis/go-x/auditchain v0.3.0
 	github.com/aurimasniekis/go-x/auth/oidc v0.2.0
 	github.com/aurimasniekis/go-x/auth/password v0.1.1
 	github.com/aurimasniekis/go-x/auth/rbac v0.1.0
 	github.com/aurimasniekis/go-x/auth/session v0.4.0
-	github.com/aurimasniekis/go-x/auth/sqlstore v0.2.0
-	github.com/aurimasniekis/go-x/auth/token v0.4.0
-	github.com/aurimasniekis/go-x/auth/webapi v0.2.2
+	github.com/aurimasniekis/go-x/auth/sqlstore v0.3.0
+	github.com/aurimasniekis/go-x/auth/token v0.5.0
+	github.com/aurimasniekis/go-x/auth/webapi v0.3.0
 	github.com/aurimasniekis/go-x/buildinfo v0.1.0
 	github.com/aurimasniekis/go-x/changefeed v0.2.0
 	github.com/aurimasniekis/go-x/claude/dist v0.1.0
@@ -28,7 +28,7 @@ require (
 	github.com/aurimasniekis/go-x/herdr/core v0.4.0
 	github.com/aurimasniekis/go-x/httpmw v0.2.0
 	github.com/aurimasniekis/go-x/httpserver v0.2.0
-	github.com/aurimasniekis/go-x/humakit v0.1.0
+	github.com/aurimasniekis/go-x/humakit v0.2.0
 	github.com/aurimasniekis/go-x/jobs v0.2.0
 	github.com/aurimasniekis/go-x/keyring v0.2.0
 	github.com/aurimasniekis/go-x/llm/core v0.1.0
@@ -41,7 +41,7 @@ require (
 	github.com/aurimasniekis/go-x/pubsub v0.1.0
 	github.com/aurimasniekis/go-x/ratelimit v0.3.0
 	github.com/aurimasniekis/go-x/redact v0.1.2
-	github.com/aurimasniekis/go-x/spa v0.2.0
+	github.com/aurimasniekis/go-x/spa v0.2.1
 	github.com/aurimasniekis/go-x/sqlitedb v0.3.0
 	github.com/aurimasniekis/go-x/sqlkeystore v0.2.0
 	github.com/aurimasniekis/go-x/sqlmigrate v0.3.0
@@ -68,10 +68,10 @@ require (
 	github.com/Microsoft/go-winio v0.6.2 // indirect
 	github.com/antithesishq/antithesis-sdk-go v0.9.0-default-no-op // indirect
 	github.com/aurimasniekis/go-x/auth/otp v0.2.0 // indirect
-	github.com/aurimasniekis/go-x/backoff v0.1.0 // indirect
-	github.com/aurimasniekis/go-x/claude/dialog v0.1.0 // indirect
-	github.com/aurimasniekis/go-x/clock v0.1.0 // indirect
-	github.com/aurimasniekis/go-x/hostexec v0.2.0 // indirect
+	github.com/aurimasniekis/go-x/backoff v0.2.0 // indirect
+	github.com/aurimasniekis/go-x/claude/dialog v0.1.1 // indirect
+	github.com/aurimasniekis/go-x/clock v0.1.1 // indirect
+	github.com/aurimasniekis/go-x/hostexec v0.3.0 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/bmatcuk/doublestar/v4 v4.6.1 // indirect
 	github.com/casbin/casbin/v2 v2.135.0 // indirect

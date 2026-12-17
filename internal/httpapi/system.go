@@ -2,8 +2,8 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -35,50 +35,25 @@ type auditQuery struct {
 	Until      time.Time `query:"until"`
 }
 
-// auditPage returns the newest events before the cursor. The log pages by time
-// only, so the query includes the cursor's own microsecond and what was
-// already shown is dropped by sequence number.
+// auditPage returns a page of the newest events, after the cursor.
 func auditPage(ctx context.Context, log *auditchain.Store, in *auditQuery) (humakit.Page[AuditEvent], error) {
-	var page humakit.Page[AuditEvent]
-	key, id, err := in.After()
+	page := humakit.Page[AuditEvent]{Items: []AuditEvent{}}
+	got, err := log.List(ctx, auditchain.ListOptions{
+		Action: in.Action, ActorID: in.ActorID, TargetKind: in.TargetKind, TargetID: in.TargetID,
+		Outcome: audit.Outcome(in.Outcome), Since: in.Since, Until: in.Until,
+		Limit: in.Size(), Cursor: in.Cursor,
+	})
+	if errors.Is(err, auditchain.ErrInvalidCursor) {
+		return page, apperr.New(apperr.CodeInvalid, "the cursor is not valid")
+	}
 	if err != nil {
 		return page, err
 	}
-	f := auditchain.Filter{
-		Action: in.Action, ActorID: in.ActorID, TargetKind: in.TargetKind, TargetID: in.TargetID,
-		Outcome: audit.Outcome(in.Outcome), Since: in.Since, Until: in.Until, Newest: true,
+	for _, r := range got.Records {
+		page.Items = append(page.Items, AuditEvent{Seq: r.Seq, Event: r.Event})
 	}
-	before := int64(0)
-	if id != "" {
-		us, err1 := strconv.ParseInt(key, 10, 64)
-		seq, err2 := strconv.ParseInt(id, 10, 64)
-		if err1 != nil || err2 != nil {
-			return page, apperr.New(apperr.CodeInvalid, "the cursor is not valid")
-		}
-		before, f.Until = seq, time.UnixMicro(us+1)
-	}
-	rows := []AuditEvent{}
-	for f.Limit = 2*in.Size() + 2; ; f.Limit *= 2 {
-		recs, err := log.Query(ctx, f)
-		if err != nil {
-			return page, err
-		}
-		rows = rows[:0]
-		for _, r := range recs {
-			if before == 0 || r.Seq < before {
-				rows = append(rows, AuditEvent{Seq: r.Seq, Event: r.Event})
-			}
-		}
-		if len(rows) > in.Size() || len(recs) < f.Limit || f.Limit >= auditchain.MaxQueryLimit {
-			break
-		}
-	}
-	if len(rows) > in.Size()+1 {
-		rows = rows[:in.Size()+1]
-	}
-	return humakit.Paginate(rows, in.Size(), func(e AuditEvent) (string, string) {
-		return strconv.FormatInt(e.Time.UnixMicro(), 10), strconv.FormatInt(e.Seq, 10)
-	}), nil
+	page.NextCursor = got.NextCursor
+	return page, nil
 }
 
 // AddSystem declares version, health and audit log.

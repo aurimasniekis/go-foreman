@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { linkErrorText, linkNext, markLinking, safeNext, ssoErrorText, ssoHref, stepFor, takeLinking } from './signin'
+import { linkErrorText, linkNext, safeNext, ssoErrorText, ssoHref, stepFor } from './signin'
 
 describe('safeNext', () => {
   it.each(['/', '/runs?status=failed&page=2', '/tasks/parse-feed/runs/11#output', '/settings/users'])('keeps %s', (p) => expect(safeNext(p)).toBe(p))
@@ -41,15 +41,4 @@ it('explains every flag the server sends', () => {
 it('comes back to the account page after linking', () => {
   expect(linkNext('corp')).toBe('/settings/authentication?linked=corp')
   expect(safeNext(linkNext('corp'))).toBe(linkNext('corp'))
-})
-
-it('remembers a link this tab started, once and for a while', () => {
-  expect(takeLinking()).toBeUndefined()
-  markLinking('corp', 1_000)
-  expect(takeLinking(2_000)).toBe('corp')
-  expect(takeLinking(2_000)).toBeUndefined()
-  markLinking('corp', 1_000)
-  expect(takeLinking(1_000 + 16 * 60_000)).toBeUndefined()
-  sessionStorage.setItem('foreman.sso-link', '{not json')
-  expect(takeLinking()).toBeUndefined()
 })

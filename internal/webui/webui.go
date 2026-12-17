@@ -4,18 +4,11 @@ package webui
 import (
 	"embed"
 	"io/fs"
-	"mime"
 	"net/http"
 	"strings"
 
 	"github.com/aurimasniekis/go-x/spa"
 )
-
-//nolint:gochecknoinits // the type must be known before any file is served
-func init() {
-	// Go's table has no entry for web app manifests.
-	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
-}
 
 //go:embed all:dist
 var dist embed.FS

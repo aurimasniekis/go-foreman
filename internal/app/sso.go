@@ -57,6 +57,8 @@ func (a *App) ssoOptions(users *identity.Store) ([]webapi.Option, error) {
 		webapi.WithOIDC(client, providers...),
 		webapi.WithSSOSecondFactor(cfg.SecondFactor),
 		webapi.WithSSOPaths("/", "/sign-in"),
+		// Linking starts and ends on the account page, failures included.
+		webapi.WithSSOLinkPaths("/settings/authentication", "/settings/authentication"),
 	}
 	if acc := cfg.Accounts; acc.Create {
 		users.JITRole = identity.RoleViewer

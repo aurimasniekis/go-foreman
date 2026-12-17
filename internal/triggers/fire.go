@@ -128,9 +128,7 @@ func (s *Service) Webhook() http.Handler {
 		}
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxWebhookBody))
 		if err != nil {
-			w.Header().Set("Content-Type", "application/problem+json")
-			w.WriteHeader(http.StatusRequestEntityTooLarge)
-			_, _ = io.WriteString(w, `{"title":"Content Too Large","status":413,"detail":"the body is larger than 1 MiB"}`)
+			_ = apperr.WriteProblem(w, r, apperr.New(apperr.CodeTooLarge, "the body is larger than 1 MiB"))
 			return
 		}
 		secret, err := s.open(tr.ID, sealed)

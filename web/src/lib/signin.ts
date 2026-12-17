@@ -58,31 +58,3 @@ export function linkErrorText(code: string): string {
 
 /** linkNext is where the server sends the browser after linking an account. */
 export const linkNext = (provider: string) => `/settings/authentication?linked=${encodeURIComponent(provider)}`
-
-// The server sends every failed flow to the sign-in page, linking too. This
-// note tells the page that a link this tab started failed, so it can send the
-// signed-in user back to the account page with the reason.
-const LINKING = 'foreman.sso-link'
-const LINK_TTL = 15 * 60_000
-
-/** markLinking notes that this tab leaves to link an account with provider. */
-export function markLinking(provider: string, now = Date.now()) {
-  try {
-    sessionStorage.setItem(LINKING, JSON.stringify({ provider, at: now }))
-  } catch {
-    // Storage is off: a failed link then ends on Home without the reason.
-  }
-}
-
-/** takeLinking returns the provider of a link this tab started in the last 15 minutes, and forgets it. */
-export function takeLinking(now = Date.now()): string | undefined {
-  try {
-    const raw = sessionStorage.getItem(LINKING)
-    sessionStorage.removeItem(LINKING)
-    const v = raw ? (JSON.parse(raw) as { provider?: unknown; at?: unknown }) : undefined
-    if (typeof v?.provider === 'string' && typeof v.at === 'number' && v.at <= now && now - v.at < LINK_TTL) return v.provider
-  } catch {
-    // Unreadable: as if there were none.
-  }
-  return undefined
-}

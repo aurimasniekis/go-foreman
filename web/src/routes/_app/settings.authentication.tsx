@@ -17,14 +17,14 @@ import { TOTPEnrollment } from '@/features/auth/TOTPEnrollment'
 import { Meta, SettingsList, SettingsPage, SettingsRow, SettingsSection } from '@/features/settings/SettingsPage'
 import { announce } from '@/lib/announce'
 import type { AuthSession, Confirmation, Enrollment, LinkedIdentity, Me } from '@/lib/api/auth-types'
-import { ApiError, errorMessage, request, requestRaw } from '@/lib/api/client'
+import { ApiError, errorMessage, request } from '@/lib/api/client'
 import { authSessionsQuery, identitiesQuery } from '@/lib/api/queries'
 import { firstError, submitTo } from '@/lib/form'
 import { clientName, formatDateTime } from '@/lib/format'
 import { useAppMutation } from '@/lib/mutation'
 import { roleLabel, strongestRole } from '@/lib/roles'
 import { storeSession, useSession } from '@/lib/session'
-import { linkErrorText, linkNext, markLinking, takeLinking } from '@/lib/signin'
+import { linkErrorText, linkNext } from '@/lib/signin'
 
 export const Route = createFileRoute('/_app/settings/authentication')({
   // Where the server sends the browser back after linking an account.
@@ -53,7 +53,7 @@ function Authentication() {
       <SettingsSection title="Password">{me.has_password ? <PasswordForm /> : <p className="text-[13px] text-muted">Your account has no password; you sign in with single sign-on. An administrator can set one.</p>}</SettingsSection>
       {!!me.providers?.length && <SingleSignOn me={me} providers={me.providers} />}
       <TwoFactor me={me} />
-      <Sessions sso={!!me.providers?.length} />
+      <Sessions providers={me.providers ?? []} />
     </SettingsPage>
   )
 }
@@ -131,24 +131,17 @@ function SingleSignOn({ me, providers }: { me: Me; providers: Provider[] }) {
   const [unlinking, setUnlinking] = React.useState<LinkedIdentity>()
   React.useEffect(() => {
     if (!search.linked && !search.sso_error) return
-    if (search.linked) takeLinking()
     void navigate({ search: {}, replace: true })
   }, [search.linked, search.sso_error, navigate])
 
   const link = useAppMutation({
     mutationFn: async (p: Provider) => {
       setOutcome(undefined)
-      const res = await requestRaw(`/auth/sso/${encodeURIComponent(p.id)}/link`, { method: 'POST', body: {}, query: { next: linkNext(p.id) } })
-      // A start that cannot begin (too many tries, the provider is down) is answered with the sign-in page.
-      if (res.redirected) {
-        const code = new URL(res.url).searchParams.get('sso_error') ?? 'failed'
-        throw new ApiError(res.status, code, linkErrorText(code))
-      }
-      return (await res.json()) as { url: string }
+      // A start that cannot begin (too many tries, the provider is down) is answered with a problem.
+      return request<{ url: string }>(`/auth/sso/${encodeURIComponent(p.id)}/link`, { method: 'POST', body: { next: linkNext(p.id) } })
     },
     onSuccess: ({ url }, p) => {
       setLeaving(p.id)
-      markLinking(p.id)
       window.location.assign(url)
     },
   })
@@ -313,11 +306,10 @@ function TwoFactor({ me }: { me: Me }) {
   )
 }
 
-function Sessions({ sso }: { sso: boolean }) {
+function Sessions({ providers }: { providers: Provider[] }) {
   const q = useQuery(authSessionsQuery)
-  // A session names the issuer it signed in with; the linked accounts give its label.
-  const ids = useQuery({ ...identitiesQuery, enabled: sso })
-  const via = (provider: string) => ids.data?.find((i) => i.issuer === provider || i.provider === provider)?.label ?? provider
+  // A session names the provider it signed in with.
+  const via = (provider: string) => providers.find((p) => p.id === provider)?.label ?? provider
   const [confirm, setConfirm] = React.useState(false)
   const invalidate = [authSessionsQuery.queryKey]
   const revoke = useAppMutation({ mutationFn: (s: AuthSession) => request(`/auth/sessions/${encodeURIComponent(s.id)}`, { method: 'DELETE' }), invalidate, success: 'The session was signed out.' })

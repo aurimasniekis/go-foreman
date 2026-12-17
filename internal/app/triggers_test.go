@@ -80,6 +80,18 @@ func TestWebhook(t *testing.T) {
 	if code, o := hook(t, url, body, bearer); code != http.StatusOK || o.Status != "duplicate" || o.Run != "parse-feed/1" {
 		t.Fatalf("a repeat: %d %+v", code, o)
 	}
+	// A body over 1 MiB is refused as too large, as a problem.
+	big := `{"url":"` + strings.Repeat("x", triggers.MaxWebhookBody) + `"}`
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, url, strings.NewReader(big))
+	req.Header.Set("Authorization", bearer["Authorization"])
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusRequestEntityTooLarge || res.Header.Get("Content-Type") != "application/problem+json" {
+		t.Fatalf("a large body: %d %s", res.StatusCode, res.Header.Get("Content-Type"))
+	}
 	// A signed delivery whose input does not fit the task is kept, refused.
 	bad := `{"other": 1}`
 	mac := hmac.New(sha256.New, []byte(created.Secret))
