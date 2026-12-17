@@ -1,0 +1,87 @@
+# Implementation plan
+
+Order of work and its state. A box is ticked only when the item works and its test passes. Decisions are in
+[architecture.md](architecture.md).
+
+## Phase 0: discovery
+
+- [x] Read Orbit, Playhead, Spaceman, Wisp, go-x, Pulse and Terralink
+- [x] Prove interactive Claude Code under herdr-core in a hardened container without network
+- [x] Prove automatic allow and deny without any prompt
+- [x] Prove that subscription tokens work through an egress proxy
+- [x] Architecture, integrations and this plan
+- [x] File the `claude/transcript` request with the go-x space
+
+## Phase 1: foundation
+
+- [ ] Repository: module, licence, Makefile, lint, CI
+- [ ] `foreman serve`: config, logging, SQLite, migrations, health, graceful stop
+- [ ] Sign-in: password, TOTP, sessions, API tokens, roles, first administrator
+- [ ] API: operations with permissions, OpenAPI, generated TypeScript types
+- [ ] Web shell from Orbit: Home, Runs, Tasks, Settings
+
+## Phase 2: first complete run (milestone)
+
+- [ ] Event model and transcript normalizer, with recorded transcripts as fixtures
+- [ ] `foreman-runner`: session, hooks, result tools, journal, deadlines
+- [ ] Reference image `foreman-claude`
+- [ ] `foreman-agent`: enrol, sync, containers, relay, reconcile
+- [ ] Server: tasks, runs, queue, leases, provider broker for API keys
+- [ ] UI: create a task, run it, watch it live, reopen it later
+- [ ] End-to-end test: real Claude Code in Docker against the fake Messages API
+
+## Phase 3: task configuration
+
+- [ ] Revisions: history, compare, restore
+- [ ] Input schema, generated form, raw JSON editor
+- [ ] Prompt templates and harness, with preview
+- [ ] Result types and validation
+- [ ] Budgets, concurrency, overlap, retries, rerun
+- [ ] Image and container policies
+
+## Phase 4: MCP gateway and credentials
+
+- [ ] MCP servers: connect, discover, test
+- [ ] Gateway: per-run allowlist, forwarding, audit
+- [ ] Pools: round robin, priority, explicit; cooldown and health
+- [ ] Subscription tokens through the egress proxy
+- [ ] Usage, pricing, cost
+
+## Phase 5: automation
+
+- [ ] Schedules, webhooks, Pulse
+- [ ] Input mapping, deduplication, delivery history
+
+## Phase 6: distribution and reliability
+
+- [ ] Several hosts: placement, labels, capacity, drain
+- [ ] Recovery tests: server restart, agent restart, lost container, stale epoch
+- [ ] Artifact transfer with resume, workspace archives, retention, metrics
+
+## Phase 7: Terralink
+
+- [ ] Link with tasks, triggers, MCP servers, credentials, pools, images, settings
+- [ ] `linktest` conformance, then a real `terraform apply`, drift and import
+
+## Phase 8: polish
+
+- [ ] Dashboard, command palette, OIDC, accessibility, small screens
+- [ ] Browser tests, security regression tests, operator documentation, release workflow
+
+## How it is tested
+
+| Layer | Method |
+| --- | --- |
+| Logic | Unit tests with a fake clock; no network |
+| Runtime | `internal/fakeclaude`: a scripted Messages API that drives the **real** Claude Code, so tests cost nothing and still cover the real program |
+| Containers | Real Docker, behind a build tag |
+| Browser | Playwright against a real server, agent and container |
+| Live provider | One opt-in test with a real credential, run only by the operator |
+
+## Open questions
+
+| Question | Default until answered |
+| --- | --- |
+| The three concept screenshots did not arrive | Layouts from the written description and Orbit's design |
+| May a built image containing Claude Code be published? | Publish the Dockerfile only |
+| Which real credential may be used for the live test? | None; the live test stays unverified and is reported as such |
