@@ -190,6 +190,28 @@ func (s *Service) List(ctx context.Context, taskKey string) ([]Trigger, error) {
 	return store.Collect(rows, err, func(r *sql.Rows) (Trigger, error) { return s.scan(r.Scan) })
 }
 
+// Listening returns the enabled Pulse triggers, which keep subscriptions.
+func (s *Service) Listening(ctx context.Context) ([]Trigger, error) {
+	rows, err := s.st.Read().QueryContext(ctx, `SELECT `+columns+` FROM triggers t JOIN tasks k ON k.id = t.task_id
+		WHERE t.kind = 'pulse' AND t.enabled = 1 ORDER BY t.id`)
+	return store.Collect(rows, err, func(r *sql.Rows) (Trigger, error) { return s.scan(r.Scan) })
+}
+
+// SetError records why a trigger cannot listen, or clears it with "". It
+// tells listeners of the change only when the text changes.
+func (s *Service) SetError(ctx context.Context, id, msg string) error {
+	return s.st.Tx(ctx, "triggers.error", func(tx *sqlitedb.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE triggers SET last_error = ? WHERE id = ? AND last_error <> ?`, msg, id, msg)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return nil
+		}
+		return s.st.Notify(ctx, tx, store.Change{Kind: "trigger", Action: "update", ID: id})
+	})
+}
+
 // Get returns a trigger.
 func (s *Service) Get(ctx context.Context, id string) (Trigger, error) {
 	return s.scan(s.st.Read().QueryRowContext(ctx, `SELECT `+columns+` FROM triggers t JOIN tasks k ON k.id = t.task_id WHERE t.id = ?`, id).Scan)

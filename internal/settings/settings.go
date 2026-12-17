@@ -71,6 +71,29 @@ type Pulse struct {
 	// Publish sends run events to Pulse.
 	Publish bool   `json:"publish" doc:"Publish an event when a run starts and ends"`
 	Subject string `json:"subject" doc:"Subject prefix of published events"`
+	// CA is Pulse's certificate authority when it is not publicly trusted.
+	CA string `json:"ca,omitempty" maxLength:"16384" doc:"PEM certificate of Pulse's CA, when it is not publicly trusted"`
+	// Credentials is a NATS .creds file, sealed apart from the section.
+	Credentials      string `json:"credentials,omitempty" writeOnly:"true" maxLength:"16384" doc:"A NATS .creds file for Foreman; leave out to keep the stored one"`
+	ClearCredentials bool   `json:"clear_credentials,omitempty" writeOnly:"true" doc:"Remove the stored credentials"`
+	HasCredentials   bool   `json:"has_credentials,omitempty" readOnly:"true" doc:"Credentials are stored"`
+}
+
+// sealContext binds a section's secret to the section.
+func sealContext(section string) []byte { return []byte("settings:" + section) }
+
+// PulseCredentials returns the stored NATS credentials of Pulse, or "".
+func PulseCredentials(ctx context.Context, st *store.Store) (string, error) {
+	var sealed []byte
+	err := st.Read().QueryRowContext(ctx, `SELECT secret FROM settings WHERE section = 'pulse'`).Scan(&sealed)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && len(sealed) == 0 {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	plain, err := st.Keys.Open(store.KeySecret, sealContext("pulse"), sealed)
+	return string(plain), err
 }
 
 // sections maps types to rows.
@@ -122,14 +145,21 @@ type querier interface {
 func Get[T Section](ctx context.Context, q querier) (T, error) {
 	v := Default[T]()
 	var raw string
-	err := q.QueryRowContext(ctx, `SELECT value FROM settings WHERE section = ?`, name[T]()).Scan(&raw)
+	var secret bool
+	err := q.QueryRowContext(ctx, `SELECT value, secret IS NOT NULL FROM settings WHERE section = ?`, name[T]()).Scan(&raw, &secret)
 	if errors.Is(err, sql.ErrNoRows) {
 		return v, nil
 	}
 	if err != nil {
 		return v, err
 	}
-	return v, json.Unmarshal([]byte(raw), &v)
+	if err := json.Unmarshal([]byte(raw), &v); err != nil {
+		return v, err
+	}
+	if p, ok := any(&v).(*Pulse); ok {
+		p.Credentials, p.ClearCredentials, p.HasCredentials = "", false, secret
+	}
+	return v, nil
 }
 
 // Put replaces a section. check sees the current value in the same
@@ -137,6 +167,20 @@ func Get[T Section](ctx context.Context, q querier) (T, error) {
 func Put[T Section](ctx context.Context, st *store.Store, v T, check func(T) error) (T, error) {
 	if err := validate(v); err != nil {
 		return v, err
+	}
+	// A secret is sealed apart; the section's value never holds it.
+	var secret []byte
+	clear := false
+	if p, ok := any(&v).(*Pulse); ok {
+		if p.Credentials != "" {
+			sealed, err := st.Keys.Seal(store.KeySecret, sealContext("pulse"), []byte(p.Credentials))
+			if err != nil {
+				return v, err
+			}
+			secret = sealed
+		}
+		clear = p.ClearCredentials
+		p.Credentials, p.ClearCredentials, p.HasCredentials = "", false, false
 	}
 	raw, err := json.Marshal(v)
 	if err != nil {
@@ -155,6 +199,11 @@ func Put[T Section](ctx context.Context, st *store.Store, v T, check func(T) err
 		if _, err := tx.ExecContext(ctx, `INSERT INTO settings (section, value, updated_at) VALUES (?, ?, ?)
 			ON CONFLICT (section) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`, name[T](), string(raw), tx.NowMillis()); err != nil {
 			return err
+		}
+		if secret != nil || clear {
+			if _, err := tx.ExecContext(ctx, `UPDATE settings SET secret = ? WHERE section = ?`, secret, name[T]()); err != nil {
+				return err
+			}
 		}
 		return st.Record(ctx, tx, store.Change{Kind: "settings", Action: "update", ID: name[T](), Name: name[T]()})
 	})
@@ -187,6 +236,10 @@ func validate(in any) error {
 		v.Check(!s.Enabled || err == nil && (u.Scheme == "nats" || u.Scheme == "tls" || u.Scheme == "ws" || u.Scheme == "wss") && u.Host != "" && u.User == nil,
 			"url", "must be a URL such as nats://pulse.example.com:4222, without a password")
 		v.Check(!strings.ContainsAny(s.Subject, " *>") && s.Subject != "", "subject", "must be a subject without wildcards")
+		v.Check(s.Credentials == "" || strings.Contains(s.Credentials, "-----BEGIN NATS USER JWT-----") && strings.Contains(s.Credentials, "NKEY SEED"),
+			"credentials", "must be a NATS .creds file, with the user's JWT and NKEY seed")
+		v.Check(s.Credentials == "" || !s.ClearCredentials, "clear_credentials", "give new credentials or remove them, not both")
+		v.Check(s.CA == "" || strings.Contains(s.CA, "-----BEGIN CERTIFICATE-----"), "ca", "must be a PEM certificate")
 	}
 	return v.Err()
 }

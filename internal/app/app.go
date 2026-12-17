@@ -43,6 +43,7 @@ import (
 	"github.com/aurimasniekis/go-foreman/internal/identity"
 	"github.com/aurimasniekis/go-foreman/internal/images"
 	"github.com/aurimasniekis/go-foreman/internal/mcpservers"
+	"github.com/aurimasniekis/go-foreman/internal/pulsebus"
 	"github.com/aurimasniekis/go-foreman/internal/runs"
 	"github.com/aurimasniekis/go-foreman/internal/store"
 	"github.com/aurimasniekis/go-foreman/internal/task"
@@ -71,6 +72,7 @@ type App struct {
 	Creds    *credentials.Service
 	MCP      *mcpservers.Service
 	Triggers *triggers.Service
+	Pulse    *pulsebus.Bus
 	// API gives the OpenAPI document.
 	API huma.API
 
@@ -104,6 +106,9 @@ func New(ctx context.Context, cfg config.Config, o Options) (*App, error) {
 	a := &App{Store: st, cfg: cfg, log: o.Log, Tasks: task.New(st), Images: images.New(st),
 		Runs: runs.New(st, cfg.Data.Dir, o.Log), Agents: agents.New(st), Creds: credentials.New(st)}
 	a.Triggers = triggers.New(st, a.Runs, o.Log)
+	a.Pulse = pulsebus.New(st, a.Triggers, o.Log)
+	a.Pulse.BaseURL = cfg.PublicURL()
+	a.Triggers.Changed = a.Pulse.Wake
 	if a.MCP, err = mcpservers.New(st, o.Info.Version, o.Log); err != nil {
 		return nil, errors.Join(err, st.Close())
 	}
@@ -189,6 +194,13 @@ func (a *App) wire(ctx context.Context, o Options) error {
 		health.Check{Name: "database", Required: true, Func: a.Store.Read().PingContext},
 		health.DirWritable("data", a.cfg.Data.Dir),
 		health.DiskSpace("disk", a.cfg.Data.Dir, minFreeBytes, 2),
+		// Optional: runs go on without Pulse; only its triggers wait.
+		health.Check{Name: "pulse", Func: func(context.Context) error {
+			if st := a.Pulse.Status(); st.State == pulsebus.StateError || st.State == pulsebus.StateConnecting || st.Error != "" {
+				return errors.New(st.State + ": " + st.Error)
+			}
+			return nil
+		}},
 	)
 	a.metrics, err = metrics.New("foreman", metrics.WithLogger(a.log))
 	if err != nil {
@@ -247,6 +259,7 @@ func (a *App) routes(info buildinfo.Info) error {
 	httpapi.AddCredentials(ops, a.Creds)
 	httpapi.AddMCPServers(ops, a.MCP)
 	httpapi.AddTriggers(ops, a.Triggers)
+	httpapi.AddPulse(ops, a.Pulse)
 	httpapi.AddSystem(ops, info, a.health, a.Store.Chain)
 
 	api := http.NewServeMux()
@@ -396,6 +409,7 @@ func (a *App) Run(ctx context.Context) error {
 	go func() { _ = jobs.Periodic(ctx, "housekeeping", housekeeping, a.housekeeping) }()
 	go func() { _ = jobs.Periodic(ctx, "runs", sweepEvery, a.Runs.Sweep) }()
 	go a.Triggers.Scheduler(ctx)
+	go a.Pulse.Run(ctx)
 	a.health.MarkReady()
 	a.log.Info("foreman is ready", "url", a.cfg.PublicURL(), "listen", group.Addr("api").String())
 	context.AfterFunc(ctx, a.health.MarkStopping)

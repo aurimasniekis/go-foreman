@@ -891,6 +891,29 @@ components:
         - status
         - code
       type: object
+    PulsebusStatus:
+      additionalProperties: false
+      properties:
+        error:
+          type: string
+        listening:
+          format: int64
+          type: integer
+        since:
+          format: date-time
+          type: string
+        state:
+          enum:
+            - "off"
+            - connecting
+            - connected
+            - error
+          type: string
+      required:
+        - state
+        - listening
+        - since
+      type: object
     RecordingRecord:
       additionalProperties: false
       properties:
@@ -1380,7 +1403,24 @@ components:
     SettingsPulse:
       additionalProperties: false
       properties:
+        ca:
+          description: PEM certificate of Pulse's CA, when it is not publicly trusted
+          maxLength: 16384
+          type: string
+        clear_credentials:
+          description: Remove the stored credentials
+          type: boolean
+          writeOnly: true
+        credentials:
+          description: A NATS .creds file for Foreman; leave out to keep the stored one
+          maxLength: 16384
+          type: string
+          writeOnly: true
         enabled:
+          type: boolean
+        has_credentials:
+          description: Credentials are stored
+          readOnly: true
           type: boolean
         publish:
           description: Publish an event when a run starts and ends
@@ -3502,6 +3542,31 @@ paths:
         - Settings
       x-mcp-class: write
       x-mcp-permission: settings:manage
+  /settings/pulse/status:
+    get:
+      description: Requires `settings:read`.
+      operationId: get-pulse-status
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PulsebusStatus"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Get the state of the Pulse connection
+      tags:
+        - Settings
+      x-mcp-class: read
+      x-mcp-permission: settings:read
   /settings/retention:
     get:
       description: Requires `settings:read`.

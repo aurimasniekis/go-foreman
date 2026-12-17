@@ -536,6 +536,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/settings/pulse/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the state of the Pulse connection
+         * @description Requires `settings:read`.
+         */
+        get: operations["get-pulse-status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/settings/retention": {
         parameters: {
             query?: never;
@@ -1377,6 +1397,15 @@ export interface components {
             /** @description URI identifying the problem type */
             type: string;
         };
+        PulsebusStatus: {
+            error?: string;
+            /** Format: int64 */
+            listening: number;
+            /** Format: date-time */
+            since: string;
+            /** @enum {string} */
+            state: "off" | "connecting" | "connected" | "error";
+        };
         RecordingRecord: {
             /** Format: int64 */
             cols?: number;
@@ -1586,7 +1615,15 @@ export interface components {
             max_runs: number;
         };
         SettingsPulse: {
+            /** @description PEM certificate of Pulse's CA, when it is not publicly trusted */
+            ca?: string;
+            /** @description Remove the stored credentials */
+            clear_credentials?: boolean;
+            /** @description A NATS .creds file for Foreman; leave out to keep the stored one */
+            credentials?: string;
             enabled: boolean;
+            /** @description Credentials are stored */
+            readonly has_credentials?: boolean;
             /** @description Publish an event when a run starts and ends */
             publish: boolean;
             /** @description Subject prefix of published events */
@@ -3153,6 +3190,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SettingsPulse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "get-pulse-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PulsebusStatus"];
                 };
             };
             /** @description Error */

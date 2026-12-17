@@ -9,6 +9,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/aurimasniekis/go-foreman/internal/identity"
+	"github.com/aurimasniekis/go-foreman/internal/pulsebus"
 	"github.com/aurimasniekis/go-foreman/internal/triggers"
 )
 
@@ -78,5 +79,14 @@ func AddTriggers(ops *Operations, svc *triggers.Service) {
 			}{}
 			out.Body.Times = times
 			return out, err
+		})
+}
+
+// AddPulse declares the state of the connection to Pulse.
+func AddPulse(ops *Operations, bus *pulsebus.Bus) {
+	Add(ops, huma.Operation{OperationID: "get-pulse-status", Method: http.MethodGet, Path: "/settings/pulse/status",
+		Summary: "Get the state of the Pulse connection", Tags: []string{"Settings"}}, Can(identity.SettingsRead),
+		func(context.Context, *struct{}) (*struct{ Body pulsebus.Status }, error) {
+			return &struct{ Body pulsebus.Status }{bus.Status()}, nil
 		})
 }
