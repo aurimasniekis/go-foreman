@@ -102,6 +102,8 @@ github.com/aurimasniekis/go-x/term/recording v0.3.0 h1:oBvWTNjWm4QYLHBwow9935WE9
 github.com/aurimasniekis/go-x/term/recording v0.3.0/go.mod h1:+39a3vTSsqeXn7COOf12KLK4ImPnnY/uHObBmBnz6/I=
 github.com/aurimasniekis/go-x/ulid v0.3.0 h1:hSEjGXZudPB0/HEwufEMtfFFecrnSivKnp/f3HF79MU=
 github.com/aurimasniekis/go-x/ulid v0.3.0/go.mod h1:H4cYmZBfLasMW2SiXcs8coroj5xrpennzc1MJ+sKqGg=
+github.com/aurimasniekis/terraform-provider-terralink/sdk v0.0.0-20261210161744-cf52e02d6fa9 h1:IdbzOQK+attYUPxpUP1GLOJTXXUi7174Z6djrpAYACQ=
+github.com/aurimasniekis/terraform-provider-terralink/sdk v0.0.0-20261210161744-cf52e02d6fa9/go.mod h1:KXFQ59q9gMi9FcNQ0fOCGiKZtnkNYLOcLbxaR9rUbiI=
 github.com/beorn7/perks v1.0.1 h1:VlbKKnNfV8bJzeqoa4cOKqO6bYr3WgKZxO8Z16+hsOM=
 github.com/beorn7/perks v1.0.1/go.mod h1:G2ZrVWU2WbWT9wwq4/hrbKbnv/1ERSJQ0ibhJ6rlkpw=
 github.com/bmatcuk/doublestar/v4 v4.6.1 h1:FH9SifrbvJhnlQpztAx++wlkk70QBf0iBWDwNy7PA4I=

@@ -48,6 +48,7 @@ import (
 	"github.com/aurimasniekis/go-foreman/internal/settings"
 	"github.com/aurimasniekis/go-foreman/internal/store"
 	"github.com/aurimasniekis/go-foreman/internal/task"
+	"github.com/aurimasniekis/go-foreman/internal/terralink"
 	"github.com/aurimasniekis/go-foreman/internal/triggers"
 	"github.com/aurimasniekis/go-foreman/internal/webui"
 )
@@ -293,7 +294,29 @@ func (a *App) routes(info buildinfo.Info) error {
 		return err
 	}
 
-	ui, err := webui.Handler("/api", "/terralink", "/.well-known", MCPPath, strings.TrimSuffix(triggers.HookPrefix, "/"))
+	link, err := terralink.New(terralink.Services{
+		Store: a.Store, Tasks: a.Tasks, Triggers: a.Triggers, MCP: a.MCP, Credentials: a.Creds, Images: a.Images, Log: a.log,
+	})
+	if err != nil {
+		return err
+	}
+	linkH, err := terralink.Handler(link, a.log)
+	if err != nil {
+		return err
+	}
+	// Terraform sends a token and no cookies: without one the Link answers
+	// in its own protocol, not with the browser's sign-in checks.
+	bearer := a.auth.Bearer()(withActor(linkH))
+	linkOpen := linkH
+	linkH = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") == "" {
+			linkOpen.ServeHTTP(w, r)
+			return
+		}
+		bearer.ServeHTTP(w, r)
+	})
+
+	ui, err := webui.Handler("/api", terralink.Prefix, "/.well-known", MCPPath, strings.TrimSuffix(triggers.HookPrefix, "/"))
 	if err != nil {
 		return err
 	}
@@ -301,6 +324,8 @@ func (a *App) routes(info buildinfo.Info) error {
 	mux.Handle(a.auth.Prefix()+"/", a.auth.Handler())
 	mux.Handle(httpapi.Prefix+"/", authed)
 	mux.Handle(MCPPath, mcpH)
+	mux.Handle(terralink.Prefix+"/", linkH)
+	mux.Handle("GET "+terralink.Discovery, linkH)
 	mux.Handle("POST "+triggers.HookPrefix+"{id}", a.Triggers.Webhook())
 	mux.Handle(agentapi.Prefix+"/", agentAPI.Handler())
 	mux.Handle("GET /healthz", a.health.Liveness())

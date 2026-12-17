@@ -70,8 +70,8 @@ Order of work and its state. A box is ticked only when the item works and its te
 
 ## Phase 7: Terralink
 
-- [ ] Link with tasks, triggers, MCP servers, credentials, pools, images, settings
-- [ ] `linktest` conformance, then a real `terraform apply`, drift and import
+- [x] Link with tasks, triggers, MCP servers, credentials, pools, images, settings
+- [x] `linktest` conformance, then a real `terraform apply`, drift and import
 
 - [x] Admin MCP server at `/mcp`: every API operation as a tool through go-x `mcpserver`, with the caller's API token, so permissions, validation and audit are the API's own
 

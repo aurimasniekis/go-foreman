@@ -229,6 +229,28 @@ func Put[T Section](ctx context.Context, st *store.Store, v T, check func(T) err
 	return Get[T](ctx, st.Read())
 }
 
+// Stored says whether a section was ever set; one that was not has its
+// defaults.
+func Stored[T Section](ctx context.Context, q querier) (bool, error) {
+	var n int
+	err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM settings WHERE section = ?`, name[T]()).Scan(&n)
+	return n > 0, err
+}
+
+// Reset puts a section's defaults back, its secret included.
+func Reset[T Section](ctx context.Context, st *store.Store) error {
+	return st.Tx(ctx, "settings.reset", func(tx *sqlitedb.Tx) error {
+		res, err := tx.ExecContext(ctx, `DELETE FROM settings WHERE section = ?`, name[T]())
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return nil
+		}
+		return st.Record(ctx, tx, store.Change{Kind: "settings", Action: "reset", ID: name[T](), Name: name[T]()})
+	})
+}
+
 func validate(in any) error {
 	var v apperr.Validation
 	switch s := in.(type) {
