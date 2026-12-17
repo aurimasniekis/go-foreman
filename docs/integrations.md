@@ -47,12 +47,12 @@ missing goes to the go-x Spaceman space as a request.
 
 | Gap | Handling |
 | --- | --- |
-| `claude/transcript` reads `unknownModelCost`; Claude Code 2.1.351 writes `hasUnknownModelCost`, so unpriced models go unnoticed | Requested 2026-12-17; until then Foreman reads the raw record |
-| `claude/transcript` does not expose the `cost-state` record's per-model usage, which includes side requests missing from assistant records. In the spike: 7,000 input tokens against 5,000 from the messages | Same request |
 | `auditchain` cannot page newest first by sequence number | Foreman pages by time and drops what was shown; to be requested |
 | `humakit` has only an in-memory idempotency store | Foreman stores its keys in SQLite; to be requested |
 | User administration on top of `auth/webapi` | Left to applications by design. Foreman's store passes `webapitest` |
 | No Docker engine client | Docker's client, in the agent only |
+
+Closed: `claude/transcript` 0.3.0 reads the `cost-state` record with its per-model usage, as requested on 2026-12-17.
 
 ## Claude Code and herdr-core
 

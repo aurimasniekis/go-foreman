@@ -23,7 +23,7 @@ Order of work and its state. A box is ticked only when the item works and its te
 
 ## Phase 2: first complete run (milestone)
 
-- [ ] Event model and transcript normalizer, with recorded transcripts as fixtures
+- [x] Event model and transcript normalizer, with recorded transcripts as fixtures
 - [ ] `foreman-runner`: session, hooks, result tools, journal, deadlines
 - [ ] Reference image `foreman-claude`
 - [ ] `foreman-agent`: enrol, sync, containers, relay, reconcile
@@ -56,7 +56,7 @@ Order of work and its state. A box is ticked only when the item works and its te
 ## Phase 6: distribution and reliability
 
 - [ ] Several hosts: placement, labels, capacity, drain
-- [ ] Recovery tests: server restart, agent restart, lost container, stale epoch
+- [ ] Recovery tests: server restart, agent restart, lost container, superseded attempt
 - [ ] Artifact transfer with resume, workspace archives, retention, metrics
 
 ## Phase 7: Terralink

@@ -15,34 +15,45 @@ require (
 	github.com/aurimasniekis/go-x/auth/webapi v0.2.2
 	github.com/aurimasniekis/go-x/buildinfo v0.1.0
 	github.com/aurimasniekis/go-x/changefeed v0.2.0
+	github.com/aurimasniekis/go-x/claude/hooks v0.3.0
+	github.com/aurimasniekis/go-x/claude/interactive v0.2.0
+	github.com/aurimasniekis/go-x/claude/settings v0.4.0
+	github.com/aurimasniekis/go-x/claude/transcript v0.3.0
 	github.com/aurimasniekis/go-x/cli v0.2.0
 	github.com/aurimasniekis/go-x/config v0.2.0
 	github.com/aurimasniekis/go-x/health v0.2.0
+	github.com/aurimasniekis/go-x/herdr/core v0.4.0
 	github.com/aurimasniekis/go-x/httpmw v0.2.0
 	github.com/aurimasniekis/go-x/httpserver v0.2.0
 	github.com/aurimasniekis/go-x/humakit v0.1.0
 	github.com/aurimasniekis/go-x/jobs v0.2.0
 	github.com/aurimasniekis/go-x/keyring v0.2.0
 	github.com/aurimasniekis/go-x/logger v0.2.0
+	github.com/aurimasniekis/go-x/mcpbridge v0.1.0
 	github.com/aurimasniekis/go-x/metrics v0.2.0
 	github.com/aurimasniekis/go-x/pubsub v0.1.0
 	github.com/aurimasniekis/go-x/ratelimit v0.3.0
+	github.com/aurimasniekis/go-x/redact v0.1.2
 	github.com/aurimasniekis/go-x/spa v0.2.0
 	github.com/aurimasniekis/go-x/sqlitedb v0.3.0
 	github.com/aurimasniekis/go-x/sqlkeystore v0.2.0
 	github.com/aurimasniekis/go-x/sqlmigrate v0.3.0
 	github.com/aurimasniekis/go-x/sse v0.1.0
+	github.com/aurimasniekis/go-x/term/recording v0.3.0
 	github.com/aurimasniekis/go-x/ulid v0.3.0
 	github.com/danielgtaylor/huma/v2 v2.41.0
+	github.com/google/jsonschema-go v0.4.4
+	github.com/modelcontextprotocol/go-sdk v1.9.1
 	modernc.org/sqlite v1.64.0
 )
 
 require (
 	github.com/aurimasniekis/go-x/auth/otp v0.2.0 // indirect
 	github.com/aurimasniekis/go-x/backoff v0.1.0 // indirect
+	github.com/aurimasniekis/go-x/claude/dialog v0.1.0 // indirect
 	github.com/aurimasniekis/go-x/clock v0.1.0 // indirect
-	github.com/aurimasniekis/go-x/netpolicy v0.1.0 // indirect
-	github.com/aurimasniekis/go-x/redact v0.1.0 // indirect
+	github.com/aurimasniekis/go-x/hostexec v0.2.0 // indirect
+	github.com/aurimasniekis/go-x/netpolicy v0.2.0 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/bmatcuk/doublestar/v4 v4.6.1 // indirect
 	github.com/casbin/casbin/v2 v2.135.0 // indirect
@@ -51,6 +62,7 @@ require (
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/go-jose/go-jose/v4 v4.1.9 // indirect
 	github.com/google/uuid v1.6.0 // indirect
+	github.com/klauspost/compress v1.20.5 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect
 	github.com/ncruces/go-strftime v1.1.0 // indirect
@@ -59,11 +71,16 @@ require (
 	github.com/prometheus/common v0.72.0 // indirect
 	github.com/prometheus/procfs v0.22.0 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
+	github.com/segmentio/asm v1.1.3 // indirect
+	github.com/segmentio/encoding v0.5.4 // indirect
+	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
 	golang.org/x/crypto v0.61.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
+	golang.org/x/time v0.16.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect

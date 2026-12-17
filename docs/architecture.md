@@ -113,22 +113,23 @@ the model can act on. The server validates again when the attempt is finalized.
 If a turn ends without a required result, the runner types a reminder into the session, up to a fixed number of times,
 then fails the run with `result_missing`. The final chat message is never parsed.
 
-### D7. Agents poll desired state; leases and epochs prevent duplicates
+### D7. Agents poll desired state; leases and attempt IDs prevent duplicates
 
 The agent calls `sync` with what it is running and gets back what it should be running (long poll). There are no
 one-shot commands to lose.
 
-- Each attempt has an epoch. Every write from an agent carries it; a superseded epoch gets 409 and the agent removes its
-  container.
+- Every attempt has its own random ID, and every write from an agent names it. Writes for an attempt that is no longer
+  the current one get 409 and the agent removes its container.
 - An attempt whose lease expires is `lost`. It is retried only if its failure class allows it, because the work may have
   had outside effects. Foreman does not claim exactly-once execution.
-- Containers carry labels for run, attempt and epoch, so a restarted agent rebuilds its state from Docker.
+- Containers carry labels for run and attempt, so a restarted agent rebuilds its state from Docker.
 
 ### D8. One event model for live and historical views
 
-Events are versioned envelopes with a per-run sequence (`internal/event`). They are stored as compressed NDJSON segments
-in the run directory with an index in SQLite. The browser reads pages, then follows an SSE stream from its last
-sequence; both use the same renderers. Large payloads are cut and stored beside the events, available on request.
+Events are versioned envelopes with a per-run sequence (`internal/event`). They are stored in an append-only NDJSON file
+per run, with a sparse index of sequence to offset in SQLite. SQLite also records the size of the file that is valid, so
+what a crash left behind it is cut off. The browser reads pages, then follows an SSE stream from its last sequence; both
+use the same renderers. Large payloads are cut.
 
 ### D9. go-x for the platform, Orbit's UI kit for the frontend
 
@@ -179,7 +180,7 @@ A limit that cannot be enforced on a host blocks placement there; it is never ig
 | Boundary | Assumption | Control |
 | --- | --- | --- |
 | Container → runner | Everything in the container is hostile, including what the model runs | Run-scoped token; runner holds no server credential |
-| Runner → agent | The runner may be compromised | Agent fixes run, attempt and epoch itself; sizes and rates are bounded |
+| Runner → agent | The runner may be compromised | Agent fixes run and attempt itself; sizes and rates are bounded |
 | Agent → server | A host may be compromised | Per-agent credential; access only to attempts leased to it |
 | Trigger → run | Payloads are untrusted | Payloads fill declared inputs only, then JSON Schema validation |
 | Artifact → browser | Output is hostile | Sanitized rendering, downloads as attachments, strict CSP |
@@ -192,9 +193,8 @@ The hook token is readable by processes in the container, so hook events are tre
 data/
   foreman.db
   runs/<run-id>/            stable ID, so renaming a task moves nothing
-    attempts/<n>/events/    compressed NDJSON segments
-    attempts/<n>/terminal/  recording segments
-    attempts/<n>/logs/
+    events.ndjson
+    attempts/<attempt-id>/  terminal recording, transcript, logs
     artifacts/
     workspace.tar.zst
   tmp/                      uploads before their checksum is verified
