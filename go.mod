@@ -16,7 +16,7 @@ require (
 	github.com/aurimasniekis/go-x/auth/webapi v0.3.0
 	github.com/aurimasniekis/go-x/buildinfo v0.1.0
 	github.com/aurimasniekis/go-x/changefeed v0.2.0
-	github.com/aurimasniekis/go-x/claude/dist v0.1.0
+	github.com/aurimasniekis/go-x/claude/dist v0.1.1
 	github.com/aurimasniekis/go-x/claude/hooks v0.3.0
 	github.com/aurimasniekis/go-x/claude/interactive v0.2.0
 	github.com/aurimasniekis/go-x/claude/settings v0.4.0
@@ -51,6 +51,7 @@ require (
 	github.com/aurimasniekis/terraform-provider-terralink/sdk v0.2.0
 	github.com/containerd/errdefs v1.0.0
 	github.com/danielgtaylor/huma/v2 v2.41.0
+	github.com/expr-lang/expr v1.18.1
 	github.com/google/jsonschema-go v0.4.4
 	github.com/klauspost/compress v1.21.0
 	github.com/moby/moby/api v1.57.1
@@ -82,7 +83,6 @@ require (
 	github.com/docker/go-connections v0.8.2 // indirect
 	github.com/docker/go-units v0.5.0 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
-	github.com/expr-lang/expr v1.18.1 // indirect
 	github.com/felixge/httpsnoop v1.0.4 // indirect
 	github.com/go-jose/go-jose/v4 v4.1.9 // indirect
 	github.com/go-logr/logr v1.4.2 // indirect
