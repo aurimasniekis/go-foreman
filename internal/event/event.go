@@ -157,11 +157,13 @@ type ToolCall struct {
 // ToolStatus is how a tool call ended.
 type ToolStatus string
 
-// Tool statuses. Denied means Foreman's policy refused the call.
+// Tool statuses. Denied means the task's policy refused the call, interrupted
+// that the run was stopped during it.
 const (
-	ToolOK     ToolStatus = "ok"
-	ToolFailed ToolStatus = "error"
-	ToolDenied ToolStatus = "denied"
+	ToolOK          ToolStatus = "ok"
+	ToolFailed      ToolStatus = "error"
+	ToolDenied      ToolStatus = "denied"
+	ToolInterrupted ToolStatus = "interrupted"
 )
 
 // ToolResult is the outcome of a tool call.
@@ -236,6 +238,8 @@ type Submission struct {
 type Failure struct {
 	Code    string `json:"code"`
 	Message string `json:"message,omitempty"`
+	// Status is the HTTP status of a provider's error, when there was one.
+	Status int `json:"status,omitempty"`
 	// Retrying is true when the runtime tries again by itself.
 	Retrying bool `json:"retrying,omitempty"`
 }

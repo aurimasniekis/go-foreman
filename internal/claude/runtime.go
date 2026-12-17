@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"maps"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -43,6 +44,9 @@ type Runtime struct {
 	StartTimeout, StallTimeout, PollEvery time.Duration
 	Log                                   *slog.Logger
 }
+
+// tokenVariable holds the run's token for the MCP gateway.
+const tokenVariable = "FOREMAN_RUN_TOKEN" //nolint:gosec // a name, not a token
 
 const (
 	defaultStartTimeout = 90 * time.Second
@@ -114,9 +118,11 @@ type session struct {
 	context float64
 	failure string // of the last API call, from the StopFailure hook
 
-	lastAPIError string
+	lastAPIError event.Failure
+	submitting   string // the last call of a result tool
 	lastSign     time.Time
 	began        bool
+	idle         bool // it takes input
 }
 
 // Execute implements runtime.Runtime.
@@ -142,6 +148,7 @@ func (rt *Runtime) Execute(ctx context.Context, env runtime.Env) spec.Outcome {
 		s.end(run)
 	}
 	s.read()
+	s.submissions()
 	s.keepTranscript()
 	if stop != nil {
 		stop()
@@ -276,9 +283,25 @@ func (s *session) render(ctx context.Context, reg hooks.Registration) (*settings
 	perm.DisableBypassPermissionsMode = "disable"
 	p.Session.Hooks, p.Session.StatusLine = callbacks.Hooks, callbacks.StatusLine
 	p.Session.Model = s.Run.Runtime.Model
+	// The server checks every call again; these rules only spare the model
+	// calls that would be refused.
+	results := servers.Servers[ResultServer]
+	results.AlwaysLoad = true
+	servers.Servers[ResultServer] = results
+	for _, g := range s.Run.Tools.MCP {
+		servers.Servers[g.Server] = settings.MCPServer{
+			Type: settings.TransportHTTP, URL: s.Gateway + "/mcp/" + g.Server,
+			Headers:    map[string]string{"Authorization": "Bearer ${" + tokenVariable + "}"},
+			AlwaysLoad: true,
+		}
+		for _, t := range g.Tools {
+			perm.Allow = append(perm.Allow, settings.PermissionRule("mcp__"+g.Server+"__"+t))
+		}
+	}
 	p.MCP, p.StrictMCP = servers, true
 	p.SystemPrompt = s.Run.Harness
 	p.SecretEnv = settings.Secrets(env)
+	p.SecretEnv[tokenVariable] = s.Secrets.Token
 	if p.Env == nil {
 		p.Env = map[string]string{}
 	}
@@ -340,6 +363,7 @@ func (s *session) follow(ctx context.Context) spec.Outcome {
 			default:
 				continue
 			}
+			s.idle = ev.State.Phase == interactive.PhaseIdle || ev.State.Phase == interactive.PhaseDone
 			switch st := ev.State; st.Phase {
 			case interactive.PhaseWorking, interactive.PhaseBackground:
 				s.begin()
@@ -394,12 +418,27 @@ func (s *session) turnEnded() (spec.Outcome, bool) {
 		return failed(spec.CodeTaskFailed, reason, false), true
 	}
 	if failure != "" {
-		return failed(spec.CodeProviderError, strings.TrimSpace(failure+": "+s.lastAPIError), true), true
+		code, retryable := classify(failure, s.lastAPIError.Status)
+		return failed(code, orDefault(s.lastAPIError.Message, "Claude Code reported "+failure), retryable), true
 	}
 	if len(s.Results.Missing()) == 0 {
 		return spec.Outcome{State: spec.StateSucceeded}, true
 	}
 	return spec.Outcome{}, false
+}
+
+// classify says what a failed API request means for the run. kind is Claude
+// Code's word for it, status the HTTP status, if known.
+func classify(kind string, status int) (code string, retryable bool) {
+	switch {
+	case status == http.StatusUnauthorized || status == http.StatusForbidden || kind == "authentication_failed" || kind == "billing_error":
+		return spec.CodeCredentialRejected, true // with another credential
+	case status == http.StatusTooManyRequests || kind == "rate_limit":
+		return spec.CodeProviderLimited, true
+	case status >= http.StatusBadRequest && status < http.StatusInternalServerError || kind == "invalid_request":
+		return spec.CodeProviderError, false
+	}
+	return spec.CodeProviderError, true
 }
 
 func (s *session) remind(ctx context.Context) error {
@@ -448,11 +487,27 @@ func (s *session) read() {
 		}
 		for _, d := range s.norm.Feed(r) {
 			s.lastSign = time.Now()
-			if f, ok := d.Payload.(event.Failure); ok {
-				s.lastAPIError = f.Message
-			}
+			s.begin()
 			s.Emit(d)
+			switch p := d.Payload.(type) {
+			case event.Failure:
+				s.lastAPIError = p
+			case event.ToolCall:
+				if p.Kind == event.ToolResults {
+					s.submitting = d.Correlation
+				}
+			case event.ToolResult:
+				if d.Correlation == s.submitting {
+					s.submissions()
+				}
+			}
 		}
+	}
+}
+
+func (s *session) submissions() {
+	for _, d := range s.Results.Events() {
+		s.Emit(d)
 	}
 }
 
@@ -491,12 +546,14 @@ func (s *session) screen(ctx context.Context) string {
 func (s *session) end(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, 4*exitGrace)
 	defer cancel()
-	if _, err := s.claude.Send(ctx, "/exit", interactive.GateIdle); err == nil {
-		wait, cancel := context.WithTimeout(ctx, exitGrace)
-		_, err = s.claude.Wait(wait, interactive.PhaseFinished)
-		cancel()
-		if err == nil {
-			return
+	if s.idle {
+		if _, err := s.claude.Send(ctx, "/exit", interactive.GateIdle); err == nil {
+			wait, cancel := context.WithTimeout(ctx, exitGrace)
+			_, err = s.claude.Wait(wait, interactive.PhaseFinished)
+			cancel()
+			if err == nil {
+				return
+			}
 		}
 	}
 	if _, err := s.claude.Stop(ctx, time.Second); err != nil && !errors.Is(err, interactive.ErrFinished) {

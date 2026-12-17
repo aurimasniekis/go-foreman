@@ -23,6 +23,7 @@ import (
 	"github.com/aurimasniekis/go-x/redact"
 
 	"github.com/aurimasniekis/go-foreman/internal/bridge"
+	"github.com/aurimasniekis/go-foreman/internal/egress"
 	"github.com/aurimasniekis/go-foreman/internal/event"
 	"github.com/aurimasniekis/go-foreman/internal/runtime"
 	"github.com/aurimasniekis/go-foreman/internal/spec"
@@ -34,6 +35,14 @@ const (
 	ControlSocket = "control"
 	UplinkSocket  = "uplink"
 )
+
+// GatewayAddr is where the runner offers Foreman's gateways and the egress
+// proxy to the programs in its container.
+const GatewayAddr = "127.0.0.1:8377"
+
+// Home is the home directory of the programs in the container. The image's own
+// is read-only.
+const Home = "/tmp/home"
 
 // Dirs are the places the image provides.
 type Dirs struct {
@@ -79,7 +88,6 @@ type Runner struct {
 	Log      *slog.Logger
 
 	uplink  bridge.Latest
-	gateway string
 	journal *Journal
 
 	mu      sync.Mutex
@@ -91,7 +99,7 @@ type Runner struct {
 
 // Serve listens until ctx ends.
 func (r *Runner) Serve(ctx context.Context) error {
-	if err := os.MkdirAll(r.Dirs.State, 0o700); err != nil {
+	if err := errors.Join(os.MkdirAll(r.Dirs.State, 0o700), os.MkdirAll(Home, 0o700)); err != nil {
 		return err
 	}
 	redactor := redact.New(redact.WithoutDefaults())
@@ -110,11 +118,10 @@ func (r *Runner) Serve(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	gateway, err := lc.Listen(ctx, "tcp", "127.0.0.1:0")
+	gateway, err := lc.Listen(ctx, "tcp", GatewayAddr)
 	if err != nil {
 		return err
 	}
-	r.gateway = "http://" + gateway.Addr().String()
 	go func() {
 		for {
 			c, err := uplink.Accept()
@@ -140,10 +147,13 @@ func (r *Runner) Serve(ctx context.Context) error {
 	return err
 }
 
-// forward sends what the runtime asks of Foreman's gateways to the agent.
+// forward sends what the runtime asks of Foreman's gateways to the agent, and
+// is the proxy for everything else.
 func (r *Runner) forward() http.Handler {
-	return &httputil.ReverseProxy{
-		Transport:     bridge.Transport(r.uplink.Get),
+	uplink := bridge.Transport(r.uplink.Get)
+	proxy := egress.Proxy(uplink)
+	gateways := &httputil.ReverseProxy{
+		Transport:     uplink,
 		FlushInterval: -1,
 		Rewrite: func(p *httputil.ProxyRequest) {
 			p.Out.URL = &url.URL{Scheme: "http", Host: "agent", Path: p.In.URL.Path, RawPath: p.In.URL.RawPath, RawQuery: p.In.URL.RawQuery}
@@ -157,6 +167,13 @@ func (r *Runner) forward() http.Handler {
 			w.WriteHeader(http.StatusBadGateway)
 		},
 	}
+	return http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		if q.Method == http.MethodConnect || q.URL.IsAbs() {
+			proxy.ServeHTTP(w, q)
+			return
+		}
+		gateways.ServeHTTP(w, q)
+	})
 }
 
 func (r *Runner) control(ctx context.Context, redactor *redact.Redactor) http.Handler {
@@ -325,12 +342,9 @@ func (r *Runner) start(ctx context.Context, in StartRequest) error {
 func listLogs(dir string) []string {
 	out := []string{}
 	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil //nolint:nilerr // what cannot be read is not offered
-		}
-		rel, relErr := filepath.Rel(dir, p)
+		rel := strings.TrimPrefix(p, dir+string(filepath.Separator))
 		switch {
-		case relErr != nil:
+		case err != nil: // what cannot be read is not offered
 		case d.IsDir() && rel == "results":
 			return fs.SkipDir
 		case d.Type().IsRegular() && rel != "events.jsonl":
@@ -353,7 +367,7 @@ func (r *Runner) execute(ctx context.Context, rt runtime.Runtime, in StartReques
 	if err := rt.Validate(in.Run); err != nil {
 		return internal(err)
 	}
-	results, err := NewResults(in.Run.Result, filepath.Join(r.Dirs.State, "results"), []string{r.Dirs.Output, r.Dirs.Work}, r.emit)
+	results, err := NewResults(in.Run.Result, filepath.Join(r.Dirs.State, "results"), []string{r.Dirs.Output, r.Dirs.Work})
 	if err != nil {
 		return internal(err)
 	}
@@ -374,7 +388,7 @@ func (r *Runner) execute(ctx context.Context, rt runtime.Runtime, in StartReques
 	go r.watchDisk(watch, in.Run.Container.DiskMB<<20)
 	return rt.Execute(ctx, runtime.Env{
 		Run: in.Run, Secrets: in.Secrets, Emit: r.emit, Tools: results.Server(), Results: results,
-		Gateway: r.gateway, Self: r.Self, Work: r.Dirs.Work, Output: r.Dirs.Output, State: r.Dirs.State, Private: r.Dirs.Private,
+		Gateway: "http://" + GatewayAddr, Self: r.Self, Work: r.Dirs.Work, Output: r.Dirs.Output, State: r.Dirs.State, Private: r.Dirs.Private,
 	})
 }
 

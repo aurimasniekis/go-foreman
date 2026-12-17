@@ -79,7 +79,9 @@ func (n *Normalizer) Feed(r transcript.Record) []event.Draft {
 	switch {
 	case r.Message == nil:
 	case r.IsAPIErrorMessage:
-		add(event.TypeError, r.Message.ID, event.Failure{Code: orDefault(r.APIError, "api_error"), Message: event.Cut(r.Message.Text()).Text})
+		var x extra
+		_ = json.Unmarshal(r.Raw, &x)
+		add(event.TypeError, r.Message.ID, event.Failure{Code: orDefault(r.APIError, "api_error"), Message: event.Cut(r.Message.Text()).Text, Status: x.APIErrorStatus})
 	case r.Type == "assistant":
 		n.assistant(r, at, add)
 	case r.Type == "user":
@@ -129,7 +131,7 @@ func (n *Normalizer) user(r transcript.Record, at time.Time, add func(event.Type
 	for _, b := range blocks(r.Message.Content) {
 		switch b.Type {
 		case "text":
-			if !x.IsMeta {
+			if !x.IsMeta && !strings.HasPrefix(b.Text, "[Request interrupted by user") {
 				add(event.TypePrompt, "", event.Cut(b.Text))
 			}
 		case "tool_result":
@@ -146,6 +148,8 @@ func (n *Normalizer) user(r transcript.Record, at time.Time, add func(event.Type
 func result(b block, x extra) event.ToolResult {
 	res := event.ToolResult{Status: event.ToolOK, Output: event.Cut(contentText(b.Content))}
 	switch {
+	case x.ToolDenialKind == "user-rejected": // there is no user; the runner stopped the session
+		res.Status, res.Output = event.ToolInterrupted, event.Cut("The run was stopped during this call.")
 	case x.ToolDenialKind != "" || x.PermissionDecision.Decision == "reject":
 		res.Status = event.ToolDenied
 	case b.IsError:

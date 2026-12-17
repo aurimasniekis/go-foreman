@@ -137,7 +137,9 @@ const (
 	CodeStartTimeout        = "start_timeout"        // it never started working
 	CodeStalled             = "stalled"              // it stopped showing signs of life
 	CodeRuntimeExited       = "runtime_exited"       // it ended by itself
-	CodeProviderError       = "provider_error"       // the AI provider refused or failed
+	CodeProviderError       = "provider_error"       // the AI provider refused the request or failed
+	CodeProviderLimited     = "provider_limited"     // the credential reached a limit of the provider
+	CodeCredentialRejected  = "credential_rejected"  // the provider does not accept the credential
 	CodeDiskExceeded        = "disk_exceeded"
 	CodeInternal            = "internal_error"
 )

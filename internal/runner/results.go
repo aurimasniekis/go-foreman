@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"github.com/google/jsonschema-go/jsonschema"
@@ -34,16 +35,16 @@ type Results struct {
 	dir    string   // where accepted copies go
 	roots  []string // where submitted files may come from
 	schema *jsonschema.Resolved
-	emit   func(event.Draft)
 
 	mu     sync.Mutex
+	events []event.Draft
 	files  []spec.File
 	failed string
 }
 
 // NewResults prepares the store in dir for files below roots.
-func NewResults(want spec.Result, dir string, roots []string, emit func(event.Draft)) (*Results, error) {
-	r := &Results{want: want, dir: dir, roots: roots, emit: emit, files: []spec.File{}}
+func NewResults(want spec.Result, dir string, roots []string) (*Results, error) {
+	r := &Results{want: want, dir: dir, roots: roots, files: []spec.File{}}
 	if want.Type == spec.ResultJSON && len(want.Schema) > 0 {
 		s, err := ResolveSchema(want.Schema)
 		if err != nil {
@@ -106,6 +107,22 @@ func (r *Results) Missing() []string {
 
 // Failure is the reason the runtime gave with report_failure.
 func (r *Results) Failure() string { r.mu.Lock(); defer r.mu.Unlock(); return r.failed }
+
+func (r *Results) note(t event.Type, s event.Submission) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.events = append(r.events, event.Draft{Time: time.Now(), Type: t, Source: event.SourceRunner, Payload: s})
+}
+
+// Events returns what happened to submissions since the last call. The
+// runtime records it after the calls that caused it, which it learns of later.
+func (r *Results) Events() []event.Draft {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := r.events
+	r.events = nil
+	return out
+}
 
 // Files lists the accepted submissions.
 func (r *Results) Files() []spec.File { r.mu.Lock(); defer r.mu.Unlock(); return slices.Clone(r.files) }
@@ -290,13 +307,13 @@ func (r *Results) SubmitFile(p, name, description, kind string) (spec.File, erro
 func (r *Results) answer(f spec.File, err error) (*mcp.CallToolResult, any, error) {
 	var rej *rejection
 	if errors.As(err, &rej) {
-		r.emit(event.Draft{Type: event.TypeResultRejected, Source: event.SourceRunner, Payload: event.Submission{Kind: f.Kind, Name: f.Name, Problems: rej.problems}})
+		r.note(event.TypeResultRejected, event.Submission{Kind: f.Kind, Name: f.Name, Problems: rej.problems})
 		return say(true, "Rejected. "+rej.Error()+"\nCorrect this and submit again."), nil, nil
 	}
 	if err != nil {
 		return say(true, "Foreman could not store the submission: "+err.Error()), nil, nil //nolint:nilerr // the model gets the error
 	}
-	r.emit(event.Draft{Type: event.TypeResultAccepted, Source: event.SourceRunner, Payload: event.Submission{Kind: f.Kind, Name: f.Name, Size: f.Size}})
+	r.note(event.TypeResultAccepted, event.Submission{Kind: f.Kind, Name: f.Name, Size: f.Size})
 	msg := fmt.Sprintf("Accepted %s (%d bytes).", f.Name, f.Size)
 	if m := r.Missing(); len(m) > 0 {
 		msg += " Still needed: " + strings.Join(m, ", ") + "."

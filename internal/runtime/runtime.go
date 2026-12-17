@@ -25,6 +25,9 @@ type Runtime interface {
 type Results interface {
 	Missing() []string
 	Failure() string
+	// Events returns what happened to submissions since the last call; the
+	// runtime emits it.
+	Events() []event.Draft
 }
 
 // Env is what the runner provides to a runtime.

@@ -29,7 +29,7 @@ func newResults(t *testing.T, want spec.Result) (r *Results, output string) {
 	if want.MaxFiles == 0 {
 		want.MaxFiles = 5
 	}
-	r, err := NewResults(want, filepath.Join(dir, "results"), []string{output}, func(event.Draft) {})
+	r, err := NewResults(want, filepath.Join(dir, "results"), []string{output})
 	if err != nil {
 		t.Fatal(err)
 	}
