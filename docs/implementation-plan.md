@@ -80,7 +80,15 @@ Order of work and its state. A box is ticked only when the item works and its te
 - [x] Dashboard, command palette, OIDC, accessibility, small screens
 - [x] Browser tests, security regression tests, operator documentation, release workflow
 - [x] Container images, Compose example, CI, release archives with SBOMs, `foreman backup`
-- [ ] Usage page: tokens and cost by task, credential, model, agent and trigger (API done)
+- [x] Usage page: tokens and cost by task, credential, model, agent and trigger
+
+## Phase 9: memory and storage between runs (D12)
+
+- [x] Task `persistence`; versions on the server as tar+zstd, newest 10; compare-and-swap on save
+- [x] Runner restores and archives `/memory` and `/storage` safely; Claude Code's auto memory points at `/memory`
+- [x] API to list, read, download, restore and clear; permissions; cleanup of lost attempts' uploads
+- [x] Verified with the real Claude Code in Docker (test) and in the demo (Parse feed)
+- [ ] Web: editor section and the task's Memory tab
 
 ## How it is tested
 
