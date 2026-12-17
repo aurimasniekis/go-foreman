@@ -45,6 +45,7 @@ import (
 	"github.com/aurimasniekis/go-foreman/internal/mcpservers"
 	"github.com/aurimasniekis/go-foreman/internal/pulsebus"
 	"github.com/aurimasniekis/go-foreman/internal/runs"
+	"github.com/aurimasniekis/go-foreman/internal/settings"
 	"github.com/aurimasniekis/go-foreman/internal/store"
 	"github.com/aurimasniekis/go-foreman/internal/task"
 	"github.com/aurimasniekis/go-foreman/internal/triggers"
@@ -106,6 +107,7 @@ func New(ctx context.Context, cfg config.Config, o Options) (*App, error) {
 	a := &App{Store: st, cfg: cfg, log: o.Log, Tasks: task.New(st), Images: images.New(st),
 		Runs: runs.New(st, cfg.Data.Dir, o.Log), Agents: agents.New(st), Creds: credentials.New(st)}
 	a.Triggers = triggers.New(st, a.Runs, o.Log)
+	a.Triggers.ExternalURL = cfg.HTTP.ExternalURL
 	a.Pulse = pulsebus.New(st, a.Triggers, o.Log)
 	a.Pulse.BaseURL = cfg.PublicURL()
 	a.Triggers.Changed = a.Pulse.Wake
@@ -408,6 +410,7 @@ func (a *App) Run(ctx context.Context) error {
 	defer stop()
 	go func() { _ = jobs.Periodic(ctx, "housekeeping", housekeeping, a.housekeeping) }()
 	go func() { _ = jobs.Periodic(ctx, "runs", sweepEvery, a.Runs.Sweep) }()
+	go func() { _ = jobs.Periodic(ctx, "retention", 10*time.Minute, a.retain) }()
 	go a.Triggers.Scheduler(ctx)
 	go a.Pulse.Run(ctx)
 	a.health.MarkReady()
@@ -423,6 +426,19 @@ func (a *App) housekeeping(ctx context.Context) error {
 		_, lerr = changefeed.Prune(ctx, a.Store.Write(), latest-changesKept)
 	}
 	return errors.Join(err, lerr)
+}
+
+// retain removes what retention says is due.
+func (a *App) retain(ctx context.Context) error {
+	keep, err := settings.Get[settings.Retention](ctx, a.Store.Read())
+	if err != nil {
+		return err
+	}
+	n, err := a.Runs.Retain(ctx, time.Now(), keep.RunsDays)
+	if n != (runs.Retained{}) {
+		a.log.Info("retention", "logs", n.Logs, "files", n.Files, "runs", n.Runs)
+	}
+	return err
 }
 
 // Close releases the database.

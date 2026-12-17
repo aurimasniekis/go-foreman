@@ -142,6 +142,13 @@ func (s *Service) TerminalOf(ctx context.Context, runID string, attempt int64) (
 	if err != nil {
 		return Terminal{}, err
 	}
+	var removed bool
+	if err := s.st.Read().QueryRowContext(ctx, `SELECT logs_deleted FROM runs WHERE id = ?`, d.ID).Scan(&removed); err != nil {
+		return Terminal{}, err
+	}
+	if removed {
+		return Terminal{}, apperr.New(apperr.CodeNotFound, "the screen recording was removed when the run's log retention ended")
+	}
 	entries, _ := os.ReadDir(filepath.Join(s.Dir(d.ID), "terminal"))
 	var have []int64
 	for _, e := range entries {

@@ -128,6 +128,8 @@ type EventPage struct {
 	Last int64 `json:"last"`
 	// Done is true when the run has ended and no more events will come.
 	Done bool `json:"done"`
+	// Removed is true when retention removed the run's logs.
+	Removed bool `json:"removed,omitempty" doc:"The run's logs were removed when their retention ended"`
 }
 
 // Events reads up to limit events after sequence number after.
@@ -137,13 +139,14 @@ func (s *Service) Events(ctx context.Context, runID string, after int64, limit i
 	}
 	var size, last int64
 	var state string
-	if err := s.st.Read().QueryRowContext(ctx, `SELECT events_size, last_seq, state FROM runs WHERE id = ?`, runID).Scan(&size, &last, &state); err != nil {
+	var removed bool
+	if err := s.st.Read().QueryRowContext(ctx, `SELECT events_size, last_seq, state, logs_deleted FROM runs WHERE id = ?`, runID).Scan(&size, &last, &state, &removed); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return EventPage{}, errNoRun
 		}
 		return EventPage{}, err
 	}
-	page := EventPage{Items: []event.Event{}, Last: last, Done: !Active(state)}
+	page := EventPage{Items: []event.Event{}, Last: last, Done: !Active(state), Removed: removed}
 	if after >= last || size == 0 {
 		return page, nil
 	}

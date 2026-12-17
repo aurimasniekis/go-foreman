@@ -1077,6 +1077,9 @@ components:
           description: Sequence of the newest event
           format: int64
           type: integer
+        logs_removed:
+          description: Retention removed the run's events, transcript and terminal recording
+          type: boolean
         mcp_calls:
           format: int64
           type: integer
@@ -1175,6 +1178,9 @@ components:
         last:
           format: int64
           type: integer
+        removed:
+          description: The run's logs were removed when their retention ended
+          type: boolean
       required:
         - items
         - last
@@ -1224,6 +1230,9 @@ components:
           description: Sequence of the newest event
           format: int64
           type: integer
+        logs_removed:
+          description: Retention removed the run's events, transcript and terminal recording
+          type: boolean
         mcp_calls:
           format: int64
           type: integer
@@ -2125,6 +2134,9 @@ components:
             - "null"
         updated_at:
           format: date-time
+          type: string
+        url:
+          description: "Webhooks: the address to POST to, when Foreman's external address is configured"
           type: string
         webhook:
           $ref: "#/components/schemas/TriggersWebhook"

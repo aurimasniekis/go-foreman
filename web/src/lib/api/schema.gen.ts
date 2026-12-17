@@ -1484,6 +1484,8 @@ export interface components {
              * @description Sequence of the newest event
              */
             last_seq: number;
+            /** @description Retention removed the run's events, transcript and terminal recording */
+            logs_removed?: boolean;
             /** Format: int64 */
             mcp_calls: number;
             message?: string;
@@ -1518,6 +1520,8 @@ export interface components {
             items: components["schemas"]["Event"][] | null;
             /** Format: int64 */
             last: number;
+            /** @description The run's logs were removed when their retention ended */
+            removed?: boolean;
         };
         RunsPage: {
             items: components["schemas"]["RunsRun"][] | null;
@@ -1543,6 +1547,8 @@ export interface components {
              * @description Sequence of the newest event
              */
             last_seq: number;
+            /** @description Retention removed the run's events, transcript and terminal recording */
+            logs_removed?: boolean;
             /** Format: int64 */
             mcp_calls: number;
             message?: string;
@@ -1968,6 +1974,8 @@ export interface components {
             upcoming?: string[] | null;
             /** Format: date-time */
             updated_at: string;
+            /** @description Webhooks: the address to POST to, when Foreman's external address is configured */
+            url?: string;
             webhook?: components["schemas"]["TriggersWebhook"];
         };
         TriggersWebhook: {

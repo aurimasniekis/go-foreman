@@ -102,6 +102,7 @@ type Run struct {
 	Turns        int64        `json:"turns"`
 	MCPCalls     int64        `json:"mcp_calls"`
 	LastSeq      int64        `json:"last_seq" doc:"Sequence of the newest event"`
+	LogsRemoved  bool         `json:"logs_removed,omitempty" doc:"Retention removed the run's events, transcript and terminal recording"`
 }
 
 // Detail is a run with its configuration, attempts and files.
@@ -158,7 +159,7 @@ func (s *Service) Store() *store.Store { return s.st }
 
 const runColumns = `r.id, r.task_id, t.slug, json_extract(r.spec, '$.task_name'), r.number, r.revision, r.state, r.reason, r.message, r.stop,
 	r.trigger_kind, r.trigger_id, r.trigger_info, r.created_by, r.rerun_of, r.model, r.attempt, r.agent_id, COALESCE(a.name, ''),
-	r.created_at, r.started_at, r.finished_at, r.usage, r.tokens, r.cost, r.cost_complete, r.turns, r.mcp_calls, r.last_seq`
+	r.created_at, r.started_at, r.finished_at, r.usage, r.tokens, r.cost, r.cost_complete, r.turns, r.mcp_calls, r.last_seq, r.logs_deleted`
 
 const runFrom = ` FROM runs r JOIN tasks t ON t.id = r.task_id LEFT JOIN agents a ON a.id = r.agent_id`
 
@@ -176,7 +177,7 @@ func scanRun(row func(...any) error) (Run, error) {
 	var created, started, finished, cost int64
 	err := row(&r.ID, &r.TaskID, &r.TaskSlug, &r.TaskName, &r.Number, &r.Revision, &r.State, &r.Reason, &r.Message, &r.Stopping,
 		&r.Trigger.Kind, &r.Trigger.ID, &info, &r.CreatedBy, &r.RerunOf, &r.Model, &r.Attempt, &r.AgentID, &r.AgentName,
-		&created, &started, &finished, &usage, &r.Tokens, &cost, &r.CostComplete, &r.Turns, &r.MCPCalls, &r.LastSeq)
+		&created, &started, &finished, &usage, &r.Tokens, &cost, &r.CostComplete, &r.Turns, &r.MCPCalls, &r.LastSeq, &r.LogsRemoved)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, apperr.New(apperr.CodeNotFound, "no such run")
 	}

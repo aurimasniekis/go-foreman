@@ -100,6 +100,7 @@ function Run({ run }: { run: RunDetail }) {
           ))}
         </TabsList>
         <TabsContent value="execution" className="pt-4">
+          {run.logs_removed && <Notice className="mb-3">This run's events were removed when their retention ended. Its outcome, costs and results stay as long as they are kept.</Notice>}
           <ExecutionFeed items={feed.items} live={active && state !== 'done'} />
           {state === 'retrying' && <Notice className="mt-3">The live connection was interrupted; reconnecting…</Notice>}
         </TabsContent>
@@ -332,7 +333,9 @@ function RunScreen({ run }: { run: RunDetail }) {
           />
         )}
       </div>
-      {!canSee ? (
+      {run.logs_removed ? (
+        <p className="text-[13px] text-muted">The screen recording was removed when the run's log retention ended.</p>
+      ) : !canSee ? (
         <Notice>The container's screen can show inputs and secrets the agent read; it needs the permission to see full run logs.</Notice>
       ) : attempt === 0 ? (
         <p className="text-[13px] text-muted">The screen appears once an agent starts the run.</p>
@@ -430,7 +433,9 @@ function RawLogs({ run }: { run: RunDetail }) {
       <p className="text-[13px] text-secondary">
         The complete transcript and terminal recording of each attempt, as the runtime wrote them. They are uploaded when an attempt ends.
       </p>
-      {!canSee ? (
+      {run.logs_removed ? (
+        <p className="text-[13px] text-muted">The screen recording was removed when the run's log retention ended.</p>
+      ) : !canSee ? (
         <Notice>Raw logs may contain what tools read; your role cannot open them.</Notice>
       ) : logs.length === 0 ? (
         <p className="text-[13px] text-muted">{isActive(run.state) ? 'Logs arrive when the attempt ends.' : 'This run has no logs.'}</p>
