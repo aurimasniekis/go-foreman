@@ -153,7 +153,7 @@ export function fieldFor(server: string): string {
   return f.replace(/\[\d+\]$/, '')
 }
 
-export type TabId = 'general' | 'prompt' | 'agent' | 'tools' | 'results' | 'limits' | 'advanced'
+export type TabId = 'general' | 'prompt' | 'agent' | 'tools' | 'results' | 'limits' | 'advanced' | 'triggers'
 
 export const TABS: { id: TabId; label: string; fields: string[] }[] = [
   { id: 'general', label: 'General', fields: ['slug', 'enabled', 'spec.name', 'spec.description', 'spec.icon', 'text.labels', 'note'] },
@@ -163,6 +163,8 @@ export const TABS: { id: TabId; label: string; fields: string[] }[] = [
   { id: 'results', label: 'Results', fields: ['spec.result', 'text.resultSchema', 'text.required'] },
   { id: 'limits', label: 'Budgets & Limits', fields: ['spec.limits', 'spec.concurrency', 'spec.retry'] },
   { id: 'advanced', label: 'Advanced', fields: ['spec.retention', 'spec.placement', 'text.placementLabels', 'text.agents'] },
+  // Not part of the task's form: triggers are saved on their own, and only a saved task has them.
+  { id: 'triggers', label: 'Triggers', fields: [] },
 ]
 
 export function tabOf(field: string): TabId | undefined {

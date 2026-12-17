@@ -190,3 +190,26 @@ func TestSchedule(t *testing.T) {
 		t.Fatalf("only the daily schedule should have caught up: %d runs, before %d", len(list.Items), before)
 	}
 }
+
+// A delivery does not change the version an edit is based on; an edit does.
+func TestTriggerVersion(t *testing.T) {
+	r := newRig(t, nil)
+	var created struct {
+		Trigger triggers.Trigger
+		Secret  string
+	}
+	body := map[string]any{"name": "new feed", "kind": "webhook", "enabled": true, "input": map[string]any{"url": "{{ payload.url }}"}}
+	r.admin.Want(http.StatusCreated, "POST", "/api/v1/tasks/parse-feed/triggers", body, &created)
+	h := r.admin.Want(http.StatusOK, "GET", "/api/v1/triggers/"+created.Trigger.ID, nil, nil)
+	if code, _ := hook(t, r.s.URL+created.Trigger.Path, `{"url": "https://example.com/rss"}`, map[string]string{"Authorization": "Bearer " + created.Secret}); code != http.StatusAccepted {
+		t.Fatalf("%d", code)
+	}
+	body["name"] = "renamed"
+	r.admin.Want(http.StatusOK, "PUT", "/api/v1/triggers/"+created.Trigger.ID, body, nil, http.Header{"If-Match": {h.Get("ETag")}})
+	body["name"] = "again"
+	r.admin.Want(http.StatusPreconditionFailed, "PUT", "/api/v1/triggers/"+created.Trigger.ID, body, nil, http.Header{"If-Match": {h.Get("ETag")}})
+	// A refused input names its problem once.
+	if code, o := hook(t, r.s.URL+created.Trigger.Path, `{}`, map[string]string{"Authorization": "Bearer " + created.Secret}); code != http.StatusUnprocessableEntity || strings.Count(o.Reason, "input.url") > 1 {
+		t.Fatalf("%d %+v", code, o)
+	}
+}

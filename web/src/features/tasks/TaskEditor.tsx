@@ -1,13 +1,14 @@
 import * as React from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useBlocker, useNavigate } from '@tanstack/react-router'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Input } from '@/components/ui/input'
 import { Notice } from '@/components/ui/notice'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ApiError, api, errorMessage, type Versioned } from '@/lib/api/client'
-import { containerSettingsQuery, imagesQuery, runSettingsQuery } from '@/lib/api/queries'
+import { containerSettingsQuery, imagesQuery, runSettingsQuery, triggersQuery } from '@/lib/api/queries'
 import type { Task } from '@/lib/api/types'
 import { announce } from '@/lib/announce'
 import { EFFORTS, MODELS } from '@/lib/models'
@@ -15,6 +16,7 @@ import { useIsMobile } from '@/lib/platform'
 import { cn } from '@/lib/utils'
 import { COMMON_TOOLS, TABS, fieldFor, fromDraft, setIn, tabOf, toDraft, type Errors, type TabId } from './draft'
 import { CheckList, CodeField, EditorProvider, Group, NumberField, Row, SelectField, SwitchField, TextAreaField, TextField, useEditor } from './fields'
+import { TaskTriggers } from '@/features/triggers/TaskTriggers'
 import { McpGrants } from './McpGrants'
 import { PromptPreview } from './PromptPreview'
 
@@ -134,6 +136,20 @@ export function TaskEditor({ task, tab, onTab, readOnly = false }: Props) {
     withResolver: true,
   })
   const errorTabs = new Set(Object.keys(errors).map(tabOf))
+  // A new task has no triggers yet: they can be added once it is saved.
+  const tabs = base ? TABS : TABS.filter((t) => t.id !== 'triggers')
+  const shown = tabs.some((t) => t.id === tab) ? tab : 'general'
+  const triggers = useQuery({ ...triggersQuery(base?.data.id ?? ''), enabled: !!base }).data
+  // On narrow screens the tabs scroll sideways: keep the open one in sight, such as Triggers opened from a link.
+  const tabList = React.useRef<HTMLDivElement>(null)
+  React.useEffect(() => {
+    const list = tabList.current
+    const active = list?.querySelector<HTMLElement>('[role="tab"][data-state="active"]')
+    if (!list || !active) return
+    const l = list.getBoundingClientRect()
+    const a = active.getBoundingClientRect()
+    if (a.left < l.left || a.right > l.right) list.scrollLeft += a.left - l.left - 16
+  }, [shown])
 
   return (
     <EditorProvider value={{ draft, set, errors, readOnly }}>
@@ -163,11 +179,18 @@ export function TaskEditor({ task, tab, onTab, readOnly = false }: Props) {
             )}
           </Notice>
         )}
-        <Tabs value={tab} onValueChange={(t) => onTab(t as TabId)}>
-          <TabsList aria-label="Task settings">
-            {TABS.map((t) => (
+        <Tabs value={shown} onValueChange={(t) => onTab(t as TabId)}>
+          <TabsList ref={tabList} aria-label="Task settings">
+            {tabs.map((t) => (
               <TabsTrigger key={t.id} value={t.id}>
                 {t.label}
+                {t.id === 'triggers' && !!triggers?.length && (
+                  <Badge shape="count">
+                    <span className="sr-only">(</span>
+                    {triggers.length}
+                    <span className="sr-only">)</span>
+                  </Badge>
+                )}
                 {errorTabs.has(t.id) && (
                   <span className="size-1.5 rounded-full bg-danger" role="img" aria-label="has problems">
                     <span className="sr-only">has problems</span>
@@ -198,6 +221,11 @@ export function TaskEditor({ task, tab, onTab, readOnly = false }: Props) {
           <TabsContent value="advanced" forceMount className="data-[state=inactive]:hidden">
             <Advanced />
           </TabsContent>
+          {base && (
+            <TabsContent value="triggers">
+              <TaskTriggers task={base.data} />
+            </TabsContent>
+          )}
         </Tabs>
 
         {!readOnly && (dirty || !base) && (

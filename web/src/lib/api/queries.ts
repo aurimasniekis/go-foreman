@@ -115,3 +115,17 @@ export const mcpServersQuery = queryOptions({
   queryKey: ['mcp-servers'],
   queryFn: async ({ signal }) => (await api.get('/mcp-servers', { signal })).items ?? [],
 })
+
+/** triggersQuery lists a task's triggers, by its ID or slug. */
+export const triggersQuery = (task: string) =>
+  queryOptions({
+    queryKey: ['triggers', 'list', task],
+    queryFn: async ({ signal }) => (await api.get('/triggers', { query: { task }, signal })).items ?? [],
+  })
+
+/** deliveriesQuery reads a trigger's latest deliveries, newest first; the server returns at most 200. */
+export const deliveriesQuery = (id: string, limit: number) =>
+  queryOptions({
+    queryKey: ['triggers', 'deliveries', id, limit],
+    queryFn: async ({ signal }) => (await api.get('/triggers/{id}/deliveries', { path: { id }, query: { limit }, signal })).items ?? [],
+  })

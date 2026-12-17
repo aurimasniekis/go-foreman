@@ -83,6 +83,7 @@ test('an MCP server is added with its tools, keeps its headers hidden, is checke
         'Execution Agents',
         'Credentials',
         'MCP Servers',
+        'Pulse',
         'Docker Images',
         'Container Policies',
         'Run Defaults',

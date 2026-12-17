@@ -86,12 +86,24 @@ type Trigger struct {
 	Config
 	// Path is where a webhook is called, under the server's address.
 	Path       string      `json:"path,omitempty" doc:"Webhooks: the path to POST to"`
+	URL        string      `json:"url,omitempty" doc:"Webhooks: the address to POST to, when Foreman's external address is configured"`
 	SecretHint string      `json:"secret_hint,omitempty" doc:"Webhooks: the end of the secret"`
 	Upcoming   []time.Time `json:"upcoming,omitempty" doc:"Schedules: the next times it fires"`
 	LastAt     *time.Time  `json:"last_at,omitempty"`
 	LastError  string      `json:"last_error,omitempty"`
 	CreatedAt  time.Time   `json:"created_at"`
 	UpdatedAt  time.Time   `json:"updated_at"`
+}
+
+// VersionOf is what a trigger's version covers: what a person changes, not
+// when it last fired, so firing never refuses an edit.
+func (t Trigger) VersionOf() any {
+	return struct {
+		ID, Kind, Name string
+		Enabled        bool
+		Config         Config
+		Updated        time.Time
+	}{t.ID, t.Kind, t.Name, t.Enabled, t.Config, t.UpdatedAt}
 }
 
 // Input is a trigger to create or change.
@@ -128,6 +140,8 @@ type Service struct {
 	// Changed is told when triggers change, for listeners that keep
 	// subscriptions (Pulse).
 	Changed func()
+	// ExternalURL is Foreman's configured external address, if any.
+	ExternalURL string
 }
 
 // New returns the service.
@@ -163,6 +177,9 @@ func (s *Service) scan(row func(...any) error) (Trigger, error) {
 	switch t.Kind {
 	case KindWebhook:
 		t.Path = HookPrefix + t.ID
+		if s.ExternalURL != "" {
+			t.URL = strings.TrimRight(s.ExternalURL, "/") + t.Path
+		}
 		if plain, err := s.open(t.ID, secret); err == nil {
 			t.SecretHint = "…" + plain[len(plain)-4:]
 		}
@@ -593,7 +610,10 @@ func refusal(err error) string {
 	msg := ae.Message
 	var parts []string
 	for _, f := range ae.Fields {
-		parts = append(parts, f.Field+": "+f.Message)
+		// A message that names the field already is not repeated.
+		if p := f.Field + ": " + f.Message; !strings.Contains(msg, p) {
+			parts = append(parts, p)
+		}
 	}
 	if len(parts) > 0 {
 		msg += " (" + strings.Join(parts, "; ") + ")"

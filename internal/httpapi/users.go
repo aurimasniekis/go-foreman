@@ -35,13 +35,24 @@ func versioned[T any](v T, err error) (*Versioned[T], error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Versioned[T]{ETag: humakit.ETag(v), Body: v}, nil
+	return &Versioned[T]{ETag: etagOf(v), Body: v}, nil
+}
+
+// versionOf is a resource whose version covers less than all of it, such as
+// a trigger, whose firing does not change what an edit is based on.
+type versionOf interface{ VersionOf() any }
+
+func etagOf(v any) string {
+	if o, ok := v.(versionOf); ok {
+		return humakit.ETag(o.VersionOf())
+	}
+	return humakit.ETag(v)
 }
 
 // matches returns the check that the stored resource is the one the caller
 // based its update on.
 func matches[T any](in humakit.IfMatchInput) func(T) error {
-	return func(cur T) error { return humakit.IfMatch(in.IfMatch, humakit.ETag(cur)) }
+	return func(cur T) error { return humakit.IfMatch(in.IfMatch, etagOf(cur)) }
 }
 
 type ByID struct {
