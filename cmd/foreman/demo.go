@@ -34,7 +34,17 @@ func demoServe(ctx context.Context, args []string, stdout, stderr io.Writer) err
 	d := probe.String("data.dir", dir, "")
 	r := probe.Bool("reset", false, "")
 	addr := probe.String("http.listen", listen, "")
+	external := probe.String("http.external_url", os.Getenv(config.EnvPrefix+"_HTTP_EXTERNAL_URL"), "")
 	_ = probe.Parse(args)
+	// Sign-in only works from pages opened at the external URL, and
+	// http://0.0.0.0 is nobody's: take the address of the default route.
+	if host, port, err := net.SplitHostPort(*addr); err == nil && *external == "" {
+		if ip := net.ParseIP(host); host == "" || ip != nil && ip.IsUnspecified() {
+			if own := outboundIP(); own != "" {
+				defaults = append(defaults, "-http.external_url=http://"+net.JoinHostPort(own, port))
+			}
+		}
+	}
 	l, err := net.Listen("tcp", *addr)
 	if err != nil {
 		return fmt.Errorf("%s is taken; choose another address with -http.listen=127.0.0.1:PORT (make demo DEMO_ARGS=-http.listen=127.0.0.1:PORT): %w", *addr, err)
@@ -65,4 +75,18 @@ func demoServe(ctx context.Context, args []string, stdout, stderr io.Writer) err
 	}
 	fmt.Fprintln(stdout, "\nStop with Ctrl-C.")
 	return errors.Join(a.Run(ctx), a.Close())
+}
+
+// outboundIP is the address of the interface with the default route. Dialing
+// UDP sends nothing.
+func outboundIP() string {
+	c, err := net.Dial("udp", "192.0.2.1:9")
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = c.Close() }()
+	if a, ok := c.LocalAddr().(*net.UDPAddr); ok {
+		return a.IP.String()
+	}
+	return ""
 }
