@@ -113,8 +113,8 @@ func TestWebhook(t *testing.T) {
 	}
 }
 
-// A schedule fires when due, once per time, and after downtime skips or
-// catches up as it says.
+// A schedule fires when due, once per time, a restart included, and after
+// downtime skips or catches up as it says.
 func TestSchedule(t *testing.T) {
 	r := newRig(t, nil)
 	r.admin.Want(http.StatusUnprocessableEntity, "POST", "/api/v1/tasks/parse-feed/triggers", map[string]any{
@@ -145,10 +145,15 @@ func TestSchedule(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// A restart does not fire it again: what fired is stored.
+	r.s.Restart()
+	if err := r.s.Triggers.Tick(ctx, next.Add(20*time.Second)); err != nil {
+		t.Fatal(err)
+	}
 	var list struct{ Items []runs.Run }
 	r.admin.Want(http.StatusOK, "GET", "/api/v1/runs?task=parse-feed", nil, &list)
 	if len(list.Items) != 1 || list.Items[0].Trigger.Kind != "schedule" {
-		t.Fatalf("after one hour: %+v", list.Items)
+		t.Fatalf("after one hour and a restart: %+v", list.Items)
 	}
 	var run runs.Detail
 	r.admin.Want(http.StatusOK, "GET", "/api/v1/runs/"+list.Items[0].ID, nil, &run)
