@@ -81,6 +81,7 @@ Order of work and its state. A box is ticked only when the item works and its te
 - [x] Browser tests, security regression tests, operator documentation, release workflow
 - [x] Container images, Compose example, CI, release archives with SBOMs, `foreman backup`
 - [x] Usage page: tokens and cost by task, credential, model, agent and trigger
+- [x] Documentation website: guides in `docs/guides/`, generated API, MCP tool and configuration references, screenshots of the real web app
 
 ## Phase 9: memory and storage between runs (D12)
 

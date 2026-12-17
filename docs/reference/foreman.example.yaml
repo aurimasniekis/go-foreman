@@ -1,0 +1,52 @@
+http:
+  # Address to listen on.
+  listen: 127.0.0.1:8080
+  # Origin browsers and agents use, such as https://foreman.example.com. Default: http:// and the listen address.
+  external_url: ""
+  # Addresses or prefixes of reverse proxies whose X-Forwarded-For is believed.
+  trusted_proxies: []
+  # PEM certificate file; enables HTTPS together with tls_key.
+  tls_cert: ""
+  # PEM private key file.
+  tls_key: ""
+
+data:
+  # Directory of the database, the generated master key and run storage.
+  dir: data
+  # SQLite file. Default: foreman.db in the data directory.
+  database: ""
+
+secrets:
+  # Base64 key of 32 bytes that encrypts stored secrets. Default: the file master.key in the data directory, created on first start.
+  # master_key: file:/path/to/master_key
+
+log:
+  # debug, info, warn or error.
+  level: info
+  # json or text.
+  format: json
+
+bootstrap:
+  # Name of the first administrator.
+  username: admin
+  # Password of the first administrator. Used only while no user exists.
+  # password: file:/path/to/password
+
+sso:
+  # OpenID Connect providers shown on the sign-in page. Set in the YAML file only.
+  providers: []
+  accounts:
+    # Make an account on a first SSO sign-in that meets the rules below. Off: only users who linked the identity may sign in with it.
+    create: false
+    # Role of accounts made on a first sign-in: viewer, operator, editor or admin.
+    role: viewer
+    # Allowed e-mail domains; the address must be verified.
+    email_domains: []
+    # Groups of which the user must be in one.
+    groups: []
+    # Microsoft Entra tenant IDs allowed.
+    tenants: []
+    # Google Workspace domains allowed.
+    hosted_domains: []
+  # Ask for Foreman's own second factor after an SSO sign-in, for providers that do not enforce one.
+  second_factor: false
