@@ -95,14 +95,17 @@ func (s *Service) AddUsage(ctx context.Context, runID, model string, t event.Tok
 		if err != nil {
 			return err
 		}
+		var c money.USD
 		if ok {
-			c, err := p.Cost(t)
-			if err != nil {
+			if c, err = p.Cost(t); err != nil {
 				return fmt.Errorf("price %s: %w", model, err)
 			}
 			cost += int64(c)
 		} else {
 			complete = false
+		}
+		if err := recordUsage(ctx, tx, runID, model, t, c, ok, 1); err != nil {
+			return err
 		}
 		body, _ := json.Marshal(used)
 		if _, err := tx.ExecContext(ctx, `UPDATE runs SET usage = ?, tokens = ?, cost = ?, cost_complete = ? WHERE id = ?`,
@@ -191,4 +194,35 @@ func (s *Service) LogMCPCall(ctx context.Context, c MCPCall) error {
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, c.RunID, c.AttemptID, c.Server, c.Tool, c.Allowed, c.Status, c.Message, c.Arguments, c.Duration.Milliseconds(), tx.NowMillis())
 		return err
 	})
+}
+
+// recordUsage adds tokens to the run's row for this hour, model and
+// credential in usage_hours, which the Usage page reads.
+func recordUsage(ctx context.Context, tx *sqlitedb.Tx, runID, model string, t event.Tokens, cost money.USD, priced bool, requests int64) error {
+	if t == (event.Tokens{}) && requests == 0 {
+		return nil
+	}
+	var unpriced int64
+	if !priced {
+		unpriced = t.Input + t.Output + t.CacheRead + t.CacheWrite
+	}
+	hour := tx.NowMillis() / 3_600_000 * 3_600_000
+	_, err := tx.ExecContext(ctx, `INSERT INTO usage_hours (hour, run_id, task_id, credential_id, agent_id, trigger_kind, model,
+			input, output, cache_read, cache_write, cost, unpriced, requests)
+		SELECT ?, r.id, r.task_id, COALESCE(a.credential_id, ''), r.agent_id, r.trigger_kind, ?, ?, ?, ?, ?, ?, ?, ?
+		FROM runs r LEFT JOIN run_attempts a ON a.id = r.attempt_id WHERE r.id = ?
+		ON CONFLICT (hour, run_id, model, credential_id) DO UPDATE SET
+			input = input + excluded.input, output = output + excluded.output,
+			cache_read = cache_read + excluded.cache_read, cache_write = cache_write + excluded.cache_write,
+			cost = cost + excluded.cost, unpriced = unpriced + excluded.unpriced, requests = requests + excluded.requests`,
+		hour, model, t.Input, t.Output, t.CacheRead, t.CacheWrite, int64(cost), unpriced, requests, runID)
+	return err
+}
+
+// recordedUsage is what usage_hours already holds for a run's model.
+func recordedUsage(ctx context.Context, tx *sqlitedb.Tx, runID, model string) (event.Tokens, error) {
+	var t event.Tokens
+	err := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(input), 0), COALESCE(SUM(output), 0), COALESCE(SUM(cache_read), 0), COALESCE(SUM(cache_write), 0)
+		FROM usage_hours WHERE run_id = ? AND model = ?`, runID, model).Scan(&t.Input, &t.Output, &t.CacheRead, &t.CacheWrite)
+	return t, err
 }

@@ -45,18 +45,24 @@ type EventsQuery struct {
 // AddRuns declares runs.
 func AddRuns(ops *Operations, svc *runs.Service) {
 	read, tags := Can(identity.RunsRead), []string{"Runs"}
+	Add(ops, huma.Operation{OperationID: "get-usage", Method: http.MethodGet, Path: "/usage", Summary: "Model usage",
+		Description: "Tokens, provider requests and cost over the last 24 hours or 7, 30 or 90 days, split by task, credential, model, agent or how runs were started. Costs are at the prices of the time; it is an estimate, not a bill.", Tags: tags}, read,
+		func(ctx context.Context, in *runs.UsageQuery) (*struct{ Body runs.UsageReport }, error) {
+			loc, err := location(in.TZ)
+			if err != nil {
+				return nil, err
+			}
+			r, err := svc.Usage(ctx, *in, loc, time.Now())
+			return &struct{ Body runs.UsageReport }{r}, err
+		})
 	Add(ops, huma.Operation{OperationID: "get-overview", Method: http.MethodGet, Path: "/overview", Summary: "Runs at a glance",
 		Description: "Active runs by state, the queue's wait, the last 24 hours and the last 14 days by outcome, tokens and cost.", Tags: tags}, read,
 		func(ctx context.Context, in *struct {
 			TZ string `query:"tz" doc:"IANA time zone the days follow, such as Europe/Vilnius; default UTC"`
 		}) (*struct{ Body runs.Overview }, error) {
-			loc := time.UTC
-			if in.TZ != "" {
-				l, err := time.LoadLocation(in.TZ)
-				if err != nil {
-					return nil, apperr.New(apperr.CodeInvalid, "unknown time zone %q", in.TZ)
-				}
-				loc = l
+			loc, err := location(in.TZ)
+			if err != nil {
+				return nil, err
 			}
 			o, err := svc.Overview(ctx, loc, time.Now())
 			return &struct{ Body runs.Overview }{o}, err
@@ -216,4 +222,16 @@ func ArtifactContent(svc *runs.Service) http.Handler {
 		}
 		http.ServeContent(w, r, "", a.CreatedAt, f)
 	})
+}
+
+// location is the time zone a query names, UTC when it names none.
+func location(tz string) (*time.Location, error) {
+	if tz == "" {
+		return time.UTC, nil
+	}
+	l, err := time.LoadLocation(tz)
+	if err != nil {
+		return nil, apperr.New(apperr.CodeInvalid, "unknown time zone %q", tz)
+	}
+	return l, nil
 }

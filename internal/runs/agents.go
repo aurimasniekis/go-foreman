@@ -488,15 +488,28 @@ func (s *Service) setUsage(ctx context.Context, tx *sqlitedb.Tx, runID string, m
 		if err != nil {
 			return err
 		}
-		if !ok {
-			complete = false
-			continue
-		}
-		c, err := p.Cost(t)
+		// The runner reports totals so far; usage_hours gets what is new.
+		had, err := recordedUsage(ctx, tx, runID, m)
 		if err != nil {
 			return err
 		}
-		cost += c
+		more := event.Tokens{Input: max(0, t.Input-had.Input), Output: max(0, t.Output-had.Output),
+			CacheRead: max(0, t.CacheRead-had.CacheRead), CacheWrite: max(0, t.CacheWrite-had.CacheWrite)}
+		var c, moreCost money.USD
+		if ok {
+			if c, err = p.Cost(t); err != nil {
+				return err
+			}
+			if moreCost, err = p.Cost(more); err != nil {
+				return err
+			}
+			cost += c
+		} else {
+			complete = false
+		}
+		if err := recordUsage(ctx, tx, runID, m, more, moreCost, ok, 0); err != nil {
+			return err
+		}
 	}
 	body, _ := json.Marshal(total)
 	_, err := tx.ExecContext(ctx, `UPDATE runs SET usage = ?, tokens = ?, cost = ?, cost_complete = ? WHERE id = ?`,

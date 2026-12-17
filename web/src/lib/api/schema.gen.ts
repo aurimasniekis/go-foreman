@@ -1058,6 +1058,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Model usage
+         * @description Tokens, provider requests and cost over the last 24 hours or 7, 30 or 90 days, split by task, credential, model, agent or how runs were started. Costs are at the prices of the time; it is an estimate, not a bill.
+         *
+         *     Requires `runs:read`.
+         */
+        get: operations["get-usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users": {
         parameters: {
             query?: never;
@@ -1824,6 +1846,89 @@ export interface components {
             info?: unknown;
             /** @enum {string} */
             kind: "manual" | "schedule" | "webhook" | "pulse" | "rerun" | "retry";
+        };
+        RunsUsageBucket: {
+            /** Format: date-time */
+            start: string;
+            /** @description Tokens of each series, in the order of series; the last is everything else */
+            tokens: number[] | null;
+            /** Format: int64 */
+            total: number;
+        };
+        RunsUsageGroup: {
+            /** Format: int64 */
+            cache_read: number;
+            /** Format: int64 */
+            cache_write: number;
+            /** @description US dollars at the prices of the time, as an exact decimal */
+            cost: string;
+            cost_complete: boolean;
+            /** @description The task, credential or agent no longer exists */
+            deleted?: boolean;
+            /** Format: int64 */
+            input: number;
+            /** @description The ID, model or trigger kind to filter by; empty for usage with none */
+            key: string;
+            name: string;
+            /** Format: int64 */
+            output: number;
+            /**
+             * Format: int64
+             * @description Provider requests the broker saw; runs on subscription tokens report none
+             */
+            requests: number;
+            /**
+             * Format: int64
+             * @description Runs with usage in the period
+             */
+            runs: number;
+            /**
+             * Format: int64
+             * @description Input, output, cache read and cache write together
+             */
+            tokens: number;
+        };
+        RunsUsageReport: {
+            /** @enum {string} */
+            bucket: "hour" | "day";
+            buckets: components["schemas"]["RunsUsageBucket"][] | null;
+            /** Format: date-time */
+            from: string;
+            group: string;
+            groups: components["schemas"]["RunsUsageGroup"][] | null;
+            /** @description Keys of the groups the chart shows apart, most tokens first; buckets add one more for everything else */
+            series: string[] | null;
+            /** Format: date-time */
+            to: string;
+            totals: components["schemas"]["RunsUsageTotals"];
+        };
+        RunsUsageTotals: {
+            /** Format: int64 */
+            cache_read: number;
+            /** Format: int64 */
+            cache_write: number;
+            /** @description US dollars at the prices of the time, as an exact decimal */
+            cost: string;
+            cost_complete: boolean;
+            /** Format: int64 */
+            input: number;
+            /** Format: int64 */
+            output: number;
+            /**
+             * Format: int64
+             * @description Provider requests the broker saw; runs on subscription tokens report none
+             */
+            requests: number;
+            /**
+             * Format: int64
+             * @description Runs with usage in the period
+             */
+            runs: number;
+            /**
+             * Format: int64
+             * @description Input, output, cache read and cache write together
+             */
+            tokens: number;
         };
         SettingsContainerMax: {
             /** Format: int64 */
@@ -4527,6 +4632,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TriggersCreated"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "get-usage": {
+        parameters: {
+            query?: {
+                /** @description The last 24 hours by hour, or the last 7, 30 or 90 days by day */
+                range?: "24h" | "7d" | "30d" | "90d";
+                /** @description What the chart and the table are split by */
+                group?: "task" | "credential" | "model" | "agent" | "trigger";
+                /** @description IANA time zone the days follow, such as Europe/Vilnius; default UTC */
+                tz?: string;
+                /** @description Only this task's usage (its ID) */
+                task?: string;
+                /** @description Only this credential's usage (its ID) */
+                credential?: string;
+                /** @description Only this model's usage */
+                model?: string;
+                /** @description Only usage of runs on this agent (its ID) */
+                agent?: string;
+                /** @description Only usage of runs started this way: manual, rerun, schedule, webhook or pulse */
+                trigger?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunsUsageReport"];
                 };
             };
             /** @description Error */

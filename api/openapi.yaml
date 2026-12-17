@@ -1593,6 +1593,171 @@ components:
       required:
         - kind
       type: object
+    RunsUsageBucket:
+      additionalProperties: false
+      properties:
+        start:
+          format: date-time
+          type: string
+        tokens:
+          description: Tokens of each series, in the order of series; the last is everything else
+          items:
+            format: int64
+            type: integer
+          type:
+            - array
+            - "null"
+        total:
+          format: int64
+          type: integer
+      required:
+        - start
+        - tokens
+        - total
+      type: object
+    RunsUsageGroup:
+      additionalProperties: false
+      properties:
+        cache_read:
+          format: int64
+          type: integer
+        cache_write:
+          format: int64
+          type: integer
+        cost:
+          description: US dollars at the prices of the time, as an exact decimal
+          type: string
+        cost_complete:
+          type: boolean
+        deleted:
+          description: The task, credential or agent no longer exists
+          type: boolean
+        input:
+          format: int64
+          type: integer
+        key:
+          description: The ID, model or trigger kind to filter by; empty for usage with none
+          type: string
+        name:
+          type: string
+        output:
+          format: int64
+          type: integer
+        requests:
+          description: Provider requests the broker saw; runs on subscription tokens report none
+          format: int64
+          type: integer
+        runs:
+          description: Runs with usage in the period
+          format: int64
+          type: integer
+        tokens:
+          description: Input, output, cache read and cache write together
+          format: int64
+          type: integer
+      required:
+        - key
+        - name
+        - tokens
+        - input
+        - output
+        - cache_read
+        - cache_write
+        - requests
+        - runs
+        - cost
+        - cost_complete
+      type: object
+    RunsUsageReport:
+      additionalProperties: false
+      properties:
+        bucket:
+          enum:
+            - hour
+            - day
+          type: string
+        buckets:
+          items:
+            $ref: "#/components/schemas/RunsUsageBucket"
+          type:
+            - array
+            - "null"
+        from:
+          format: date-time
+          type: string
+        group:
+          type: string
+        groups:
+          items:
+            $ref: "#/components/schemas/RunsUsageGroup"
+          type:
+            - array
+            - "null"
+        series:
+          description: Keys of the groups the chart shows apart, most tokens first; buckets add one more for everything else
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        to:
+          format: date-time
+          type: string
+        totals:
+          $ref: "#/components/schemas/RunsUsageTotals"
+      required:
+        - from
+        - to
+        - bucket
+        - group
+        - totals
+        - groups
+        - series
+        - buckets
+      type: object
+    RunsUsageTotals:
+      additionalProperties: false
+      properties:
+        cache_read:
+          format: int64
+          type: integer
+        cache_write:
+          format: int64
+          type: integer
+        cost:
+          description: US dollars at the prices of the time, as an exact decimal
+          type: string
+        cost_complete:
+          type: boolean
+        input:
+          format: int64
+          type: integer
+        output:
+          format: int64
+          type: integer
+        requests:
+          description: Provider requests the broker saw; runs on subscription tokens report none
+          format: int64
+          type: integer
+        runs:
+          description: Runs with usage in the period
+          format: int64
+          type: integer
+        tokens:
+          description: Input, output, cache read and cache write together
+          format: int64
+          type: integer
+      required:
+        - tokens
+        - input
+        - output
+        - cache_read
+        - cache_write
+        - requests
+        - runs
+        - cost
+        - cost_complete
+      type: object
     SettingsContainerMax:
       additionalProperties: false
       properties:
@@ -5022,6 +5187,104 @@ paths:
         - Triggers
       x-mcp-class: write
       x-mcp-permission: tasks:write
+  /usage:
+    get:
+      description: |-
+        Tokens, provider requests and cost over the last 24 hours or 7, 30 or 90 days, split by task, credential, model, agent or how runs were started. Costs are at the prices of the time; it is an estimate, not a bill.
+
+        Requires `runs:read`.
+      operationId: get-usage
+      parameters:
+        - description: The last 24 hours by hour, or the last 7, 30 or 90 days by day
+          explode: false
+          in: query
+          name: range
+          schema:
+            default: 7d
+            description: The last 24 hours by hour, or the last 7, 30 or 90 days by day
+            enum:
+              - 24h
+              - 7d
+              - 30d
+              - 90d
+            type: string
+        - description: What the chart and the table are split by
+          explode: false
+          in: query
+          name: group
+          schema:
+            default: task
+            description: What the chart and the table are split by
+            enum:
+              - task
+              - credential
+              - model
+              - agent
+              - trigger
+            type: string
+        - description: IANA time zone the days follow, such as Europe/Vilnius; default UTC
+          explode: false
+          in: query
+          name: tz
+          schema:
+            description: IANA time zone the days follow, such as Europe/Vilnius; default UTC
+            type: string
+        - description: Only this task's usage (its ID)
+          explode: false
+          in: query
+          name: task
+          schema:
+            description: Only this task's usage (its ID)
+            type: string
+        - description: Only this credential's usage (its ID)
+          explode: false
+          in: query
+          name: credential
+          schema:
+            description: Only this credential's usage (its ID)
+            type: string
+        - description: Only this model's usage
+          explode: false
+          in: query
+          name: model
+          schema:
+            description: Only this model's usage
+            type: string
+        - description: Only usage of runs on this agent (its ID)
+          explode: false
+          in: query
+          name: agent
+          schema:
+            description: Only usage of runs on this agent (its ID)
+            type: string
+        - description: "Only usage of runs started this way: manual, rerun, schedule, webhook or pulse"
+          explode: false
+          in: query
+          name: trigger
+          schema:
+            description: "Only usage of runs started this way: manual, rerun, schedule, webhook or pulse"
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunsUsageReport"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Model usage
+      tags:
+        - Runs
+      x-mcp-class: read
+      x-mcp-permission: runs:read
   /users:
     get:
       description: Requires `users:manage`.

@@ -49,6 +49,17 @@ func TestSubscriptionToken(t *testing.T) {
 	if d.Tokens != 2100 {
 		t.Fatalf("tokens: %+v", d.Run)
 	}
+	// Later reports are totals so far: the Usage page counts only what is new.
+	usage.Models["claude-sonnet-4-5"] = event.Tokens{Input: 3000, Output: 150, CacheRead: 500}
+	b, _ = json.Marshal(usage)
+	if _, err := agent.Events(t.Context(), a.AttemptID, []event.Event{{V: event.Version, Seq: 2, Type: event.TypeUsage, Source: event.SourceRuntime, Payload: b}}); err != nil {
+		t.Fatal(err)
+	}
+	var u runs.UsageReport
+	admin.Want(http.StatusOK, "GET", "/api/v1/usage?range=24h&group=credential", nil, &u)
+	if len(u.Groups) != 1 || u.Groups[0].Name != "max plan" || u.Totals.Input != 3000 || u.Totals.Output != 150 || u.Totals.CacheRead != 500 || u.Totals.Requests != 0 || u.Totals.Runs != 1 {
+		t.Fatalf("usage: %+v", u)
+	}
 
 	// The token is never shown again.
 	for _, path := range []string{"/api/v1/credentials", "/api/v1/credentials/" + cred["id"].(string), "/api/v1/runs/" + run.ID, "/api/v1/runs/" + run.ID + "/events"} {
