@@ -55,12 +55,12 @@ Order of work and its state. A box is ticked only when the item works and its te
 
 - [x] Capture the interactive Claude Code terminal in the container (herdr-core screen), stream it live to the run page's
       Container tab and keep it as a recording for replay, as Wisp and Spaceman do
-- [ ] Recording retention follows the logs setting (with the Phase 6 retention sweep); viewing needs `runs:sensitive` (done)
+- [x] Recording retention follows the logs setting; viewing needs `runs:sensitive`
 
 ## Phase 5: automation
 
-- [ ] Schedules, webhooks, Pulse
-- [ ] Input mapping, deduplication, delivery history
+- [x] Schedules, webhooks, Pulse
+- [x] Input mapping, deduplication, delivery history
 
 ## Phase 6: distribution and reliability
 
