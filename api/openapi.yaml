@@ -638,6 +638,18 @@ components:
       required:
         - items
       type: object
+    ListServerBody:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/McpserversServer"
+          type:
+            - array
+            - "null"
+      required:
+        - items
+      type: object
     ListTaskBody:
       additionalProperties: false
       properties:
@@ -661,6 +673,108 @@ components:
             - "null"
       required:
         - items
+      type: object
+    McpserversInput:
+      additionalProperties: false
+      properties:
+        allow_private:
+          type: boolean
+        description:
+          maxLength: 1000
+          type: string
+        enabled:
+          type: boolean
+        headers:
+          additionalProperties:
+            type: string
+          description: Sent with every request, for example Authorization; replaces the stored headers when given
+          type: object
+          writeOnly: true
+        name:
+          maxLength: 100
+          type: string
+        slug:
+          maxLength: 40
+          type: string
+        url:
+          maxLength: 500
+          type: string
+      required:
+        - slug
+        - name
+        - url
+        - enabled
+      type: object
+    McpserversServer:
+      additionalProperties: false
+      properties:
+        allow_private:
+          description: The server is on this machine or a private network
+          type: boolean
+        checked_at:
+          format: date-time
+          type: string
+        created_at:
+          format: date-time
+          type: string
+        description:
+          type: string
+        enabled:
+          type: boolean
+        header_names:
+          description: Headers Foreman sends, such as Authorization; their values are never shown
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        id:
+          type: string
+        last_error:
+          type: string
+        name:
+          type: string
+        slug:
+          description: The name runs and tasks use
+          type: string
+        tools:
+          items:
+            $ref: "#/components/schemas/McpserversTool"
+          type:
+            - array
+            - "null"
+        updated_at:
+          format: date-time
+          type: string
+        url:
+          description: The streamable HTTP endpoint
+          type: string
+      required:
+        - id
+        - slug
+        - name
+        - url
+        - header_names
+        - enabled
+        - allow_private
+        - tools
+        - created_at
+        - updated_at
+      type: object
+    McpserversTool:
+      additionalProperties: false
+      properties:
+        description:
+          type: string
+        name:
+          type: string
+        read_only:
+          description: The server says the tool changes nothing
+          type: boolean
+        title:
+          type: string
+      required:
+        - name
       type: object
     PageAuditEvent:
       additionalProperties: false
@@ -2371,6 +2485,222 @@ paths:
         - Images
       x-mcp-class: write
       x-mcp-permission: settings:manage
+  /mcp-servers:
+    get:
+      description: |-
+        Header values are never returned, only their names.
+
+        Requires `mcp:read`.
+      operationId: list-mcp-servers
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListServerBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: List MCP servers
+      tags:
+        - MCP servers
+      x-mcp-class: read
+      x-mcp-permission: mcp:read
+    post:
+      description: |-
+        Foreman reaches the server and reads its tools right away; an unreachable server is kept, with the error.
+
+        Requires `mcp:manage`.
+      operationId: create-mcp-server
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/McpserversInput"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/McpserversServer"
+          description: Created
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Add an MCP server
+      tags:
+        - MCP servers
+      x-mcp-class: write
+      x-mcp-permission: mcp:manage
+  /mcp-servers/{id}:
+    delete:
+      description: |-
+        Tasks that use it can no longer be saved, and their runs get an error from its tools.
+
+        Requires `mcp:manage`.
+      operationId: delete-mcp-server
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Remove an MCP server
+      tags:
+        - MCP servers
+      x-mcp-class: destructive
+      x-mcp-permission: mcp:manage
+    get:
+      description: Requires `mcp:read`.
+      operationId: get-mcp-server
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/McpserversServer"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Get an MCP server
+      tags:
+        - MCP servers
+      x-mcp-class: read
+      x-mcp-permission: mcp:read
+    put:
+      description: |-
+        Leave headers out to keep the stored ones. The tools are read again.
+
+        Requires `mcp:manage`.
+      operationId: update-mcp-server
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - description: Entity tag of the resource version this update is based on
+          in: header
+          name: If-Match
+          schema:
+            description: Entity tag of the resource version this update is based on
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/McpserversInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/McpserversServer"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Change an MCP server
+      tags:
+        - MCP servers
+      x-mcp-class: write
+      x-mcp-permission: mcp:manage
+  /mcp-servers/{id}/refresh:
+    post:
+      description: |-
+        Connects to the server and keeps its tool list, or the reason it could not be reached.
+
+        Requires `mcp:manage`.
+      operationId: refresh-mcp-server
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/McpserversServer"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Read an MCP server's tools again
+      tags:
+        - MCP servers
+      x-mcp-class: write
+      x-mcp-permission: mcp:manage
   /runs:
     get:
       description: |-

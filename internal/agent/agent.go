@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -461,8 +462,39 @@ func logType(name string) string {
 	return "application/octet-stream"
 }
 
+// slugRE is the form of an MCP server's slug.
+var slugRE = regexp.MustCompile(`^[a-z][a-z0-9-]{0,39}$`)
+
+// relay copies the server's answer to the runtime as it arrives.
+func relay(rw http.ResponseWriter, res *http.Response, err error) {
+	if err != nil {
+		http.Error(rw, "Foreman did not answer", http.StatusBadGateway)
+		return
+	}
+	defer func() { _ = res.Body.Close() }()
+	for k, v := range res.Header {
+		rw.Header()[k] = v
+	}
+	rw.WriteHeader(res.StatusCode)
+	flush := http.NewResponseController(rw)
+	buf := make([]byte, 32<<10)
+	for {
+		n, err := res.Body.Read(buf)
+		if n > 0 {
+			if _, werr := rw.Write(buf[:n]); werr != nil {
+				return
+			}
+			_ = flush.Flush()
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
 // uplink serves the runner's calls out of the container: model requests,
-// which go on to the server's broker, and the egress proxy.
+// which go on to the server's broker, MCP requests for the server's gateway,
+// and the egress proxy.
 func (w *worker) uplink(ctx context.Context) {
 	a := w.agent
 	mux := http.NewServeMux()
@@ -478,30 +510,21 @@ func (w *worker) uplink(ctx context.Context) {
 			http.Error(rw, "not a provider path", http.StatusNotFound)
 			return
 		}
-		res, err := a.Server.LLM(r.Context(), w.as.AttemptID, r, p)
-		if err != nil {
-			http.Error(rw, "Foreman did not answer", http.StatusBadGateway)
+		res, err := a.Server.LLM(r.Context(), w.as.AttemptID, r, p) //nolint:bodyclose // relay closes it
+		relay(rw, res, err)
+	}))
+	mux.Handle("/mcp/", http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if !w.authorized(r) {
+			http.Error(rw, "unknown run token", http.StatusUnauthorized)
 			return
 		}
-		defer func() { _ = res.Body.Close() }()
-		for k, v := range res.Header {
-			rw.Header()[k] = v
+		server := strings.TrimPrefix(r.URL.Path, "/mcp/")
+		if !slugRE.MatchString(server) {
+			http.Error(rw, "not an MCP server name", http.StatusNotFound)
+			return
 		}
-		rw.WriteHeader(res.StatusCode)
-		flush := http.NewResponseController(rw)
-		buf := make([]byte, 32<<10)
-		for {
-			n, err := res.Body.Read(buf)
-			if n > 0 {
-				if _, werr := rw.Write(buf[:n]); werr != nil {
-					return
-				}
-				_ = flush.Flush()
-			}
-			if err != nil {
-				return
-			}
-		}
+		res, err := a.Server.MCP(r.Context(), w.as.AttemptID, server, r) //nolint:bodyclose // relay closes it
+		relay(rw, res, err)
 	}))
 	mux.Handle(egress.Path, egress.Policy{Hosts: w.as.Egress, Net: a.Net}.Handler(w.log))
 	for ctx.Err() == nil {

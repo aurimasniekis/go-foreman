@@ -248,6 +248,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mcp-servers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List MCP servers
+         * @description Header values are never returned, only their names.
+         *
+         *     Requires `mcp:read`.
+         */
+        get: operations["list-mcp-servers"];
+        put?: never;
+        /**
+         * Add an MCP server
+         * @description Foreman reaches the server and reads its tools right away; an unreachable server is kept, with the error.
+         *
+         *     Requires `mcp:manage`.
+         */
+        post: operations["create-mcp-server"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mcp-servers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an MCP server
+         * @description Requires `mcp:read`.
+         */
+        get: operations["get-mcp-server"];
+        /**
+         * Change an MCP server
+         * @description Leave headers out to keep the stored ones. The tools are read again.
+         *
+         *     Requires `mcp:manage`.
+         */
+        put: operations["update-mcp-server"];
+        post?: never;
+        /**
+         * Remove an MCP server
+         * @description Tasks that use it can no longer be saved, and their runs get an error from its tools.
+         *
+         *     Requires `mcp:manage`.
+         */
+        delete: operations["delete-mcp-server"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mcp-servers/{id}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read an MCP server's tools again
+         * @description Connects to the server and keeps its tool list, or the reason it could not be reached.
+         *
+         *     Requires `mcp:manage`.
+         */
+        post: operations["refresh-mcp-server"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/runs": {
         parameters: {
             query?: never;
@@ -1038,11 +1120,55 @@ export interface components {
         ListRevisionBody: {
             items: components["schemas"]["TaskRevision"][] | null;
         };
+        ListServerBody: {
+            items: components["schemas"]["McpserversServer"][] | null;
+        };
         ListTaskBody: {
             items: components["schemas"]["Task"][] | null;
         };
         ListUserBody: {
             items: components["schemas"]["IdentityUser"][] | null;
+        };
+        McpserversInput: {
+            allow_private?: boolean;
+            description?: string;
+            enabled: boolean;
+            /** @description Sent with every request, for example Authorization; replaces the stored headers when given */
+            headers?: {
+                [key: string]: string;
+            };
+            name: string;
+            slug: string;
+            url: string;
+        };
+        McpserversServer: {
+            /** @description The server is on this machine or a private network */
+            allow_private: boolean;
+            /** Format: date-time */
+            checked_at?: string;
+            /** Format: date-time */
+            created_at: string;
+            description?: string;
+            enabled: boolean;
+            /** @description Headers Foreman sends, such as Authorization; their values are never shown */
+            header_names: string[] | null;
+            id: string;
+            last_error?: string;
+            name: string;
+            /** @description The name runs and tasks use */
+            slug: string;
+            tools: components["schemas"]["McpserversTool"][] | null;
+            /** Format: date-time */
+            updated_at: string;
+            /** @description The streamable HTTP endpoint */
+            url: string;
+        };
+        McpserversTool: {
+            description?: string;
+            name: string;
+            /** @description The server says the tool changes nothing */
+            read_only?: boolean;
+            title?: string;
         };
         PageAuditEvent: {
             items: components["schemas"]["HttpapiAuditEvent"][] | null;
@@ -2108,6 +2234,201 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "list-mcp-servers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListServerBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "create-mcp-server": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpserversInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpserversServer"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "get-mcp-server": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpserversServer"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "update-mcp-server": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Entity tag of the resource version this update is based on */
+                "If-Match"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpserversInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpserversServer"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "delete-mcp-server": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "refresh-mcp-server": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpserversServer"];
+                };
             };
             /** @description Error */
             default: {

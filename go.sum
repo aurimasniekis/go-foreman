@@ -68,6 +68,8 @@ github.com/aurimasniekis/go-x/logger v0.2.0 h1:ztcKvNDZa5yXFTBjBOLb52KY1XFZ3XrzG
 github.com/aurimasniekis/go-x/logger v0.2.0/go.mod h1:Jn+srTVf3Vt3QQAcTEAeySiWl7Vtt7NSq3VGf23BMpM=
 github.com/aurimasniekis/go-x/mcpbridge v0.1.0 h1:vdEWksy+Ceg5rDw6Ia+fAlLtZt97mGywsypsMEHWgh4=
 github.com/aurimasniekis/go-x/mcpbridge v0.1.0/go.mod h1:RiQFFk0NM1cQ2TH+G3Qafk12lKMgCLX/bI2DfgknYOs=
+github.com/aurimasniekis/go-x/mcpclient v0.2.0 h1:oTnQiyrkXDCHn9GyUJXMnXFaxMJ8NT+/2a9+GC2y/8U=
+github.com/aurimasniekis/go-x/mcpclient v0.2.0/go.mod h1:/12jOH5eaaw+wjmkiemlSGLhVcOBq45niUgZxU7gDmg=
 github.com/aurimasniekis/go-x/mcpserver v0.2.0 h1:RooMlzdWB2em4a/kC9mxGAJcp4qTbZqDjxuzpXMqhbw=
 github.com/aurimasniekis/go-x/mcpserver v0.2.0/go.mod h1:kc/wHFuvnezNL4GmPh1GUThFpSPpz5Qh0tV2zr4M6Tw=
 github.com/aurimasniekis/go-x/metrics v0.2.0 h1:HyCzIfG4xIor5FPXKS0VAhRfc4luJiCm536k3HVu1jk=

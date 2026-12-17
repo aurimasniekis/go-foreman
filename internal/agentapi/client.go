@@ -155,11 +155,21 @@ func (c *Client) Finish(ctx context.Context, attemptID string, out spec.Outcome)
 // LLM forwards a runner's model request to the server's broker, as the agent.
 // path is the provider path, such as /v1/messages.
 func (c *Client) LLM(ctx context.Context, attemptID string, r *http.Request, path string) (*http.Response, error) {
-	target := c.url(attempt(attemptID) + "/llm" + path)
+	return c.relay(ctx, attemptID, "/llm"+path, r)
+}
+
+// MCP relays a request of the runtime to the MCP gateway for a server; the
+// caller has checked the slug.
+func (c *Client) MCP(ctx context.Context, attemptID, server string, r *http.Request) (*http.Response, error) {
+	return c.relay(ctx, attemptID, "/mcp/"+server, r)
+}
+
+func (c *Client) relay(ctx context.Context, attemptID, path string, r *http.Request) (*http.Response, error) {
+	target := c.url(attempt(attemptID) + path)
 	if r.URL.RawQuery != "" {
 		target += "?" + r.URL.RawQuery
 	}
-	// The server's own address, an attempt and a provider path the caller has
+	// The server's own address, an attempt and a path the caller has
 	// checked.
 	req, err := http.NewRequestWithContext(ctx, r.Method, target, r.Body) //nolint:gosec // see above
 	if err != nil {
@@ -168,7 +178,7 @@ func (c *Client) LLM(ctx context.Context, attemptID string, r *http.Request, pat
 	req.ContentLength = r.ContentLength
 	for k, v := range r.Header {
 		switch strings.ToLower(k) {
-		case "authorization", "x-api-key", "cookie", "host", "connection", "proxy-authorization":
+		case "authorization", "x-api-key", "cookie", "host", "connection", "proxy-authorization", "origin", "sec-fetch-site":
 		default:
 			req.Header[k] = v
 		}

@@ -38,9 +38,11 @@ import (
 	"github.com/aurimasniekis/go-foreman/internal/broker"
 	"github.com/aurimasniekis/go-foreman/internal/config"
 	"github.com/aurimasniekis/go-foreman/internal/credentials"
+	"github.com/aurimasniekis/go-foreman/internal/gateway"
 	"github.com/aurimasniekis/go-foreman/internal/httpapi"
 	"github.com/aurimasniekis/go-foreman/internal/identity"
 	"github.com/aurimasniekis/go-foreman/internal/images"
+	"github.com/aurimasniekis/go-foreman/internal/mcpservers"
 	"github.com/aurimasniekis/go-foreman/internal/runs"
 	"github.com/aurimasniekis/go-foreman/internal/store"
 	"github.com/aurimasniekis/go-foreman/internal/task"
@@ -66,6 +68,7 @@ type App struct {
 	Runs   *runs.Service
 	Agents *agents.Service
 	Creds  *credentials.Service
+	MCP    *mcpservers.Service
 	// API gives the OpenAPI document.
 	API huma.API
 
@@ -98,7 +101,11 @@ func New(ctx context.Context, cfg config.Config, o Options) (*App, error) {
 	}
 	a := &App{Store: st, cfg: cfg, log: o.Log, Tasks: task.New(st), Images: images.New(st),
 		Runs: runs.New(st, cfg.Data.Dir, o.Log), Agents: agents.New(st), Creds: credentials.New(st)}
+	if a.MCP, err = mcpservers.New(st, o.Info.Version, o.Log); err != nil {
+		return nil, errors.Join(err, st.Close())
+	}
 	if err := a.wire(ctx, o); err != nil {
+		a.MCP.Close()
 		return nil, errors.Join(err, st.Close())
 	}
 	return a, nil
@@ -234,6 +241,7 @@ func (a *App) routes(info buildinfo.Info) error {
 	httpapi.AddRuns(ops, a.Runs)
 	httpapi.AddAgents(ops, a.Agents, a.URL())
 	httpapi.AddCredentials(ops, a.Creds)
+	httpapi.AddMCPServers(ops, a.MCP)
 	httpapi.AddSystem(ops, info, a.health, a.Store.Chain)
 
 	api := http.NewServeMux()
@@ -244,12 +252,13 @@ func (a *App) routes(info buildinfo.Info) error {
 
 	api.Handle("GET "+httpapi.Prefix+"/runs/{run}/stream", httpapi.Can(identity.RunsRead).Guard(httpapi.RunStream(a.Runs, a.streamGuard, a.log)))
 	api.Handle("GET "+httpapi.Prefix+"/runs/{run}/artifacts/{artifact}/content", httpapi.SignedIn().Guard(httpapi.ArtifactContent(a.Runs)))
-	agentAPI := &agentapi.Server{Agents: a.Agents, Runs: a.Runs, Creds: a.Creds, Log: a.log, Broker: &broker.Broker{
-		Runs: a.Runs, Creds: a.Creds, Log: a.log,
-		Client: &http.Client{Transport: &http.Transport{
-			Proxy: http.ProxyFromEnvironment, ResponseHeaderTimeout: 15 * time.Minute, IdleConnTimeout: 90 * time.Second, ForceAttemptHTTP2: true,
-		}},
-	}}
+	agentAPI := &agentapi.Server{Agents: a.Agents, Runs: a.Runs, Creds: a.Creds, Log: a.log,
+		MCP: &gateway.MCP{Runs: a.Runs, Servers: a.MCP, Log: a.log}, Broker: &broker.Broker{
+			Runs: a.Runs, Creds: a.Creds, Log: a.log,
+			Client: &http.Client{Transport: &http.Transport{
+				Proxy: http.ProxyFromEnvironment, ResponseHeaderTimeout: 15 * time.Minute, IdleConnTimeout: 90 * time.Second, ForceAttemptHTTP2: true,
+			}},
+		}}
 
 	authed := a.authenticate(api)
 	mcpH, err := a.mcpHandler(authed, info.Version)
@@ -394,7 +403,10 @@ func (a *App) housekeeping(ctx context.Context) error {
 }
 
 // Close releases the database.
-func (a *App) Close() error { return a.Store.Close() }
+func (a *App) Close() error {
+	a.MCP.Close()
+	return a.Store.Close()
+}
 
 // ErrNoTerminal is returned when a password is needed but cannot be asked for.
 var ErrNoTerminal = apperr.New(apperr.CodeInvalid, "no password given")

@@ -4,12 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
+	"github.com/aurimasniekis/go-x/apperr"
 	"github.com/aurimasniekis/go-x/sqlitedb"
 
 	"github.com/aurimasniekis/go-foreman/internal/event"
 	"github.com/aurimasniekis/go-foreman/internal/money"
 	"github.com/aurimasniekis/go-foreman/internal/spec"
+	"github.com/aurimasniekis/go-foreman/internal/store"
 )
 
 // Budget is what the broker needs to know before it forwards a request.
@@ -110,4 +113,82 @@ func (s *Service) AddUsage(ctx context.Context, runID, model string, t event.Tok
 		return nil
 	})
 	return over, err
+}
+
+// MCPAccess is what the MCP gateway needs to serve one server to an attempt.
+type MCPAccess struct {
+	RunID string
+	// Tools are the server's tools the run may call.
+	Tools []string
+	// Limit is the most MCP calls of the run; 0 means no limit.
+	Limit int
+	Stop  string
+}
+
+// MCPAccessOf checks that an attempt is still the agent's and returns what
+// its task allows of an MCP server. A server the task does not name is not
+// found.
+func (s *Service) MCPAccessOf(ctx context.Context, agentID, attemptID, server string) (MCPAccess, error) {
+	c, err := s.current(ctx, s.st.Read(), agentID, attemptID)
+	if err != nil {
+		return MCPAccess{}, err
+	}
+	var sp string
+	if err := s.st.Read().QueryRowContext(ctx, `SELECT spec FROM runs WHERE id = ?`, c.runID).Scan(&sp); err != nil {
+		return MCPAccess{}, err
+	}
+	var run spec.Run
+	if err := json.Unmarshal([]byte(sp), &run); err != nil {
+		return MCPAccess{}, err
+	}
+	for _, g := range run.Tools.MCP {
+		if g.Server == server {
+			return MCPAccess{RunID: c.runID, Tools: g.Tools, Limit: run.Limits.MCPCalls, Stop: c.stop}, nil
+		}
+	}
+	return MCPAccess{}, apperr.New(apperr.CodeNotFound, "the run may not use the MCP server %q", server)
+}
+
+// MCPCall is one tool call through the gateway.
+type MCPCall struct {
+	RunID, AttemptID, Server, Tool string
+	Allowed                        bool
+	// Status is ok, error (the tool reported failure), failed (it could
+	// not be reached), denied or limit.
+	Status    string
+	Message   string
+	Arguments string
+	Duration  time.Duration
+}
+
+// TakeMCPCall counts a call against the run's limit; false means the limit
+// is used up and the call must not be made.
+func (s *Service) TakeMCPCall(ctx context.Context, runID string, limit int) (bool, error) {
+	ok := false
+	err := s.st.Tx(ctx, "run.mcp_call", func(tx *sqlitedb.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE runs SET mcp_calls = mcp_calls + 1 WHERE id = ?1 AND (?2 <= 0 OR mcp_calls < ?2)`, runID, limit)
+		if err != nil {
+			return err
+		}
+		n, _ := res.RowsAffected()
+		ok = n == 1
+		if !ok {
+			return nil
+		}
+		return s.st.Notify(ctx, tx, store.Change{Kind: "run", Action: "update", ID: runID})
+	})
+	return ok, err
+}
+
+// LogMCPCall keeps a call for the run's record.
+func (s *Service) LogMCPCall(ctx context.Context, c MCPCall) error {
+	const maxArgs = 4 << 10
+	if len(c.Arguments) > maxArgs {
+		c.Arguments = c.Arguments[:maxArgs] + "…"
+	}
+	return s.st.Tx(ctx, "run.mcp_log", func(tx *sqlitedb.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO mcp_calls (run_id, attempt_id, server, tool, allowed, status, message, arguments, duration_ms, at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, c.RunID, c.AttemptID, c.Server, c.Tool, c.Allowed, c.Status, c.Message, c.Arguments, c.Duration.Milliseconds(), tx.NowMillis())
+		return err
+	})
 }

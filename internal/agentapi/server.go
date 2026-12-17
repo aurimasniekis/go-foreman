@@ -19,6 +19,7 @@ import (
 	"github.com/aurimasniekis/go-foreman/internal/agents"
 	"github.com/aurimasniekis/go-foreman/internal/broker"
 	"github.com/aurimasniekis/go-foreman/internal/event"
+	"github.com/aurimasniekis/go-foreman/internal/gateway"
 	"github.com/aurimasniekis/go-foreman/internal/runs"
 	"github.com/aurimasniekis/go-foreman/internal/spec"
 )
@@ -31,6 +32,8 @@ const (
 	MaxJSON  = 16 << 20
 	MaxFile  = 2 << 30
 	MaxModel = 64 << 20
+	// MaxMCP limits an MCP request of the runtime.
+	MaxMCP   = 4 << 20
 	longPoll = 25 * time.Second
 )
 
@@ -87,6 +90,7 @@ type Server struct {
 	Runs   *runs.Service
 	Creds  runs.Credentials
 	Broker *broker.Broker
+	MCP    *gateway.MCP
 	Log    *slog.Logger
 }
 
@@ -101,6 +105,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT "+Prefix+"/attempts/{attempt}/files/{category}/{name...}", s.file)
 	mux.HandleFunc("POST "+Prefix+"/attempts/{attempt}/finish", s.finish)
 	mux.HandleFunc(Prefix+"/attempts/{attempt}/llm/{path...}", s.llm)
+	mux.HandleFunc(Prefix+"/attempts/{attempt}/mcp/{server}", s.mcp)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if !ok {
@@ -279,6 +284,11 @@ func (s *Server) finish(w http.ResponseWriter, r *http.Request) {
 func (s *Server) llm(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, MaxModel)
 	s.Broker.Serve(w, r, agentOf(r).ID, r.PathValue("attempt"), "/"+r.PathValue("path"))
+}
+
+func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, MaxMCP)
+	s.MCP.Serve(w, r, agentOf(r).ID, r.PathValue("attempt"), r.PathValue("server"))
 }
 
 // Retry says how long to wait after a failed call.

@@ -50,9 +50,16 @@ func TestAgentEndToEnd(t *testing.T) {
 	admin.Want(http.StatusCreated, "POST", "/api/v1/credentials", map[string]any{
 		"name": "test key", "kind": "api_key", "secret": providerKey, "base_url": provider.URL, "enabled": true,
 	}, nil)
+	// An MCP server that only Foreman can reach and authenticate to.
+	docs, seen := upstream(t)
+	admin.Want(http.StatusCreated, "POST", "/api/v1/mcp-servers", map[string]any{
+		"slug": "docs", "name": "Docs", "url": docs.URL, "enabled": true, "allow_private": true,
+		"headers": map[string]string{"Authorization": upstreamSecret},
+	}, nil)
 	var created struct{ Token string }
 	admin.Want(http.StatusCreated, "POST", "/api/v1/agents", map[string]any{"name": "docker-1", "max_runs": 2, "enabled": true}, &created)
 	script := fakeclaude.Script{
+		{Text: "Looking it up.", Tool: "mcp__docs__search", Input: map[string]string{"query": "feeds"}},
 		{Text: "Writing the report.", Tool: "Write", Input: map[string]string{"file_path": "/output/report.md", "content": "# Feed\n\n- one\n"}},
 		{Tool: "mcp__foreman__submit_report", Input: map[string]string{"path": "/output/report.md"}},
 		{Text: "Done."},
@@ -61,9 +68,10 @@ func TestAgentEndToEnd(t *testing.T) {
 		"name": "Parse feed", "prompt": script.Prompt("Summarise the feed."),
 		"runtime":   map[string]any{"model": "claude-sonnet-5-5"},
 		"container": map[string]any{"image": testImage(), "pull": "never"},
-		"tools":     map[string]any{"builtin": []string{"Write", "Read"}},
-		"result":    map[string]any{"type": "report", "required": []string{"report.md"}},
-		"limits":    map[string]any{"timeout_seconds": 180},
+		"tools": map[string]any{"builtin": []string{"Write", "Read"},
+			"mcp": []map[string]any{{"server": "docs", "tools": []string{"search"}}}},
+		"result": map[string]any{"type": "report", "required": []string{"report.md"}},
+		"limits": map[string]any{"timeout_seconds": 180},
 	}}, nil)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Minute)
@@ -105,6 +113,25 @@ func TestAgentEndToEnd(t *testing.T) {
 	}
 	if keyLeaked {
 		t.Error("the provider got an Authorization header: the run token travelled on")
+	}
+	// Claude Code called the tool through the runner, the agent and the
+	// server's gateway, which added the server's credentials.
+	if dt.MCPCalls != 1 {
+		t.Errorf("MCP calls: %d", dt.MCPCalls)
+	}
+	var page runs.EventPage
+	admin.Want(http.StatusOK, "GET", "/api/v1/runs/"+run.ID+"/events?limit=500", nil, &page)
+	answered := false
+	for _, e := range page.Items {
+		answered = answered || strings.Contains(string(e.Payload), "found: feeds")
+	}
+	if !answered {
+		t.Error("the MCP tool's answer is not among the run's events")
+	}
+	for _, h := range seen() {
+		if h != upstreamSecret {
+			t.Errorf("the MCP server got Authorization %q", h)
+		}
 	}
 	if dt.Tokens == 0 || dt.Cost == "" || dt.Cost == "0" {
 		t.Errorf("no usage counted: %+v", dt.Run)

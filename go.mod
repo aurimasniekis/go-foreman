@@ -61,6 +61,7 @@ require (
 	github.com/aurimasniekis/go-x/claude/dialog v0.1.0 // indirect
 	github.com/aurimasniekis/go-x/clock v0.1.0 // indirect
 	github.com/aurimasniekis/go-x/hostexec v0.2.0 // indirect
+	github.com/aurimasniekis/go-x/mcpclient v0.2.0 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/bmatcuk/doublestar/v4 v4.6.1 // indirect
 	github.com/casbin/casbin/v2 v2.135.0 // indirect
