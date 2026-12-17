@@ -2,10 +2,10 @@ import * as React from 'react'
 import { PageHeader } from '@/components/shell/PageHeader'
 import { cn } from '@/lib/utils'
 
-/** SettingsPage is a settings screen. Its column suits forms; `wide` uses the whole width, for tables. On phones it links back to the list of settings. */
-export function SettingsPage({ title, description, actions, wide, children }: { title: string; description?: React.ReactNode; actions?: React.ReactNode; wide?: boolean; children: React.ReactNode }) {
+/** SettingsPage is a settings screen. Every one has the same width, set by the settings layout. On phones it links back to the list of settings. */
+export function SettingsPage({ title, description, actions, children }: { title: string; description?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className={cn(!wide && 'max-w-[760px]')}>
+    <div>
       <PageHeader title={title} description={description} actions={actions} back={{ to: '/settings', label: 'Settings' }} className="md:pt-0" />
       <div className="flex flex-col gap-8">{children}</div>
     </div>

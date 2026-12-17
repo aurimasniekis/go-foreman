@@ -90,7 +90,6 @@ function Audit() {
 
   return (
     <SettingsPage
-      wide
       title="Audit Logs"
       description="Sign-ins and changes, newest first. Entries are chained, so a later edit or removal can be detected."
       actions={

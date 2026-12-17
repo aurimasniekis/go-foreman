@@ -8,6 +8,7 @@ import { ApiError } from '@/lib/api/client'
 import type { Me } from '@/lib/api/auth-types'
 import { sessionQuery, signedIn } from '@/lib/session'
 import { installTheme } from '@/lib/ui-store'
+import { registerServiceWorker } from '@/lib/sw-register'
 import { routeTree } from './routeTree.gen'
 import './styles/index.css'
 
@@ -54,3 +55,5 @@ createRoot(document.getElementById('root')!).render(
     </QueryClientProvider>
   </StrictMode>,
 )
+
+registerServiceWorker()

@@ -79,7 +79,7 @@ function Tokens() {
     },
   ]
   return (
-    <SettingsPage wide title="API Tokens" description="Your own tokens, for scripts and tools that call the API as you." actions={!!q.data?.length && create}>
+    <SettingsPage title="API Tokens" description="Your own tokens, for scripts and tools that call the API as you." actions={!!q.data?.length && create}>
       {q.isError && !q.data ? (
         <ErrorState title="Your tokens could not be loaded" error={q.error} onRetry={() => void q.refetch()} />
       ) : (

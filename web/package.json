@@ -12,7 +12,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test",
-    "gen:api": "openapi-typescript ../api/openapi.yaml -o src/lib/api/schema.gen.ts"
+    "gen:api": "openapi-typescript ../api/openapi.yaml -o src/lib/api/schema.gen.ts",
+    "gen:icons": "node scripts/gen-icons.mjs"
   },
   "dependencies": {
     "@codemirror/commands": "6.11.2",
@@ -49,7 +50,10 @@
     "@axe-core/playwright": "4.14.1",
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.65.2",
+    "@resvg/resvg-js": "2.6.2",
     "@tailwindcss/vite": "4.3.5",
+    "@tanstack/react-devtools": "0.10.15",
+    "@tanstack/react-form-devtools": "0.2.35",
     "@tanstack/react-query-devtools": "5.108.6",
     "@tanstack/react-router-devtools": "1.167.5",
     "@tanstack/router-plugin": "1.170.1",
@@ -70,6 +74,12 @@
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0",
     "vite": "8.4.1",
-    "vitest": "5.1.2"
+    "vite-plugin-pwa": "2.0.0",
+    "vitest": "5.1.2",
+    "workbox-build": "7.4.1",
+    "workbox-core": "7.4.1",
+    "workbox-precaching": "7.4.1",
+    "workbox-routing": "7.4.1",
+    "workbox-window": "7.4.1"
   }
 }

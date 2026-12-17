@@ -83,7 +83,6 @@ function Users() {
 
   return (
     <SettingsPage
-      wide
       title="Users & Access"
       description="People who can sign in. A role decides what each of them may do."
       actions={

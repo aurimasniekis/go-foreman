@@ -37,5 +37,8 @@
   },
   "include": [
     "src"
+  ],
+  "exclude": [
+    "src/sw.ts"
   ]
 }

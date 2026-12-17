@@ -18,7 +18,7 @@ function SettingsLayout() {
   const pages = visible(settingsPages, me)
   return (
     <PageContainer wide={!mobile}>
-      <div className="flex gap-8 md:pt-6 lg:gap-10">
+      <div className="flex justify-center gap-8 md:pt-6 lg:gap-10">
         <nav aria-label="Settings" hidden={mobile} className="sticky top-6 max-h-[calc(100dvh-3rem)] w-44 shrink-0 self-start overflow-y-auto">
           {SETTINGS_GROUPS.map((g) => {
             const items = pages.filter((p) => p.group === g)
@@ -43,7 +43,7 @@ function SettingsLayout() {
             )
           })}
         </nav>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 md:max-w-[1080px]">
           <Outlet />
         </div>
       </div>

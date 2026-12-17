@@ -75,3 +75,14 @@ e2e: web build
 .PHONY: demo
 demo: web build
 	./bin/foreman demo $(if $(RESET),-reset) $(DEMO_ARGS)
+
+# The demo server behind Vite's dev server, which reloads web changes at once.
+# Sign-in works only at the address opened, so name it for other machines:
+# make demo-dev DEV_HOST=10.68.128.101
+DEV_HOST ?= 127.0.0.1
+DEV_PORT ?= 5180
+.PHONY: demo-dev
+demo-dev: build web/node_modules
+	@trap 'kill 0' EXIT; \
+	./bin/foreman demo -http.listen=127.0.0.1:8484 -http.external_url=http://$(DEV_HOST):$(DEV_PORT) $(if $(RESET),-reset) $(DEMO_ARGS) & \
+	cd web && FOREMAN_API=http://127.0.0.1:8484 pnpm exec vite --host $(if $(filter 127.0.0.1 localhost,$(DEV_HOST)),127.0.0.1,0.0.0.0) --port $(DEV_PORT) --strictPort
