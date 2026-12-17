@@ -33,6 +33,9 @@ func handler(fsys fs.FS, apiPrefixes ...string) (http.Handler, error) {
 		spa.WithNonce(nil, "csp-nonce"),
 		spa.WithCSP(csp),
 		spa.WithNotBuilt(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			// The same policy as the interface's pages, which spa sets only on
+			// those: every page of the web app carries one, built or not.
+			w.Header().Set("Content-Security-Policy", spa.StrictCSP)
 			http.Error(w, "The web interface is not part of this build. Run make web and build again.", http.StatusServiceUnavailable)
 		})),
 	)

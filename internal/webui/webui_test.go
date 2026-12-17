@@ -32,3 +32,23 @@ func TestServiceWorkerAndManifestRevalidate(t *testing.T) {
 		t.Errorf("hashed asset: Cache-Control %q", rec.Header().Get("Cache-Control"))
 	}
 }
+
+// A binary built without the interface, as in the Go-only CI job, still
+// sends a content security policy with its "not built" page.
+func TestNotBuiltHasCSP(t *testing.T) {
+	h, err := handler(fstest.MapFS{".gitkeep": {}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/runs", nil))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status %d", rec.Code)
+	}
+	csp := rec.Header().Get("Content-Security-Policy")
+	for _, want := range []string{"default-src 'self'", "object-src 'none'", "frame-ancestors 'none'", "base-uri 'none'"} {
+		if !strings.Contains(csp, want) {
+			t.Errorf("CSP %q lacks %q", csp, want)
+		}
+	}
+}
