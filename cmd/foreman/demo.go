@@ -66,7 +66,19 @@ func demoServe(ctx context.Context, args []string, stdout, stderr io.Writer) err
 	if err != nil {
 		return errors.Join(err, a.Close())
 	}
+	if err := demo.StartModel(ctx, a, a.Log()); err != nil {
+		return errors.Join(err, a.Close())
+	}
+	local := *addr
+	if host, port, err := net.SplitHostPort(local); err == nil && (host == "" || net.ParseIP(host).IsUnspecified()) {
+		local = net.JoinHostPort("127.0.0.1", port)
+	}
+	agentNote := "  Runs execute here, in Docker, with the scripted demo model (not a real AI)"
+	if err := demo.StartAgent(ctx, a, "http://"+local, a.Log()); err != nil {
+		agentNote = "  Runs wait for an agent: " + err.Error()
+	}
 	fmt.Fprintf(stdout, "\nForeman demo at %s\n\n", a.URL())
+	fmt.Fprintln(stdout, agentNote)
 	fmt.Fprintf(stdout, "  Sign in as admin, or %s, %s or %s; every password is %s\n", demo.Users[0].Username, demo.Users[1].Username, demo.Users[2].Username, pw)
 	if seeded {
 		fmt.Fprintf(stdout, "  Example data was added to %s\n", *d)

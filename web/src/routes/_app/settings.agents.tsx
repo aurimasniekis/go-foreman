@@ -83,7 +83,7 @@ function Agents() {
               <AgentStatus agent={a} />
             </span>
           </span>
-          {(a.version || hostSummary(a.host).length > 0) && <Meta items={[a.version && `v${a.version.replace(/^v/, '')}`, ...hostSummary(a.host)]} />}
+          {(a.version || hostSummary(a.host).length > 0) && <Meta items={[a.version && (/^\d/.test(a.version) ? `v${a.version}` : a.version), ...hostSummary(a.host)]} />}
           <AgentLabels labels={a.labels} />
         </div>
       ),

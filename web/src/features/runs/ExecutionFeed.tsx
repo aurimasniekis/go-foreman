@@ -240,7 +240,7 @@ function Tool({ item, live }: { item: Extract<FeedItem, { kind: 'tool' }>; live:
       icon={toolIcons[call.kind] ?? Wrench}
       title={
         <>
-          <span className="font-medium">{name}</span> <span className="text-secondary">{call.title}</span>
+          <span className="font-medium">{name}</span> {call.title !== name && <span className="text-secondary">{call.title}</span>}
         </>
       }
       meta={result?.duration_ms != null ? formatDuration(result.duration_ms) : undefined}

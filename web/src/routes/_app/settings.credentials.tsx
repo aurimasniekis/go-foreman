@@ -107,11 +107,10 @@ function Credentials() {
           </span>
           <Meta
             items={[
-              <span className="font-mono">
-                {c.hint}
-              </span>,
-              <span className="sm:hidden">
-                {KINDS[c.kind].label}
+              // The kind has its own column from small screens on.
+              <span>
+                <span className="font-mono">{c.hint}</span>
+                <span className="sm:hidden"> · {KINDS[c.kind].label}</span>
               </span>,
               c.base_url && <span className="break-all">{c.base_url}</span>,
               c.models?.length ? c.models.join(', ') : undefined,

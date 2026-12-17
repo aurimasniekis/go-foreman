@@ -60,6 +60,10 @@ type Server struct {
 	Key string
 	// OnRequest sees each request to /v1/messages.
 	OnRequest func(r *http.Request)
+	// Fallback gives the script of a conversation whose prompt has none,
+	// from the tools offered by name and description. Without it such a
+	// conversation is answered "Done.".
+	Fallback func(tools map[string]string) Script
 }
 
 type request struct {
@@ -88,7 +92,7 @@ func text(raw json.RawMessage) string {
 	return b.String()
 }
 
-func (q request) step() Step {
+func (q request) step(fallback func(map[string]string) Script) Step {
 	turn := 0
 	var script Script
 	for _, m := range q.Messages {
@@ -97,6 +101,16 @@ func (q request) step() Step {
 		} else if s, ok := Find(text(m.Content)); ok && script == nil {
 			script = s
 		}
+	}
+	if len(script) == 0 && fallback != nil && len(q.Tools) > 0 {
+		tools := map[string]string{}
+		for _, raw := range q.Tools {
+			var t struct{ Name, Description string }
+			if json.Unmarshal(raw, &t) == nil {
+				tools[t.Name] = t.Description
+			}
+		}
+		script = fallback(tools)
 	}
 	if len(script) == 0 || len(q.Tools) == 0 { // such as a request for a title
 		return Step{Text: "Done."}
@@ -138,7 +152,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if s.OnRequest != nil {
 		s.OnRequest(r)
 	}
-	st := q.step()
+	st := q.step(s.Fallback)
 	if st.Status != 0 {
 		fail(w, st.Status, st.Error, "scripted failure")
 		return

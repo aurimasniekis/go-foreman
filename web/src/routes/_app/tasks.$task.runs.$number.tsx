@@ -302,7 +302,7 @@ function FileChanges({ feed }: { feed: Feed }) {
 interface Environment {
   image?: { ref?: string; id?: string; digest?: string; size?: number }
   container?: string
-  host?: { name?: string; docker_engine?: string; os?: string; arch?: string; cpu_millis?: number; memory_mb?: number }
+  host?: { docker_engine?: string; os?: string; arch?: string; cpu_millis?: number; memory_mb?: number }
   agent_version?: string
 }
 
@@ -331,7 +331,10 @@ function Container({ run }: { run: RunDetail }) {
           <KVList
             items={[
               { label: 'Agent', value: `${last.agent_name}${env.agent_version ? ` · ${env.agent_version}` : ''}` },
-              env.host?.name && { label: 'Host', value: [env.host.name, env.host.os, env.host.arch].filter(Boolean).join(' · ') },
+              env.host?.os && {
+                label: 'Host',
+                value: [`${env.host.os}/${env.host.arch}`, env.host.cpu_millis && `${env.host.cpu_millis / 1000} CPUs`, env.host.memory_mb && formatBytes(env.host.memory_mb * 1024 * 1024)].filter(Boolean).join(' · '),
+              },
               env.host?.docker_engine && { label: 'Docker', value: env.host.docker_engine },
               env.image?.id && { label: 'Image ID', value: <span className="font-mono break-all">{env.image.digest || env.image.id}</span> },
               env.container && { label: 'Container', value: <span className="font-mono">{env.container.slice(0, 12)}</span> },

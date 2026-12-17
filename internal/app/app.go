@@ -213,6 +213,9 @@ func (a *App) bootstrap(ctx context.Context) error {
 // URL is where browsers reach the server.
 func (a *App) URL() string { return a.cfg.PublicURL() }
 
+// Log is the server's logger.
+func (a *App) Log() *slog.Logger { return a.log }
+
 // System returns ctx with Foreman itself as the audit actor.
 func System(ctx context.Context, name string) context.Context {
 	return store.WithActor(ctx, audit.Actor{Kind: "system", ID: name, Name: name})
