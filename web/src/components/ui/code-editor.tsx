@@ -41,7 +41,11 @@ const highlight = HighlightStyle.define([
 ])
 
 const languages: Record<CodeLanguage, () => Extension> = {
-  json: () => [json(), lintGutter(), linter(jsonParseLinter(), { delay: 400 })],
+  // An empty editor is no JSON yet, not broken JSON: the fields it serves are optional.
+  json: () => {
+    const parse = jsonParseLinter()
+    return [json(), lintGutter(), linter((view) => (view.state.doc.toString().trim() ? parse(view) : []), { delay: 400 })]
+  },
   markdown: () => markdown({ base: markdownLanguage }),
   text: () => [],
 }
