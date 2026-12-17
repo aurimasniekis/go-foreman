@@ -13,7 +13,7 @@
 #   DOCKER_GID=$(stat -c %g /var/run/docker.sock) docker compose --profile agent up -d
 #
 # (On macOS, Docker Desktop's socket group is 0.) Then approve a run image under
-# Settings → Images and add a credential, and tasks can run.
+# Settings → Docker Images and add a credential, and tasks can run.
 #
 # Behind a reverse proxy with TLS, set FOREMAN_URL to its https address and
 # keep the published port on loopback.
