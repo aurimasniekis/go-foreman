@@ -23,6 +23,7 @@ import { Route as AppSettingsCredentialsRouteImport } from './routes/_app/settin
 import { Route as AppSettingsGeneralRouteImport } from './routes/_app/settings.general'
 import { Route as AppSettingsHealthRouteImport } from './routes/_app/settings.health'
 import { Route as AppSettingsImagesRouteImport } from './routes/_app/settings.images'
+import { Route as AppSettingsMcpRouteImport } from './routes/_app/settings.mcp'
 import { Route as AppSettingsRetentionRouteImport } from './routes/_app/settings.retention'
 import { Route as AppSettingsRunsRouteImport } from './routes/_app/settings.runs'
 import { Route as AppSettingsTokensRouteImport } from './routes/_app/settings.tokens'
@@ -103,6 +104,11 @@ const AppSettingsImagesRoute = AppSettingsImagesRouteImport.update({
   path: '/images',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const AppSettingsMcpRoute = AppSettingsMcpRouteImport.update({
+  id: '/mcp',
+  path: '/mcp',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
 const AppSettingsRetentionRoute = AppSettingsRetentionRouteImport.update({
   id: '/retention',
   path: '/retention',
@@ -162,6 +168,7 @@ export interface FileRoutesByFullPath {
   '/settings/general': typeof AppSettingsGeneralRoute
   '/settings/health': typeof AppSettingsHealthRoute
   '/settings/images': typeof AppSettingsImagesRoute
+  '/settings/mcp': typeof AppSettingsMcpRoute
   '/settings/retention': typeof AppSettingsRetentionRoute
   '/settings/runs': typeof AppSettingsRunsRoute
   '/settings/tokens': typeof AppSettingsTokensRoute
@@ -185,6 +192,7 @@ export interface FileRoutesByTo {
   '/settings/general': typeof AppSettingsGeneralRoute
   '/settings/health': typeof AppSettingsHealthRoute
   '/settings/images': typeof AppSettingsImagesRoute
+  '/settings/mcp': typeof AppSettingsMcpRoute
   '/settings/retention': typeof AppSettingsRetentionRoute
   '/settings/runs': typeof AppSettingsRunsRoute
   '/settings/tokens': typeof AppSettingsTokensRoute
@@ -211,6 +219,7 @@ export interface FileRoutesById {
   '/_app/settings/general': typeof AppSettingsGeneralRoute
   '/_app/settings/health': typeof AppSettingsHealthRoute
   '/_app/settings/images': typeof AppSettingsImagesRoute
+  '/_app/settings/mcp': typeof AppSettingsMcpRoute
   '/_app/settings/retention': typeof AppSettingsRetentionRoute
   '/_app/settings/runs': typeof AppSettingsRunsRoute
   '/_app/settings/tokens': typeof AppSettingsTokensRoute
@@ -237,6 +246,7 @@ export interface FileRouteTypes {
     | '/settings/general'
     | '/settings/health'
     | '/settings/images'
+    | '/settings/mcp'
     | '/settings/retention'
     | '/settings/runs'
     | '/settings/tokens'
@@ -260,6 +270,7 @@ export interface FileRouteTypes {
     | '/settings/general'
     | '/settings/health'
     | '/settings/images'
+    | '/settings/mcp'
     | '/settings/retention'
     | '/settings/runs'
     | '/settings/tokens'
@@ -285,6 +296,7 @@ export interface FileRouteTypes {
     | '/_app/settings/general'
     | '/_app/settings/health'
     | '/_app/settings/images'
+    | '/_app/settings/mcp'
     | '/_app/settings/retention'
     | '/_app/settings/runs'
     | '/_app/settings/tokens'
@@ -402,6 +414,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsImagesRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/_app/settings/mcp': {
+      id: '/_app/settings/mcp'
+      path: '/mcp'
+      fullPath: '/settings/mcp'
+      preLoaderRoute: typeof AppSettingsMcpRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
     '/_app/settings/retention': {
       id: '/_app/settings/retention'
       path: '/retention'
@@ -477,6 +496,7 @@ interface AppSettingsRouteChildren {
   AppSettingsGeneralRoute: typeof AppSettingsGeneralRoute
   AppSettingsHealthRoute: typeof AppSettingsHealthRoute
   AppSettingsImagesRoute: typeof AppSettingsImagesRoute
+  AppSettingsMcpRoute: typeof AppSettingsMcpRoute
   AppSettingsRetentionRoute: typeof AppSettingsRetentionRoute
   AppSettingsRunsRoute: typeof AppSettingsRunsRoute
   AppSettingsTokensRoute: typeof AppSettingsTokensRoute
@@ -493,6 +513,7 @@ const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsGeneralRoute: AppSettingsGeneralRoute,
   AppSettingsHealthRoute: AppSettingsHealthRoute,
   AppSettingsImagesRoute: AppSettingsImagesRoute,
+  AppSettingsMcpRoute: AppSettingsMcpRoute,
   AppSettingsRetentionRoute: AppSettingsRetentionRoute,
   AppSettingsRunsRoute: AppSettingsRunsRoute,
   AppSettingsTokensRoute: AppSettingsTokensRoute,

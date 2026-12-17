@@ -15,6 +15,7 @@ import { useIsMobile } from '@/lib/platform'
 import { cn } from '@/lib/utils'
 import { COMMON_TOOLS, TABS, fieldFor, fromDraft, setIn, tabOf, toDraft, type Errors, type TabId } from './draft'
 import { CheckList, CodeField, EditorProvider, Group, NumberField, Row, SelectField, SwitchField, TextAreaField, TextField, useEditor } from './fields'
+import { McpGrants } from './McpGrants'
 import { PromptPreview } from './PromptPreview'
 
 interface Props {
@@ -62,7 +63,9 @@ export function TaskEditor({ task, tab, onTab, readOnly = false }: Props) {
 
   const set = React.useCallback((path: string, value: unknown) => {
     setDraft((d) => setIn(d, path, value))
-    setErrors((e) => (e[path] ? Object.fromEntries(Object.entries(e).filter(([k]) => k !== path)) : e))
+    // A value replaced whole takes the problems of what is inside it along.
+    const stale = (k: string) => k === path || k.startsWith(path + '.')
+    setErrors((e) => (Object.keys(e).some(stale) ? Object.fromEntries(Object.entries(e).filter(([k]) => !stale(k))) : e))
   }, [])
 
   const showErrors = (e: Errors) => {
@@ -357,6 +360,7 @@ function Tools() {
         <CheckList path="tools" label="Allowed tools" options={COMMON_TOOLS} />
         <TextAreaField path="text.otherTools" label="More rules" mono minRows={2} placeholder={'Bash(git *)\nWebFetch(domain:example.com)'} hint="Permission rules, one per line, to allow a tool only for some commands or hosts." />
       </Group>
+      <McpGrants />
     </div>
   )
 }

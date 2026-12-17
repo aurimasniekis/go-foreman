@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
-import { Activity, Archive, Container, Gauge, Info, KeyRound, LockKeyhole, ScrollText, Server, ShieldCheck, ShieldHalf, Users } from 'lucide-react'
+import { Activity, Archive, Container, Gauge, Info, KeyRound, LockKeyhole, Plug, ScrollText, Server, ShieldCheck, ShieldHalf, Users } from 'lucide-react'
 import type { FileRouteTypes } from '@/routeTree.gen'
 import type { Permission } from '@/lib/session'
 
@@ -47,6 +47,16 @@ export const settingsPages: SettingsEntry[] = [
     perm: 'credentials:read',
     description: 'AI provider keys and tokens for runs',
     keywords: ['anthropic', 'claude', 'api key', 'oauth', 'setup-token', 'secrets', 'provider'],
+  },
+  {
+    id: 'mcp',
+    to: '/settings/mcp',
+    label: 'MCP Servers',
+    icon: Plug,
+    group: 'Execution',
+    perm: 'mcp:read',
+    description: 'Tools for runs, with their credentials kept here',
+    keywords: ['mcp', 'model context protocol', 'tools', 'integrations', 'headers', 'authorization', 'gateway', 'server'],
   },
   {
     id: 'images',

@@ -1,4 +1,4 @@
-import type { Task, TaskInput, TaskSpec } from '@/lib/api/types'
+import type { McpGrant, McpServer, McpTool, Task, TaskInput, TaskSpec } from '@/lib/api/types'
 
 /**
  * A Draft is a task while it is being edited. Values that are typed as text
@@ -125,7 +125,8 @@ export function fromDraft(d: Draft): { input: TaskInput; errors?: undefined } | 
   s.placement = { ...s.placement, labels: parsePairs(d.text.placementLabels, 'text.placementLabels', errors), agents: parseLines(d.text.agents) }
   s.result = { ...s.result, schema: s.result?.type === 'json' ? parseJSON(d.text.resultSchema, 'text.resultSchema', errors) : undefined, required: parseLines(d.text.required) }
   const tools = [...d.tools, ...(parseLines(d.text.otherTools) ?? [])]
-  s.tools = { ...s.tools, builtin: tools.length ? tools : undefined }
+  const mcp = s.tools?.mcp?.filter((g) => g.tools?.length)
+  s.tools = { ...s.tools, builtin: tools.length ? tools : undefined, mcp: mcp?.length ? mcp : undefined }
   if (Object.keys(errors).length) return { errors }
   return { input: { slug: d.slug.trim(), enabled: d.enabled, note: d.note.trim() || undefined, spec: prune(s) } }
 }
@@ -141,6 +142,8 @@ const aliases: [string, string][] = [
   ['spec.placement.labels', 'text.placementLabels'],
   ['spec.placement.agents', 'text.agents'],
   ['spec.tools.builtin', 'text.otherTools'],
+  // Grants are shown together; the message names the server.
+  ['spec.tools.mcp', 'spec.tools.mcp'],
 ]
 
 /** fieldFor maps a field the server named to the input that edits it. */
@@ -175,4 +178,67 @@ export function setIn<T>(o: T, path: string, value: unknown): T {
   const [head, ...rest] = path.split('.')
   const cur = (o ?? {}) as Record<string, unknown>
   return { ...cur, [head!]: rest.length ? setIn(cur[head!], rest.join('.'), value) : value } as T
+}
+
+/**
+ * setGrant gives a task exactly `tools` of an MCP server. A server left with
+ * no tools is dropped, as the server refuses an empty grant; no grants at all
+ * leave the list out, so the draft matches a task saved without them.
+ */
+export function setGrant(grants: readonly McpGrant[] | null | undefined, server: string, tools: readonly string[]): McpGrant[] | undefined {
+  const list = [...(grants ?? [])]
+  const i = list.findIndex((g) => g.server === server)
+  if (tools.length === 0) {
+    if (i >= 0) list.splice(i, 1)
+  } else if (i >= 0) list[i] = { ...list[i]!, tools: [...tools] }
+  else list.push({ server, tools: [...tools] })
+  return list.length ? list : undefined
+}
+
+/** withGrant is the task's tools with `tools` of `server` allowed; empty, they are left out, so an undone change leaves the draft as it was. */
+export function withGrant(current: TaskSpec['tools'], server: string, tools: readonly string[]): TaskSpec['tools'] {
+  const mcp = setGrant(current?.mcp, server, tools)
+  const rest = Object.fromEntries(Object.entries(current ?? {}).filter(([k]) => k !== 'mcp'))
+  const next = mcp ? { ...current, mcp } : rest
+  return Object.keys(next).length ? next : undefined
+}
+
+export interface GrantTool extends McpTool {
+  granted: boolean
+  /** Granted, but the server does not list it (any more). */
+  missing: boolean
+}
+
+export interface GrantServer {
+  slug: string
+  /** Undefined when no server has this slug (any more). */
+  server?: McpServer
+  tools: GrantTool[]
+}
+
+/**
+ * grantView lays out what the Tools tab shows: every known server with its
+ * tools, then what the task grants that no server offers, so nothing granted
+ * is hidden or dropped unseen.
+ */
+export function grantView(grants: readonly McpGrant[] | null | undefined, servers: readonly McpServer[]): GrantServer[] {
+  const granted = new Map((grants ?? []).map((g) => [g.server, g.tools ?? []]))
+  const known: GrantServer[] = servers.map((server) => {
+    const on = granted.get(server.slug) ?? []
+    const listed = server.tools ?? []
+    const names = new Set(listed.map((t) => t.name))
+    return {
+      slug: server.slug,
+      server,
+      tools: [
+        ...listed.map((t) => ({ ...t, granted: on.includes(t.name), missing: false })),
+        ...on.filter((n) => !names.has(n)).map((name) => ({ name, granted: true, missing: true })),
+      ],
+    }
+  })
+  const slugs = new Set(servers.map((s) => s.slug))
+  const gone: GrantServer[] = (grants ?? [])
+    .filter((g) => !slugs.has(g.server))
+    .map((g) => ({ slug: g.server, tools: (g.tools ?? []).map((name) => ({ name, granted: true, missing: true })) }))
+  return [...known, ...gone]
 }

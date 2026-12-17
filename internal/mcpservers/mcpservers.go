@@ -144,7 +144,8 @@ var forbidden = []string{"content-type", "content-length", "host", "accept", "mc
 func check(in *Input) error {
 	var v apperr.Validation
 	in.Slug, in.Name, in.URL = strings.TrimSpace(in.Slug), strings.TrimSpace(in.Name), strings.TrimSpace(in.URL)
-	v.Check(slugRE.MatchString(in.Slug) && !strings.Contains(in.Slug, "--"), "slug", "use lowercase letters, digits and single dashes, starting with a letter")
+	v.Check(slugRE.MatchString(in.Slug) && !strings.Contains(in.Slug, "--") && !strings.HasSuffix(in.Slug, "-"), "slug",
+		"use lowercase letters, digits and single dashes, starting with a letter and not ending with a dash")
 	v.Check(in.Name != "", "name", "enter a name")
 	u, err := url.Parse(in.URL)
 	switch {
@@ -306,10 +307,11 @@ func (s *Service) Upstream(ctx context.Context, key string) (mcpclient.Server, S
 // owner is the pool owner of Foreman's own sessions: tool lists and checks.
 const owner = "foreman"
 
-// Refresh reaches a server, reads its tools and keeps them, or the error.
+// Refresh reaches a server, reads its tools and keeps them, or the error. A
+// disabled server is not contacted.
 func (s *Service) Refresh(ctx context.Context, key string) (Server, error) {
 	up, cur, err := s.Upstream(ctx, key)
-	if err != nil {
+	if err != nil || !cur.Enabled {
 		return cur, err
 	}
 	// A fresh session reads the list again.
@@ -321,7 +323,7 @@ func (s *Service) Refresh(ctx context.Context, key string) (Server, error) {
 		if ctx.Err() != nil {
 			return cur, ctx.Err()
 		}
-		reason = err.Error()
+		reason = explain(err)
 		tools = cur.Tools // the last known list stays useful
 	} else {
 		for _, t := range listed {
@@ -342,4 +344,25 @@ func (s *Service) Refresh(ctx context.Context, key string) (Server, error) {
 		return cur, err
 	}
 	return s.Get(ctx, cur.ID)
+}
+
+// explain turns a pool error into a sentence for the administrator. The
+// pool never puts addresses, header values or the transport's own error in
+// its errors; that cause goes to Foreman's log.
+func explain(err error) string {
+	detail := ""
+	if me := (*mcpclient.Error)(nil); errors.As(err, &me) && me.Detail != "" {
+		detail = " (" + me.Detail + ")"
+	}
+	switch {
+	case errors.Is(err, mcpclient.ErrDenied):
+		return "The address is not allowed" + detail + ". A server on this machine or a private network needs that switch on."
+	case errors.Is(err, mcpclient.ErrTimeout):
+		return "The server did not answer in time" + detail + "."
+	case errors.Is(err, mcpclient.ErrRejected):
+		return "The server refused the request" + detail + ". Check the headers it needs."
+	case errors.Is(err, mcpclient.ErrUnavailable):
+		return "The server cannot be reached" + detail + ". Check the address and that it is running; Foreman's log has the cause."
+	}
+	return strings.TrimPrefix(err.Error(), "mcpclient: ")
 }

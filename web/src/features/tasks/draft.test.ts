@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { fieldFor, fromDraft, getIn, prune, setIn, tabOf, toDraft } from './draft'
+import type { McpServer } from '@/lib/api/types'
+import { fieldFor, fromDraft, getIn, grantView, prune, setGrant, setIn, tabOf, toDraft, withGrant } from './draft'
 
 const task = {
   slug: 'parse-feed',
@@ -60,5 +61,88 @@ describe('task drafts', () => {
     expect(a).toEqual({ spec: { name: 'a' } })
     expect(getIn(b, 'spec.limits.max_turns')).toBe(5)
     expect(prune({ a: '', b: { c: undefined }, d: [1], input_schema: {} })).toEqual({ d: [1], input_schema: {} })
+  })
+})
+
+const server = (slug: string, tools: string[], extra: Partial<McpServer> = {}): McpServer => ({
+  id: `mcp_${slug}`,
+  slug,
+  name: slug,
+  url: `https://${slug}.example.com/mcp`,
+  header_names: [],
+  enabled: true,
+  allow_private: false,
+  tools: tools.map((name) => ({ name })),
+  created_at: '2026-01-01T00:00:00Z',
+  updated_at: '2026-01-01T00:00:00Z',
+  ...extra,
+})
+
+describe('MCP grants', () => {
+  it('adds, changes and drops a server, leaving no empty grant', () => {
+    let g = setGrant(undefined, 'feeds', ['fetch'])
+    expect(g).toEqual([{ server: 'feeds', tools: ['fetch'] }])
+    g = setGrant(g, 'docs', ['search'])
+    g = setGrant(g, 'feeds', ['fetch', 'parse'])
+    expect(g).toEqual([
+      { server: 'feeds', tools: ['fetch', 'parse'] },
+      { server: 'docs', tools: ['search'] },
+    ])
+    g = setGrant(g, 'feeds', [])
+    expect(g).toEqual([{ server: 'docs', tools: ['search'] }])
+    expect(setGrant(g, 'docs', [])).toBeUndefined()
+  })
+
+  it('keeps a task without grants unchanged after a tool is ticked and unticked', () => {
+    const d = toDraft(task)
+    const ticked = setIn(d, 'spec.tools.mcp', setGrant(d.spec.tools?.mcp, 'feeds', ['fetch']))
+    expect(fromDraft(ticked).input!.spec.tools!.mcp).toEqual([{ server: 'feeds', tools: ['fetch'] }])
+    const unticked = setIn(ticked, 'spec.tools.mcp', setGrant(ticked.spec.tools?.mcp, 'feeds', []))
+    expect(JSON.stringify(unticked)).toBe(JSON.stringify(d))
+    expect(fromDraft(unticked).input!.spec.tools).toEqual({ builtin: ['Read', 'WebFetch', 'Bash(git *)'] })
+  })
+
+  it('leaves a task without tools as it was when a grant is undone', () => {
+    const d = toDraft({ ...task, spec: { name: 'x', prompt: 'y' } })
+    const ticked = setIn(d, 'spec.tools', withGrant(d.spec.tools, 'feeds', ['fetch']))
+    expect(ticked.spec.tools).toEqual({ mcp: [{ server: 'feeds', tools: ['fetch'] }] })
+    const unticked = setIn(ticked, 'spec.tools', withGrant(ticked.spec.tools, 'feeds', []))
+    expect(JSON.stringify(unticked)).toBe(JSON.stringify(d))
+    expect(withGrant({ builtin: ['Read'], mcp: [{ server: 'feeds', tools: ['a'] }] }, 'feeds', [])).toEqual({ builtin: ['Read'] })
+  })
+
+  it('round-trips grants and sends no server without tools', () => {
+    const d = toDraft({ ...task, spec: { ...task.spec, tools: { builtin: ['Read'], mcp: [{ server: 'feeds', tools: ['fetch'] }] } } })
+    expect(fromDraft(d).input!.spec.tools).toEqual({ builtin: ['Read'], mcp: [{ server: 'feeds', tools: ['fetch'] }] })
+    d.spec.tools!.mcp!.push({ server: 'docs', tools: [] })
+    expect(fromDraft(d).input!.spec.tools!.mcp).toEqual([{ server: 'feeds', tools: ['fetch'] }])
+  })
+
+  it('shows every server with its tools, and grants nothing offers as missing', () => {
+    const view = grantView(
+      [
+        { server: 'feeds', tools: ['fetch', 'old_tool'] },
+        { server: 'gone', tools: ['search'] },
+      ],
+      [server('docs', ['search']), server('feeds', ['fetch', 'parse'])],
+    )
+    expect(view.map((s) => [s.slug, !!s.server])).toEqual([
+      ['docs', true],
+      ['feeds', true],
+      ['gone', false],
+    ])
+    expect(view[0]!.tools).toEqual([{ name: 'search', granted: false, missing: false }])
+    expect(view[1]!.tools.map((t) => [t.name, t.granted, t.missing])).toEqual([
+      ['fetch', true, false],
+      ['parse', false, false],
+      ['old_tool', true, true],
+    ])
+    expect(view[2]!.tools).toEqual([{ name: 'search', granted: true, missing: true }])
+    expect(grantView(undefined, [])).toEqual([])
+  })
+
+  it('shows grant problems on the Tools tab', () => {
+    expect(fieldFor('body.spec.tools.mcp.1')).toBe('spec.tools.mcp')
+    expect(tabOf('spec.tools.mcp')).toBe('tools')
   })
 })

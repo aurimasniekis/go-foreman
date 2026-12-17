@@ -16,6 +16,7 @@ const affected: Record<string, (id: string) => QueryKey[]> = {
   run: () => [['runs']],
   agent: () => [['agents']],
   credential: () => [['credentials']],
+  mcp_server: () => [['mcp-servers']],
 }
 
 /** Every change also adds to the audit log. */

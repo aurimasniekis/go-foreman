@@ -110,3 +110,8 @@ export const credentialsQuery = queryOptions({
   queryKey: ['credentials', 'list'],
   queryFn: async ({ signal }) => (await api.get('/credentials', { signal })).items ?? [],
 })
+
+export const mcpServersQuery = queryOptions({
+  queryKey: ['mcp-servers'],
+  queryFn: async ({ signal }) => (await api.get('/mcp-servers', { signal })).items ?? [],
+})

@@ -10,6 +10,7 @@ const pages = [
   ['/settings/tokens', 'API Tokens'],
   ['/settings/agents', 'Execution Agents'],
   ['/settings/credentials', 'Credentials'],
+  ['/settings/mcp', 'MCP Servers'],
   ['/settings/images', 'Docker Images'],
   ['/settings/containers', 'Container Policies'],
   ['/settings/runs', 'Run Defaults'],
