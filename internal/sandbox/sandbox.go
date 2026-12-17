@@ -165,69 +165,18 @@ type Request struct {
 
 // Start creates and starts the container.
 func (d *Docker) Start(ctx context.Context, r Request) (id string, err error) {
-	env := maps.Clone(r.Spec.Env)
-	if env == nil {
-		env = map[string]string{}
-	}
-	mode := container.NetworkMode("none")
-	switch r.Spec.Network.Policy {
-	case spec.NetworkGateway, "":
-	case spec.NetworkAllowlist:
-		for _, k := range []string{"HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"} {
-			env[k] = "http://" + runner.GatewayAddr
-		}
-		env["NO_PROXY"], env["no_proxy"] = "127.0.0.1,localhost", "127.0.0.1,localhost"
-	case spec.NetworkFull:
+	if r.Spec.Network.Policy == spec.NetworkFull {
 		if err := d.ensureNetwork(ctx); err != nil {
 			return "", err
 		}
-		mode = networkName
-	default:
-		return "", fmt.Errorf("unknown network policy %q", r.Spec.Network.Policy)
 	}
-	env["HOME"] = runner.Home
-	list := make([]string, 0, len(env))
-	for k, v := range env {
-		list = append(list, k+"="+v)
-	}
-	slices.Sort(list)
-
-	owned := fmt.Sprintf("uid=10001,gid=10001,mode=0700,nosuid,nodev,size=%dm", privateMB)
-	memory := r.Spec.MemoryMB << 20
-	host := &container.HostConfig{
-		NetworkMode:    mode,
-		CapDrop:        []string{"ALL"},
-		SecurityOpt:    []string{"no-new-privileges"},
-		IpcMode:        "private",
-		CgroupnsMode:   "private",
-		Init:           new(true),
-		ReadonlyRootfs: !d.quota,
-		Tmpfs: map[string]string{
-			"/run/foreman": owned,
-			"/tmp":         fmt.Sprintf("mode=1777,nosuid,nodev,size=%dm", r.Spec.TmpMB),
-		},
-		LogConfig: container.LogConfig{Type: "json-file", Config: map[string]string{"max-size": "5m", "max-file": "2"}},
-		Resources: container.Resources{
-			NanoCPUs: r.Spec.CPUMillis * 1_000_000,
-			Memory:   memory, MemorySwap: memory, // no swap on top
-			PidsLimit: &r.Spec.PIDs,
-		},
-	}
-	if d.quota {
-		host.StorageOpt = map[string]string{"size": fmt.Sprintf("%dm", r.Spec.DiskMB)}
-	} else {
-		// Volumes take their owner from the image and vanish with the container.
-		for _, dir := range []string{"/workspace", "/output", "/foreman", "/var/lib/foreman"} {
-			host.Mounts = append(host.Mounts, mount.Mount{Type: mount.TypeVolume, Target: dir})
-		}
+	cfg, host, err := configure(r, d.agent, d.quota)
+	if err != nil {
+		return "", err
 	}
 	res, err := d.api.ContainerCreate(ctx, client.ContainerCreateOptions{
-		Name: "foreman-" + strings.ToLower(r.AttemptID),
-		Config: &container.Config{
-			Image: r.Image.ID, User: User, Env: list, WorkingDir: "/workspace",
-			Entrypoint: []string{runnerPath}, Cmd: []string{"run"},
-			Labels: map[string]string{LabelAgent: d.agent, LabelRun: r.RunID, LabelAttempt: r.AttemptID, LabelName: r.Name},
-		},
+		Name:       "foreman-" + strings.ToLower(r.AttemptID),
+		Config:     cfg,
 		HostConfig: host,
 	})
 	if err != nil {
@@ -402,4 +351,76 @@ func (d *Docker) List(ctx context.Context) ([]Container, error) {
 		out = append(out, Container{ID: c.ID, RunID: c.Labels[LabelRun], AttemptID: c.Labels[LabelAttempt], Running: c.State == container.StateRunning})
 	}
 	return out, nil
+}
+
+// configure builds the container of a run. Whatever the spec asks, it is
+// never privileged, has no host mount or Docker socket, drops every
+// capability, cannot gain privileges, runs as the image's unprivileged user
+// and has its CPU, memory and process limits set.
+func configure(r Request, agent string, quota bool) (*container.Config, *container.HostConfig, error) {
+	// Docker reads a zero limit as none; the server never sends one, and a
+	// run without limits is refused rather than started.
+	c := r.Spec
+	if c.CPUMillis <= 0 || c.MemoryMB <= 0 || c.PIDs <= 0 || c.TmpMB <= 0 || (quota && c.DiskMB <= 0) {
+		return nil, nil, fmt.Errorf("the run has no CPU, memory, process or disk limit (cpu_millis %d, memory_mb %d, pids %d, tmp_mb %d, disk_mb %d)", c.CPUMillis, c.MemoryMB, c.PIDs, c.TmpMB, c.DiskMB)
+	}
+	env := maps.Clone(r.Spec.Env)
+	if env == nil {
+		env = map[string]string{}
+	}
+	mode := container.NetworkMode("none")
+	switch r.Spec.Network.Policy {
+	case spec.NetworkGateway, "":
+	case spec.NetworkAllowlist:
+		for _, k := range []string{"HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"} {
+			env[k] = "http://" + runner.GatewayAddr
+		}
+		env["NO_PROXY"], env["no_proxy"] = "127.0.0.1,localhost", "127.0.0.1,localhost"
+	case spec.NetworkFull:
+		mode = networkName
+	default:
+		return nil, nil, fmt.Errorf("unknown network policy %q", r.Spec.Network.Policy)
+	}
+	env["HOME"] = runner.Home
+	list := make([]string, 0, len(env))
+	for k, v := range env {
+		list = append(list, k+"="+v)
+	}
+	slices.Sort(list)
+
+	owned := fmt.Sprintf("uid=10001,gid=10001,mode=0700,nosuid,nodev,size=%dm", privateMB)
+	memory := r.Spec.MemoryMB << 20
+	host := &container.HostConfig{
+		NetworkMode:    mode,
+		CapDrop:        []string{"ALL"},
+		SecurityOpt:    []string{"no-new-privileges"},
+		IpcMode:        "private",
+		CgroupnsMode:   "private",
+		Init:           new(true),
+		ReadonlyRootfs: !quota,
+		Tmpfs: map[string]string{
+			"/run/foreman": owned,
+			"/tmp":         fmt.Sprintf("mode=1777,nosuid,nodev,size=%dm", r.Spec.TmpMB),
+		},
+		LogConfig: container.LogConfig{Type: "json-file", Config: map[string]string{"max-size": "5m", "max-file": "2"}},
+		Resources: container.Resources{
+			NanoCPUs: r.Spec.CPUMillis * 1_000_000,
+			Memory:   memory, MemorySwap: memory, // no swap on top
+			PidsLimit: &r.Spec.PIDs,
+		},
+	}
+	if quota {
+		host.StorageOpt = map[string]string{"size": fmt.Sprintf("%dm", r.Spec.DiskMB)}
+	} else {
+		// Volumes take their owner from the image and vanish with the container.
+		for _, dir := range []string{"/workspace", "/output", "/foreman", "/var/lib/foreman"} {
+			host.Mounts = append(host.Mounts, mount.Mount{Type: mount.TypeVolume, Target: dir})
+		}
+	}
+	cfg := &container.Config{
+		Image: r.Image.ID, User: User, Env: list, WorkingDir: "/workspace",
+		Entrypoint: []string{runnerPath}, Cmd: []string{"run"},
+		Labels: map[string]string{LabelAgent: agent, LabelRun: r.RunID, LabelAttempt: r.AttemptID, LabelName: r.Name},
+	}
+	return cfg, host, nil
 }

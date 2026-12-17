@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -37,6 +38,26 @@ type Server struct {
 
 	cfg     config.Config
 	handler atomic.Pointer[http.Handler]
+	logs    logBuffer
+}
+
+// logBuffer keeps everything the server logs, for tests that look for leaks.
+type logBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *logBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+// Logs returns what the server has logged so far, at every level.
+func (s *Server) Logs() string {
+	s.logs.mu.Lock()
+	defer s.logs.mu.Unlock()
+	return s.logs.buf.String()
 }
 
 // New starts a server on an empty data directory. It stops with the test.
@@ -77,7 +98,7 @@ func New(tb testing.TB, configure ...func(*config.Config)) *Server {
 func (s *Server) open() error {
 	cheap := password.OWASPMinimumParams()
 	a, err := app.New(s.tb.Context(), s.cfg, app.Options{
-		Info: buildinfo.Info{Version: "test"}, Log: slog.New(slog.DiscardHandler), PasswordParams: &cheap,
+		Info: buildinfo.Info{Version: "test"}, Log: slog.New(slog.NewJSONHandler(&s.logs, &slog.HandlerOptions{Level: slog.LevelDebug})), PasswordParams: &cheap,
 	})
 	if err != nil {
 		return err
