@@ -15,6 +15,11 @@ type Overview struct {
 	Active map[string]int `json:"active"`
 	// Waiting is how long the oldest queued run that may start has waited.
 	WaitingSeconds int64 `json:"waiting_seconds"`
+	// WaitingSince is when the oldest queued run that may start became due;
+	// absent when no run is waiting for an agent.
+	WaitingSince *time.Time `json:"waiting_since,omitempty" doc:"When the oldest run that may start was queued; absent when none waits"`
+	// QueuedLater are queued runs not due yet, such as retries in backoff.
+	QueuedLater int64 `json:"queued_later" doc:"Queued runs that may not start yet, such as retries waiting out their backoff"`
 	// Day covers runs that ended in the last 24 hours.
 	Day Totals `json:"day"`
 	// Days are the last 14 days, oldest first, by the day runs ended in the
@@ -62,6 +67,11 @@ func (s *Service) Overview(ctx context.Context, loc *time.Location, now time.Tim
 	}
 	if oldest.Valid {
 		o.WaitingSeconds = max(0, (now.UnixMilli()-oldest.Int64)/1000)
+		since := time.UnixMilli(oldest.Int64).UTC()
+		o.WaitingSince = &since
+	}
+	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM runs WHERE state = ? AND available_at > ?`, StateQueued, now.UnixMilli()).Scan(&o.QueuedLater); err != nil {
+		return o, err
 	}
 
 	// One pass over the runs that ended in the last 14 days.

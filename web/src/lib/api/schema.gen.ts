@@ -1741,8 +1741,18 @@ export interface components {
             };
             day: components["schemas"]["RunsTotals"];
             days: components["schemas"]["RunsDayTotals"][] | null;
+            /**
+             * Format: int64
+             * @description Queued runs that may not start yet, such as retries waiting out their backoff
+             */
+            queued_later: number;
             /** Format: int64 */
             waiting_seconds: number;
+            /**
+             * Format: date-time
+             * @description When the oldest run that may start was queued; absent when none waits
+             */
+            waiting_since?: string;
         };
         RunsPage: {
             items: components["schemas"]["RunsRun"][] | null;
@@ -3333,6 +3343,8 @@ export interface operations {
                 state?: string[] | null;
                 /** @description Cursor: the ID of the last run of the previous page */
                 before?: string;
+                /** @description Only runs that ended after this time, such as 2026-12-17T08:00:00Z */
+                finished_after?: string;
                 limit?: number;
             };
             header?: never;

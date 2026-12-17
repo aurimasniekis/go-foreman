@@ -1410,12 +1410,21 @@ components:
           type:
             - array
             - "null"
+        queued_later:
+          description: Queued runs that may not start yet, such as retries waiting out their backoff
+          format: int64
+          type: integer
         waiting_seconds:
           format: int64
           type: integer
+        waiting_since:
+          description: When the oldest run that may start was queued; absent when none waits
+          format: date-time
+          type: string
       required:
         - active
         - waiting_seconds
+        - queued_later
         - day
         - days
       type: object
@@ -3667,6 +3676,14 @@ paths:
           name: before
           schema:
             description: "Cursor: the ID of the last run of the previous page"
+            type: string
+        - description: Only runs that ended after this time, such as 2026-12-17T08:00:00Z
+          explode: false
+          in: query
+          name: finished_after
+          schema:
+            description: Only runs that ended after this time, such as 2026-12-17T08:00:00Z
+            format: date-time
             type: string
         - explode: false
           in: query

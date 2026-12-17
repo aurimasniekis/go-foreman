@@ -254,6 +254,8 @@ type Filter struct {
 	Task   string   `query:"task" doc:"Task ID or slug"`
 	States []string `query:"state" doc:"Only runs in these states; active means any unfinished one"`
 	Before string   `query:"before" doc:"Cursor: the ID of the last run of the previous page"`
+	// FinishedAfter keeps runs that ended after the time.
+	FinishedAfter time.Time `query:"finished_after" doc:"Only runs that ended after this time, such as 2026-12-17T08:00:00Z"`
 	Limit  int      `query:"limit" minimum:"1" maximum:"200" default:"50"`
 }
 
@@ -288,6 +290,9 @@ func (s *Service) List(ctx context.Context, f Filter) (Page, error) {
 	}
 	if f.Before != "" {
 		where, args = append(where, "r.id < ?"), append(args, f.Before)
+	}
+	if !f.FinishedAfter.IsZero() {
+		where, args = append(where, "r.finished_at > ?"), append(args, f.FinishedAfter.UnixMilli())
 	}
 	rows, err := s.st.Read().QueryContext(ctx, `SELECT `+runColumns+runFrom+` WHERE `+strings.Join(where, " AND ")+` ORDER BY r.id DESC LIMIT ?`, append(args, f.Limit+1)...)
 	items, err := store.Collect(rows, err, func(r *sql.Rows) (Run, error) { return scanRun(r.Scan) })

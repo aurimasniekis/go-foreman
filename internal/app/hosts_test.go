@@ -3,6 +3,7 @@ package app_test
 import (
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -149,6 +150,21 @@ func TestOverview(t *testing.T) {
 	if o.Days[13].Date != time.Now().In(must(time.LoadLocation("Europe/Vilnius"))).Format(time.DateOnly) {
 		t.Fatalf("today is %s", o.Days[13].Date)
 	}
+	// The second run waits for an agent; none waits out a backoff.
+	if o.WaitingSince == nil || time.Since(*o.WaitingSince) > time.Minute || o.QueuedLater != 0 {
+		t.Fatalf("waiting since %v, later %d", o.WaitingSince, o.QueuedLater)
+	}
 	r.admin.Want(http.StatusUnprocessableEntity, "GET", "/api/v1/overview?tz=Mars/Base", nil, nil)
-	_ = run
+
+	// Runs that ended after a time.
+	var page runs.Page
+	r.admin.Want(http.StatusOK, "GET", "/api/v1/runs?finished_after="+url.QueryEscape(time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)), nil, &page)
+	if len(page.Items) != 1 || page.Items[0].ID != run.ID {
+		t.Fatalf("finished in the last hour: %+v", page.Items)
+	}
+	r.admin.Want(http.StatusOK, "GET", "/api/v1/runs?finished_after="+url.QueryEscape(time.Now().Add(time.Hour).UTC().Format(time.RFC3339)), nil, &page)
+	if len(page.Items) != 0 {
+		t.Fatalf("finished in the future: %+v", page.Items)
+	}
+	r.admin.Want(http.StatusUnprocessableEntity, "GET", "/api/v1/runs?finished_after=yesterday", nil, nil)
 }
