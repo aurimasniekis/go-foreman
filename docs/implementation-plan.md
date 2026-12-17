@@ -29,18 +29,18 @@ Order of work and its state. A box is ticked only when the item works and its te
 - [x] `foreman-runner`: session, hooks, result tools, journal, deadlines
 - [x] Reference image `foreman-claude`
 - [x] Task document, JSON Schema checks, prompt templates, revisions, run resolution, harness
-- [ ] `foreman-agent`: enrol, sync, containers, relay, reconcile
-- [ ] Server: tasks, runs, queue, leases, provider broker for API keys
-- [ ] UI: create a task, run it, watch it live, reopen it later
-- [ ] End-to-end test: real Claude Code in Docker against the fake Messages API
+- [x] `foreman-agent`: enrol, sync, containers, relay, reconcile
+- [x] Server: tasks, runs, queue, leases, provider broker for API keys
+- [x] UI: create a task, run it, watch it live, reopen it later
+- [x] End-to-end test: real Claude Code in Docker against the fake Messages API
 
 ## Phase 3: task configuration
 
-- [ ] Revisions: history, compare, restore
+- [x] Revisions: history, compare, restore
 - [ ] Input schema, generated form, raw JSON editor
-- [ ] Prompt templates and harness, with preview
-- [ ] Result types and validation
-- [ ] Budgets, concurrency, overlap, retries, rerun
+- [x] Prompt templates and harness, with preview
+- [x] Result types and validation
+- [x] Budgets, concurrency, overlap, retries, rerun
 - [ ] Image and container policies
 
 ## Phase 4: MCP gateway and credentials
