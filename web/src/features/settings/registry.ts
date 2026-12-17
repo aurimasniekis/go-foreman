@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
-import { Activity, Archive, Container, Gauge, Info, KeyRound, LockKeyhole, Plug, ScrollText, Server, ShieldCheck, ShieldHalf, Users } from 'lucide-react'
+import { Activity, Archive, Container, Gauge, Info, KeyRound, LockKeyhole, Plug, Radio, ScrollText, Server, ShieldCheck, ShieldHalf, Users } from 'lucide-react'
 import type { FileRouteTypes } from '@/routeTree.gen'
 import type { Permission } from '@/lib/session'
 
@@ -57,6 +57,16 @@ export const settingsPages: SettingsEntry[] = [
     perm: 'mcp:read',
     description: 'Tools for runs, with their credentials kept here',
     keywords: ['mcp', 'model context protocol', 'tools', 'integrations', 'headers', 'authorization', 'gateway', 'server'],
+  },
+  {
+    id: 'pulse',
+    to: '/settings/pulse',
+    label: 'Pulse',
+    icon: Radio,
+    group: 'Execution',
+    perm: 'settings:read',
+    description: 'Events that start runs, and run events for others',
+    keywords: ['pulse', 'nats', 'jetstream', 'events', 'bus', 'subscribe', 'publish', 'creds', 'triggers'],
   },
   {
     id: 'images',

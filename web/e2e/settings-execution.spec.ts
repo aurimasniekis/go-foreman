@@ -6,7 +6,7 @@ test('an agent is added with a token shown once, rotated, drained, disabled and 
   await signIn(page)
   await page.goto('/settings/agents')
   await expect(page.getByRole('heading', { level: 1, name: 'Execution Agents' })).toBeVisible()
-  if (!isPhone(page)) await expect(page.getByRole('navigation', { name: 'Settings' }).getByRole('list', { name: 'Execution' }).getByRole('link')).toHaveText(['Execution Agents', 'Credentials', 'MCP Servers', 'Docker Images', 'Container Policies', 'Run Defaults'])
+  if (!isPhone(page)) await expect(page.getByRole('navigation', { name: 'Settings' }).getByRole('list', { name: 'Execution' }).getByRole('link')).toHaveText(['Execution Agents', 'Credentials', 'MCP Servers', 'Pulse', 'Docker Images', 'Container Policies', 'Run Defaults'])
   await expect(page.getByText('No execution agents yet')).toBeVisible()
   await expect(page.getByText(`foreman-agent run --server ${baseURL}`)).toBeVisible()
   await expectGoodPage(page)

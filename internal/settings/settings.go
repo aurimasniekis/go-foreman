@@ -6,6 +6,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"github.com/aurimasniekis/go-pulse/pkg/pulse"
+	"github.com/nats-io/jwt/v2"
 	"net/netip"
 	"net/url"
 	"strings"
@@ -77,6 +79,20 @@ type Pulse struct {
 	Credentials      string `json:"credentials,omitempty" writeOnly:"true" maxLength:"16384" doc:"A NATS .creds file for Foreman; leave out to keep the stored one"`
 	ClearCredentials bool   `json:"clear_credentials,omitempty" writeOnly:"true" doc:"Remove the stored credentials"`
 	HasCredentials   bool   `json:"has_credentials,omitempty" readOnly:"true" doc:"Credentials are stored"`
+}
+
+// credsProblem says what is wrong with a .creds file for Pulse, or "".
+func credsProblem(creds string) string {
+	if _, err := jwt.ParseDecoratedJWT([]byte(creds)); err != nil || !strings.Contains(creds, "-----BEGIN NATS USER JWT-----") {
+		return "must be a NATS .creds file, with the user's JWT and NKEY seed"
+	}
+	if _, err := jwt.ParseDecoratedNKey([]byte(creds)); err != nil {
+		return "has no user NKEY seed; paste the whole .creds file"
+	}
+	if _, err := pulse.ClientIDFromCreds([]byte(creds)); err != nil {
+		return "is not one Pulse issued: its user JWT has no pulse-client tag"
+	}
+	return ""
 }
 
 // sealContext binds a section's secret to the section.
@@ -236,8 +252,9 @@ func validate(in any) error {
 		v.Check(!s.Enabled || err == nil && (u.Scheme == "nats" || u.Scheme == "tls" || u.Scheme == "ws" || u.Scheme == "wss") && u.Host != "" && u.User == nil,
 			"url", "must be a URL such as nats://pulse.example.com:4222, without a password")
 		v.Check(!strings.ContainsAny(s.Subject, " *>") && s.Subject != "", "subject", "must be a subject without wildcards")
-		v.Check(s.Credentials == "" || strings.Contains(s.Credentials, "-----BEGIN NATS USER JWT-----") && strings.Contains(s.Credentials, "NKEY SEED"),
-			"credentials", "must be a NATS .creds file, with the user's JWT and NKEY seed")
+		if s.Credentials != "" {
+			v.Check(credsProblem(s.Credentials) == "", "credentials", "%s", credsProblem(s.Credentials))
+		}
 		v.Check(s.Credentials == "" || !s.ClearCredentials, "clear_credentials", "give new credentials or remove them, not both")
 		v.Check(s.CA == "" || strings.Contains(s.CA, "-----BEGIN CERTIFICATE-----"), "ca", "must be a PEM certificate")
 	}
