@@ -31,6 +31,7 @@ foreman-agent run
 | `-token-file` | `FOREMAN_AGENT_TOKEN_FILE`, or the token itself in `FOREMAN_AGENT_TOKEN` | |
 | `-name` | `FOREMAN_AGENT_NAME` | Marks this agent's containers; default: the host name |
 | `-tmp` | `FOREMAN_AGENT_TMP` | Where logs wait to be uploaded |
+| `-cgroup-parent` | `FOREMAN_AGENT_CGROUP_PARENT` | The cgroup every run container is created under, to [cap all runs together](#capping-all-runs-together); default: Docker's |
 | `-claude-code-dir` | `FOREMAN_AGENT_CLAUDE_CODE_DIR` | Where the agent keeps the [Claude Code](#claude-code) it downloads; default: the user's cache directory |
 | `-claude-code-mount` | `FOREMAN_AGENT_CLAUDE_CODE_MOUNT` | How Docker reaches that directory when the agent runs in a container: the volume that holds it, or its path on the Docker host |
 | `-log.level`, `-log.format` | `FOREMAN_LOG_LEVEL`, `FOREMAN_LOG_FORMAT` | |
@@ -41,6 +42,28 @@ token** on the agent's menu makes a new token and ends the old one at once.
 > **One name per Docker engine.** When it starts, an agent removes containers with its own name's mark that its server
 > does not know. Two agents with the same `-name` on one engine, for example two installations, remove each other's
 > containers. Give every agent on a shared engine its own name.
+
+## Capping all runs together
+
+Each run has its own CPU, memory and process limits. To also cap every run of an agent together, on a host the agent
+shares with other applications, create a systemd slice and name it as the agents' cgroup parent. Docker's own
+`cgroup-parent` setting would capture every container on the engine; this one applies to the agent's run containers
+only.
+
+```ini
+# /etc/systemd/system/foremanruns.slice
+[Slice]
+CPUQuota=400%
+MemoryMax=16G
+```
+
+```sh
+FOREMAN_AGENT_CGROUP_PARENT=foremanruns.slice foreman-agent run
+```
+
+This needs Docker's systemd cgroup driver, where the value is a slice name ending in `.slice`. With the cgroupfs
+driver, give a cgroup path such as `/foremanruns`. Docker checks the value when it creates the container, so a wrong one
+fails the run with Docker's message.
 
 ## Claude Code
 
