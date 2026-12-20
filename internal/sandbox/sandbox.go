@@ -166,6 +166,9 @@ type Request struct {
 	Spec                   spec.Container
 	// ClaudeCode is the agent's Claude Code for the run; nil: the image's.
 	ClaudeCode *claudecode.Lent
+	// CgroupParent is the cgroup the container is created under; empty: the
+	// engine's default.
+	CgroupParent string
 }
 
 // Start creates and starts the container.
@@ -185,6 +188,9 @@ func (d *Docker) Start(ctx context.Context, r Request) (id string, err error) {
 		HostConfig: host,
 	})
 	if err != nil {
+		if r.CgroupParent != "" {
+			err = fmt.Errorf("%w (cgroup parent %q)", err, r.CgroupParent)
+		}
 		return "", fmt.Errorf("create the container: %w", err)
 	}
 	for _, w := range res.Warnings {
@@ -416,7 +422,8 @@ func configure(r Request, agent string, quota bool) (*container.Config, *contain
 		Resources: container.Resources{
 			NanoCPUs: r.Spec.CPUMillis * 1_000_000,
 			Memory:   memory, MemorySwap: memory, // no swap on top
-			PidsLimit: &r.Spec.PIDs,
+			PidsLimit:    &r.Spec.PIDs,
+			CgroupParent: r.CgroupParent,
 		},
 	}
 	if quota {

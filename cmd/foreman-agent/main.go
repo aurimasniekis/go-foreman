@@ -48,6 +48,8 @@ func run(ctx context.Context, args []string, _, stderr io.Writer) error {
 	tokenFile := fs.String("token-file", env("FOREMAN_AGENT_TOKEN_FILE", ""), "`file` holding the agent token (FOREMAN_AGENT_TOKEN_FILE); or set FOREMAN_AGENT_TOKEN")
 	name := fs.String("name", env("FOREMAN_AGENT_NAME", ""), "marks this agent's containers when several share one Docker engine (FOREMAN_AGENT_NAME; default the host name)")
 	tmp := fs.String("tmp", env("FOREMAN_AGENT_TMP", os.TempDir()), "`directory` for logs while they are uploaded (FOREMAN_AGENT_TMP)")
+	cgroupParent := fs.String("cgroup-parent", env("FOREMAN_AGENT_CGROUP_PARENT", ""),
+		"cgroup that every run container is created under, such as foremanruns.slice with the systemd cgroup driver, or a path with cgroupfs (FOREMAN_AGENT_CGROUP_PARENT; default Docker's)")
 	cache, _ := os.UserCacheDir()
 	if cache != "" {
 		cache = filepath.Join(cache, "foreman-agent", "claude-code")
@@ -107,6 +109,7 @@ func run(ctx context.Context, args []string, _, stderr io.Writer) error {
 			Proxy: http.ProxyFromEnvironment, ResponseHeaderTimeout: 15 * time.Minute, IdleConnTimeout: 90 * time.Second, ForceAttemptHTTP2: true,
 		}}},
 		Docker: docker, Host: host, Version: buildinfo.Read("foreman-agent", version, commit, date).Version, Log: log, TmpDir: *tmp,
+		CgroupParent: strings.TrimSpace(*cgroupParent),
 	}
 	return a.Run(ctx)
 }

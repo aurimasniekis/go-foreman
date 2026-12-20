@@ -47,6 +47,9 @@ type Agent struct {
 	Log     *slog.Logger
 	// TmpDir holds logs while they are measured for upload.
 	TmpDir string
+	// CgroupParent is the cgroup every run container is created under; empty:
+	// the engine's default.
+	CgroupParent string
 	// Net adds exceptions to the egress policy, for tests.
 	Net netpolicy.Policy
 	// ClaudeCode keeps the Claude Code the agent lends runs. Without it, and
@@ -295,7 +298,7 @@ func (w *worker) execute(ctx context.Context) (spec.Outcome, error) {
 			return *failed, nil
 		}
 		defer release()
-		id, err := a.Docker.Start(ctx, sandbox.Request{RunID: w.as.RunID, AttemptID: w.as.AttemptID, Name: run.Name(), Image: img, Spec: run.Container, ClaudeCode: lent})
+		id, err := a.Docker.Start(ctx, sandbox.Request{RunID: w.as.RunID, AttemptID: w.as.AttemptID, Name: run.Name(), Image: img, Spec: run.Container, ClaudeCode: lent, CgroupParent: a.CgroupParent})
 		if err != nil {
 			return spec.Outcome{State: spec.StateFailed, Code: "container_failed", Message: err.Error(), Retryable: true}, nil
 		}

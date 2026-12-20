@@ -6,6 +6,11 @@ workflow copies it into the release notes.
 
 ## [Unreleased]
 
+### Added
+
+- Execution agents: `-cgroup-parent` / `FOREMAN_AGENT_CGROUP_PARENT` creates every run container under a cgroup, such
+  as a systemd slice, so all runs of an agent can be capped together.
+
 ## [0.1.0] - 2026-12-17
 
 The first version.

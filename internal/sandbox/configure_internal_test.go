@@ -134,3 +134,16 @@ func TestRunContainerClaudeCode(t *testing.T) {
 		}
 	}
 }
+
+// The agent's cgroup parent reaches the container; without one, Docker's default stays.
+func TestCgroupParent(t *testing.T) {
+	for _, parent := range []string{"", "foremanruns.slice"} {
+		_, host, err := configure(Request{Spec: withLimits(spec.NetworkFull), CgroupParent: parent}, "agent", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if host.CgroupParent != parent {
+			t.Errorf("cgroup parent %q, want %q", host.CgroupParent, parent)
+		}
+	}
+}
