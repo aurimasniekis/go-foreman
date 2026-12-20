@@ -6,6 +6,8 @@ workflow copies it into the release notes.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-20
+
 ### Added
 
 - Execution agents: `-cgroup-parent` / `FOREMAN_AGENT_CGROUP_PARENT` creates every run container under a cgroup, such
