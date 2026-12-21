@@ -46,6 +46,18 @@ type Agent struct {
 	UpdatedAt  time.Time       `json:"updated_at"`
 }
 
+// VersionOf is what an agent's version covers: what a person changes, not
+// what its syncs report or how many runs it has, so syncing never refuses an edit.
+func (a Agent) VersionOf() any {
+	return struct {
+		ID, Name          string
+		Labels            map[string]string
+		MaxRuns           int
+		Enabled, Draining bool
+		Updated           time.Time
+	}{a.ID, a.Name, a.Labels, a.MaxRuns, a.Enabled, a.Draining, a.UpdatedAt}
+}
+
 // Input is an agent to create or change.
 type Input struct {
 	Name     string            `json:"name" maxLength:"64" doc:"Lower-case letters, digits and dashes"`

@@ -7,9 +7,9 @@ import { Field } from '@/components/ui/field'
 import { Input, Textarea } from '@/components/ui/input'
 import { Notice } from '@/components/ui/notice'
 import { Switch } from '@/components/ui/switch'
-import { api, type Versioned } from '@/lib/api/client'
+import { api, ApiError, type Versioned } from '@/lib/api/client'
 import type { Agent, AgentCreated, AgentInput } from '@/lib/api/types'
-import { firstError, submitTo } from '@/lib/form'
+import { firstError, serverErrors } from '@/lib/form'
 import { useAppMutation } from '@/lib/mutation'
 import { formatLabels, parseLabels } from './labels'
 
@@ -98,8 +98,17 @@ function AgentForm({ agent, onCreated, onClose }: { agent?: Versioned<Agent>; on
   const form = useForm({
     defaultValues: { name: a?.name ?? '', max_runs: String(a?.max_runs ?? 2), labels: formatLabels(a?.labels), enabled: a?.enabled ?? true, draining: a?.draining ?? false } as Values,
     canSubmitWhenInvalid: true,
-    validators: { onSubmitAsync: ({ value }) => submitTo(() => save.mutateAsync(value), ['name', 'max_runs', 'labels']) },
-  })
+    validators: {
+      onSubmitAsync: async ({ value }) => {
+        try {
+          await save.mutateAsync(value)
+          return undefined
+        } catch (e) {
+          if (e instanceof ApiError && e.status === 412) return { form: 'Someone else changed this agent after you opened it. Close this and open it again to see their version.', fields: {} }
+          return serverErrors(e, ['name', 'max_runs', 'labels'])
+        }
+      },
+    },  })
   return (
     <form
       noValidate
