@@ -49,6 +49,18 @@ type Credential struct {
 	UpdatedAt     time.Time  `json:"updated_at"`
 }
 
+// VersionOf is what a credential's version covers: what a person changes, not
+// when runs use it or what the provider says about it.
+func (c Credential) VersionOf() any {
+	return struct {
+		ID, Name, Kind, BaseURL, Hint string
+		Enabled                       bool
+		Models                        []string
+		MaxRuns                       int
+		Updated                       time.Time
+	}{c.ID, c.Name, c.Kind, c.BaseURL, c.Hint, c.Enabled, c.Models, c.MaxRuns, c.UpdatedAt}
+}
+
 // Input is a credential to create or change.
 type Input struct {
 	Name    string   `json:"name" maxLength:"100"`
