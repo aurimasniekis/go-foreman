@@ -6,6 +6,8 @@ workflow copies it into the release notes.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-22
+
 ### Fixed
 
 - Changing an execution agent no longer fails with `412 Precondition Failed` once the agent has synced since the edit
