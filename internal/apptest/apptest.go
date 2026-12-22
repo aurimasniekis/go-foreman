@@ -8,12 +8,14 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	gxconfig "github.com/aurimasniekis/go-x/config"
 
@@ -93,6 +95,64 @@ func New(tb testing.TB, configure ...func(*config.Config)) *Server {
 		}
 	})
 	return s
+}
+
+// Serve starts a server on an empty data directory the way foreman serve does,
+// listening by itself, so that a test can shut it down. stop begins the
+// shutdown and returns how [app.App.Run] ended; the test stops the server
+// anyway when it ends.
+func Serve(tb testing.TB) (s *Server, stop func() error) {
+	tb.Helper()
+	l, err := (&net.ListenConfig{}).Listen(tb.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		tb.Fatal(err)
+	}
+	addr := l.Addr().String()
+	if err := l.Close(); err != nil {
+		tb.Fatal(err)
+	}
+	s = &Server{tb: tb, URL: "http://" + addr, cfg: config.Config{
+		Data:      config.Data{Dir: tb.TempDir()},
+		Bootstrap: config.Bootstrap{Username: AdminName, Password: gxconfig.NewSecret(AdminPassword)},
+		HTTP:      config.HTTP{Listen: addr, ExternalURL: "http://" + addr},
+	}}
+	if err := s.open(); err != nil {
+		tb.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	var runErr error
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		runErr = s.Run(ctx)
+	}()
+	stop = func() error {
+		cancel()
+		<-done
+		return runErr
+	}
+	tb.Cleanup(func() {
+		_ = stop()
+		if err := s.Close(); err != nil {
+			tb.Error(err)
+		}
+	})
+	for {
+		req, err := http.NewRequestWithContext(tb.Context(), http.MethodGet, s.URL+"/healthz", nil)
+		if err != nil {
+			tb.Fatal(err)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err == nil {
+			_ = res.Body.Close()
+			return s, stop
+		}
+		select {
+		case <-done:
+			tb.Fatalf("the server stopped: %v", runErr)
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
 }
 
 func (s *Server) open() error {
@@ -180,16 +240,24 @@ func (c *Client) Do(ctx context.Context, method, path string, body any, header h
 			c.srv.tb.Fatal(err)
 		}
 		r = bytes.NewReader(b)
+		header = header.Clone()
+		if header == nil {
+			header = http.Header{}
+		}
+		header.Set("Content-Type", "application/json")
 	}
+	return c.Send(ctx, method, path, r, header)
+}
+
+// Send sends a request with a body as it is; the caller closes the answer's.
+func (c *Client) Send(ctx context.Context, method, path string, r io.Reader, header http.Header) *http.Response {
+	c.srv.tb.Helper()
 	req, err := http.NewRequestWithContext(ctx, method, c.srv.URL+path, r)
 	if err != nil {
 		c.srv.tb.Fatal(err)
 	}
 	for k, v := range header {
 		req.Header[k] = v
-	}
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
 	}
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)

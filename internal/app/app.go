@@ -278,12 +278,12 @@ func (a *App) routes(info buildinfo.Info) error {
 
 	api := http.NewServeMux()
 	a.API = ops.Mount(api, info.Version)
-	api.Handle("GET "+httpapi.Prefix+"/changes", httpapi.SignedIn().Guard(changefeed.Handler(a.Store.Read(), a.Store.Changes,
+	api.Handle("GET "+httpapi.Prefix+"/changes", httpapi.SignedIn().Guard(drained(changefeed.Handler(a.Store.Read(), a.Store.Changes,
 		changefeed.WithFilter(func(ctx context.Context, c changefeed.Change) bool { return httpapi.MaySee(ctx, c.Type) }),
-		changefeed.WithGuard(a.streamGuard))))
+		changefeed.WithGuard(a.streamGuard)))))
 
-	api.Handle("GET "+httpapi.Prefix+"/runs/{run}/stream", httpapi.Can(identity.RunsRead).Guard(httpapi.RunStream(a.Runs, a.streamGuard, a.log)))
-	api.Handle("GET "+httpapi.Prefix+"/runs/{run}/terminal/stream", httpapi.Can(identity.RunsSensitive).Guard(httpapi.TerminalStream(a.Runs, a.streamGuard, a.log)))
+	api.Handle("GET "+httpapi.Prefix+"/runs/{run}/stream", httpapi.Can(identity.RunsRead).Guard(drained(httpapi.RunStream(a.Runs, a.streamGuard, a.log))))
+	api.Handle("GET "+httpapi.Prefix+"/runs/{run}/terminal/stream", httpapi.Can(identity.RunsSensitive).Guard(drained(httpapi.TerminalStream(a.Runs, a.streamGuard, a.log))))
 	api.Handle("GET "+httpapi.Prefix+"/runs/{run}/terminal.cast", httpapi.Can(identity.RunsSensitive).Guard(httpapi.TerminalCast(a.Runs)))
 	api.Handle("GET "+httpapi.Prefix+"/runs/{run}/artifacts/{artifact}/content", httpapi.SignedIn().Guard(httpapi.ArtifactContent(a.Runs)))
 	api.Handle("GET "+httpapi.Prefix+"/tasks/{task}/state/{kind}/versions/{version}/files/{path...}", httpapi.Can(identity.RunsSensitive).Guard(httpapi.StateFileContent(a.Runs)))
@@ -408,7 +408,7 @@ func (a *App) auditMeta(next http.Handler) http.Handler {
 	})
 }
 
-// streamGuard ends a stream when its session does or the server stops.
+// streamGuard ends a stream when its session does.
 func (a *App) streamGuard(r *http.Request) sse.Guard {
 	s, ok := session.FromContext(r.Context())
 	if !ok { // an API token: checked again when the client reconnects

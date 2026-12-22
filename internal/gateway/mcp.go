@@ -107,7 +107,7 @@ func (g *MCP) handler(ctx context.Context, attemptID string, acc runs.MCPAccess,
 		}
 		return nil, errors.New("Foreman could not reach the MCP server " + up.Slug)
 	}
-	srv.AddReceivingMiddleware(g.count(attemptID, acc, up.Slug))
+	srv.AddReceivingMiddleware(EndListens, g.count(attemptID, acc, up.Slug))
 	e = &entry{revision: up.Revision, tools: slices.Clone(acc.Tools), used: now,
 		handler: mcpserver.NewHandler(srv, mcpserver.HandlerOptions{AllowUnauthenticated: true})}
 	g.mu.Lock()

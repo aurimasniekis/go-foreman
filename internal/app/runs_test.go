@@ -33,7 +33,12 @@ type rig struct {
 // agent and a task that wants a report.
 func newRig(t *testing.T, task map[string]any) *rig {
 	t.Helper()
-	r := &rig{s: apptest.New(t)}
+	return newRigOn(t, apptest.New(t), task)
+}
+
+func newRigOn(t *testing.T, s *apptest.Server, task map[string]any) *rig {
+	t.Helper()
+	r := &rig{s: s}
 	r.admin = r.s.Admin()
 	provider := httptest.NewServer(&fakeclaude.Server{Key: providerKey, OnRequest: func(*http.Request) { r.calls++ }})
 	t.Cleanup(provider.Close)
