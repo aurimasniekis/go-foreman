@@ -6,6 +6,10 @@ workflow copies it into the release notes.
 
 ## [Unreleased]
 
+### Fixed
+
+- The MCP server form explains that someone else changed the server when a save is refused for that reason.
+
 ## [0.2.1] - 2026-12-22
 
 ### Fixed

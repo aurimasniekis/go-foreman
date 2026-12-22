@@ -22,6 +22,13 @@ const upstreamSecret = "Bearer docs-secret-0123456789"
 // the Authorization header of every request.
 func upstream(t *testing.T) (*httptest.Server, func() []string) {
 	t.Helper()
+	hs, _, seen := upstreamServer(t)
+	return hs, seen
+}
+
+// upstreamServer is upstream, and also returns its MCP server, to offer more tools.
+func upstreamServer(t *testing.T) (*httptest.Server, *mcp.Server, func() []string) {
+	t.Helper()
 	srv := mcp.NewServer(&mcp.Implementation{Name: "docs", Version: "1"}, nil)
 	type q struct {
 		Query string `json:"query"`
@@ -43,7 +50,7 @@ func upstream(t *testing.T) (*httptest.Server, func() []string) {
 		h.ServeHTTP(w, r)
 	}))
 	t.Cleanup(hs.Close)
-	return hs, func() []string { mu.Lock(); defer mu.Unlock(); return slices.Clone(auth) }
+	return hs, srv, func() []string { mu.Lock(); defer mu.Unlock(); return slices.Clone(auth) }
 }
 
 // A run reaches only the tools its task allows, through Foreman, which holds

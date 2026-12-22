@@ -9,9 +9,9 @@ import { Input, Textarea } from '@/components/ui/input'
 import { Notice } from '@/components/ui/notice'
 import { SwitchRow } from '@/features/agents/AgentDialog'
 import { announce } from '@/lib/announce'
-import { api, type Versioned } from '@/lib/api/client'
+import { api, ApiError, type Versioned } from '@/lib/api/client'
 import type { McpServer, McpServerInput } from '@/lib/api/types'
-import { firstError, submitTo } from '@/lib/form'
+import { firstError, serverErrors } from '@/lib/form'
 import { useAppMutation } from '@/lib/mutation'
 import { headerMap, headerProblem, slugFrom, toolCount, typedSlug, urlProblem, validSlug, type HeaderRow } from './mcp'
 
@@ -77,7 +77,17 @@ function useServerForm(s: McpServer | undefined, send: (v: Values) => Promise<un
       headers: s ? [] : [emptyRow()],
     } as Values,
     canSubmitWhenInvalid: true,
-    validators: { onSubmitAsync: ({ value }) => submitTo(() => send(value), ['name', 'slug', 'url', 'description', 'headers']) },
+    validators: {
+      onSubmitAsync: async ({ value }) => {
+        try {
+          await send(value)
+          return undefined
+        } catch (e) {
+          if (e instanceof ApiError && e.status === 412) return { form: 'Someone else changed this server after you opened it. Close this and open it again to see their version.', fields: {} }
+          return serverErrors(e, ['name', 'slug', 'url', 'description', 'headers'])
+        }
+      },
+    },
     onSubmit: onClose,
   })
 }
