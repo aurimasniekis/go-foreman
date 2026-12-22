@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptrace"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/aurimasniekis/go-x/term/recording"
 
 	"github.com/aurimasniekis/go-foreman/internal/agentapi"
+	"github.com/aurimasniekis/go-foreman/internal/agents"
 	"github.com/aurimasniekis/go-foreman/internal/apptest"
 	"github.com/aurimasniekis/go-foreman/internal/runs"
 )
@@ -126,11 +128,23 @@ func TestShutdownEndsListeners(t *testing.T) {
 	}
 	polled := make(chan error, 1)
 	go func() {
-		_, err := r.agent.Sync(ctx, agentapi.SyncRequest{Version: "test", Wait: true, Attempts: []runs.Report{{AttemptID: a.AttemptID}}})
+		_, err := r.agent.Sync(ctx, agentapi.SyncRequest{Version: "long-poll", Wait: true, Attempts: []runs.Report{{AttemptID: a.AttemptID}}})
 		polled <- err
 	}()
-	// The long poll has no sign of having arrived: give it time to.
-	time.Sleep(500 * time.Millisecond)
+	// The server records the version a sync reports as soon as it has the
+	// request; from then on the long poll is being served.
+	for arrived := time.Now().Add(prompt); ; time.Sleep(10 * time.Millisecond) {
+		list, err := s.Agents.List(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if slices.ContainsFunc(list, func(a agents.Agent) bool { return a.Version == "long-poll" }) {
+			break
+		}
+		if time.Now().After(arrived) {
+			t.Fatal("the long poll did not arrive")
+		}
+	}
 
 	stopped(t, stopping(stop))
 
@@ -153,6 +167,35 @@ func TestShutdownEndsListeners(t *testing.T) {
 		}
 	case <-time.After(prompt):
 		t.Error("the long poll did not end")
+	}
+}
+
+// Shutdown does not wait for a connection that has sent no request, such as a
+// browser opens ahead of need; net/http alone waits until it is 5 s old.
+func TestShutdownClosesSilentConnections(t *testing.T) {
+	s, stop := apptest.Serve(t)
+	c, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", strings.TrimPrefix(s.URL, "http://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	// Connections are accepted in order, so an answer on a later one means
+	// that the server has this one.
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, s.URL+"/healthz", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Close = true
+	res, err := (&http.Client{Transport: &http.Transport{}}).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+
+	begun := time.Now()
+	stopped(t, stopping(stop))
+	if took := time.Since(begun); took > 4*time.Second {
+		t.Errorf("shutdown took %s", took)
 	}
 }
 
