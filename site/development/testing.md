@@ -8,7 +8,7 @@ What to install, which command checks what, and what the tests stand on.
 - Node 24 and pnpm 11, for the web app and this site
 - Docker, for the demo, the container images and the tests that run real containers
 - Chromium for Playwright, once per machine: `cd web && pnpm exec playwright install chromium`
-- `E2E_CHROMIUM_ARGS` (optional): extra Chromium flags for the Playwright tests, separated by spaces. Set it where the browser's sandbox is restricted, such as some containers; setting it turns Chromium's sandbox off. Unset, as in CI, nothing changes.
+- `E2E_CHROMIUM_ARGS` (optional): extra Chromium flags for the Playwright tests, separated by spaces, for hosts where Chromium does not start with the defaults. Unset, as in CI, nothing changes.
 
 ## Build
 

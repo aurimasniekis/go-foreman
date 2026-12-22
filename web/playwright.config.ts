@@ -3,9 +3,9 @@ import { defineConfig, devices } from '@playwright/test'
 // Each spec file gets its own server (e2e/server.ts through the baseURL
 // fixture), so there is no webServer here.
 //
-// E2E_CHROMIUM_ARGS: extra Chromium flags, separated by whitespace. Agent nodes
-// set it because their Chromium sandbox is restricted; it is unset in CI, where
-// nothing changes. Setting any flag also turns the sandbox off.
+// E2E_CHROMIUM_ARGS: extra Chromium flags for the Playwright tests, separated
+// by spaces, for hosts where Chromium does not start with the defaults. Unset,
+// as in CI, nothing changes.
 const extraArgs = process.env.E2E_CHROMIUM_ARGS?.split(/\s+/).filter(Boolean) ?? []
 
 export default defineConfig({
@@ -20,7 +20,6 @@ export default defineConfig({
     timezoneId: 'Europe/Vilnius',
     locale: 'en-GB',
     launchOptions: { args: extraArgs },
-    ...(extraArgs.length ? { chromiumSandbox: false } : {}),
   },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } },
