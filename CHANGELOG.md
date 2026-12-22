@@ -11,6 +11,11 @@ workflow copies it into the release notes.
 - Changing an execution agent no longer fails with `412 Precondition Failed` once the agent has synced since the edit
   was opened. The agent's ETag now covers its settings, not what its syncs report or how many runs it has.
 - The execution agent form explains that someone else changed the agent when a save is refused for that reason.
+- Changing a provider credential no longer fails with `412 Precondition Failed` once a run has used it, or its health or
+  cooldown has changed, since the edit was opened. The credential's ETag now covers its settings only.
+- Changing an MCP server no longer fails with `412 Precondition Failed` once its tools have been read again since the
+  edit was opened.
+- The credential form explains that someone else changed the credential when a save is refused for that reason.
 
 ## [0.2.0] - 2026-12-20
 

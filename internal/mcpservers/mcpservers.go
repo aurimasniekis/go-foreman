@@ -52,6 +52,17 @@ type Server struct {
 	UpdatedAt time.Time  `json:"updated_at"`
 }
 
+// VersionOf is what a server's version covers: what a person changes, not
+// what the last check of it found.
+func (s Server) VersionOf() any {
+	return struct {
+		ID, Slug, Name, Description, URL string
+		HeaderNames                      []string
+		Enabled, AllowPrivate            bool
+		Updated                          time.Time
+	}{s.ID, s.Slug, s.Name, s.Description, s.URL, s.HeaderNames, s.Enabled, s.AllowPrivate, s.UpdatedAt}
+}
+
 // Input is a server to create or change.
 type Input struct {
 	Slug        string `json:"slug" maxLength:"40"`

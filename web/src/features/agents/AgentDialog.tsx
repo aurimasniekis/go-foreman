@@ -108,7 +108,8 @@ function AgentForm({ agent, onCreated, onClose }: { agent?: Versioned<Agent>; on
           return serverErrors(e, ['name', 'max_runs', 'labels'])
         }
       },
-    },  })
+    },
+  })
   return (
     <form
       noValidate

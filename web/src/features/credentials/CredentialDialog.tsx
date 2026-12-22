@@ -6,9 +6,9 @@ import { Input } from '@/components/ui/input'
 import { Notice } from '@/components/ui/notice'
 import { Segmented } from '@/components/ui/segmented'
 import { SwitchRow } from '@/features/agents/AgentDialog'
-import { api, type Versioned } from '@/lib/api/client'
+import { api, ApiError, type Versioned } from '@/lib/api/client'
 import type { Credential, CredentialInput } from '@/lib/api/types'
-import { firstError, submitTo } from '@/lib/form'
+import { firstError, serverErrors } from '@/lib/form'
 import { useAppMutation } from '@/lib/mutation'
 
 export type CredentialKind = Credential['kind']
@@ -89,7 +89,17 @@ function CredentialForm({ credential, onClose }: { credential?: Versioned<Creden
       enabled: c?.enabled ?? true,
     } as Values,
     canSubmitWhenInvalid: true,
-    validators: { onSubmitAsync: ({ value }) => submitTo(() => save.mutateAsync(value), ['name', 'kind', 'secret', 'base_url', 'models', 'max_runs']) },
+    validators: {
+      onSubmitAsync: async ({ value }) => {
+        try {
+          await save.mutateAsync(value)
+          return undefined
+        } catch (e) {
+          if (e instanceof ApiError && e.status === 412) return { form: 'Someone else changed this credential after you opened it. Close this and open it again to see their version.', fields: {} }
+          return serverErrors(e, ['name', 'kind', 'secret', 'base_url', 'models', 'max_runs'])
+        }
+      },
+    },
     onSubmit: onClose,
   })
   return (
