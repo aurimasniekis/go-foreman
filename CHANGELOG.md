@@ -6,6 +6,13 @@ workflow copies it into the release notes.
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-22
+
+### Security
+
+- OpenTelemetry, which the Docker client pulls in, is now 1.47.0 (GHSA-q7gw-24fr-5p69), with the matching `otelhttp`
+  0.72.0.
+
 ### Fixed
 
 - The server no longer waits out its 15 s shutdown deadline, and logs `context deadline exceeded`, while something is
