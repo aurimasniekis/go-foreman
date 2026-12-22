@@ -5,7 +5,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/aurimasniekis/go-x/httpserver"
+	"github.com/aurimasniekis/go-foreman/internal/drain"
 )
 
 // EndListens is MCP middleware that completes subscriptions/listen streams
@@ -17,15 +17,8 @@ func EndListens(next mcp.MethodHandler) mcp.MethodHandler {
 		if method != "subscriptions/listen" {
 			return next(ctx, method, req)
 		}
-		ctx, cancel := context.WithCancel(ctx)
+		ctx, cancel := drain.Context(ctx)
 		defer cancel()
-		go func() {
-			select {
-			case <-httpserver.Draining(ctx):
-				cancel()
-			case <-ctx.Done():
-			}
-		}()
 		return next(ctx, method, req)
 	}
 }

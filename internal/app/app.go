@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/netip"
 	"os"
@@ -38,6 +39,7 @@ import (
 	"github.com/aurimasniekis/go-foreman/internal/broker"
 	"github.com/aurimasniekis/go-foreman/internal/config"
 	"github.com/aurimasniekis/go-foreman/internal/credentials"
+	"github.com/aurimasniekis/go-foreman/internal/drain"
 	"github.com/aurimasniekis/go-foreman/internal/gateway"
 	"github.com/aurimasniekis/go-foreman/internal/httpapi"
 	"github.com/aurimasniekis/go-foreman/internal/identity"
@@ -85,6 +87,7 @@ type App struct {
 	health   *health.Checker
 	metrics  *metrics.Metrics
 	handler  http.Handler
+	listener net.Listener
 }
 
 // Options tune New for tests.
@@ -93,6 +96,9 @@ type Options struct {
 	Log  *slog.Logger
 	// PasswordParams replaces the cost of password hashing.
 	PasswordParams *password.Params
+	// Listener, when set, is what Run serves on instead of listening at
+	// http.listen. Run closes it once it serves on it.
+	Listener net.Listener
 }
 
 // New opens the database and wires every service. Close releases it.
@@ -105,7 +111,7 @@ func New(ctx context.Context, cfg config.Config, o Options) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &App{Store: st, cfg: cfg, log: o.Log, Tasks: task.New(st), Images: images.New(st),
+	a := &App{Store: st, cfg: cfg, log: o.Log, listener: o.Listener, Tasks: task.New(st), Images: images.New(st),
 		Runs: runs.New(st, cfg.Data.Dir, o.Log), Agents: agents.New(st), Creds: credentials.New(st)}
 	a.Triggers = triggers.New(st, a.Runs, o.Log)
 	a.Triggers.ExternalURL = cfg.HTTP.ExternalURL
@@ -444,7 +450,13 @@ func (a *App) Run(ctx context.Context) error {
 		cfg.TLS = cert.TLSConfig()
 	}
 	group := &httpserver.Group{Logger: a.log}
-	group.Add("api", httpserver.New(a.handler, cfg))
+	srv := httpserver.New(a.handler, cfg)
+	drain.CloseSilent(srv)
+	if a.listener != nil {
+		group.AddListener("api", srv, a.listener)
+	} else {
+		group.Add("api", srv)
+	}
 	if err := group.Listen(ctx); err != nil {
 		return err
 	}

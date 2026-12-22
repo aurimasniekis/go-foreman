@@ -38,9 +38,11 @@ type Server struct {
 	URL string
 	tb  testing.TB
 
-	cfg     config.Config
-	handler atomic.Pointer[http.Handler]
-	logs    logBuffer
+	cfg config.Config
+	// listener is set for a server that serves by itself, see Serve.
+	listener net.Listener
+	handler  atomic.Pointer[http.Handler]
+	logs     logBuffer
 }
 
 // logBuffer keeps everything the server logs, for tests that look for leaks.
@@ -107,11 +109,10 @@ func Serve(tb testing.TB) (s *Server, stop func() error) {
 	if err != nil {
 		tb.Fatal(err)
 	}
+	// Run closes the listener; this is for a test that fails before.
+	tb.Cleanup(func() { _ = l.Close() })
 	addr := l.Addr().String()
-	if err := l.Close(); err != nil {
-		tb.Fatal(err)
-	}
-	s = &Server{tb: tb, URL: "http://" + addr, cfg: config.Config{
+	s = &Server{tb: tb, URL: "http://" + addr, listener: l, cfg: config.Config{
 		Data:      config.Data{Dir: tb.TempDir()},
 		Bootstrap: config.Bootstrap{Username: AdminName, Password: gxconfig.NewSecret(AdminPassword)},
 		HTTP:      config.HTTP{Listen: addr, ExternalURL: "http://" + addr},
@@ -124,6 +125,9 @@ func Serve(tb testing.TB) (s *Server, stop func() error) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
+		// A Run that fails early leaves the listener open, and the wait for
+		// the server below hanging.
+		defer func() { _ = l.Close() }()
 		runErr = s.Run(ctx)
 	}()
 	stop = func() error {
@@ -159,6 +163,7 @@ func (s *Server) open() error {
 	cheap := password.OWASPMinimumParams()
 	a, err := app.New(s.tb.Context(), s.cfg, app.Options{
 		Info: buildinfo.Info{Version: "test"}, Log: slog.New(slog.NewJSONHandler(&s.logs, &slog.HandlerOptions{Level: slog.LevelDebug})), PasswordParams: &cheap,
+		Listener: s.listener,
 	})
 	if err != nil {
 		return err
