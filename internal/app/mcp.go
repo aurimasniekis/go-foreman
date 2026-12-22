@@ -13,6 +13,7 @@ import (
 	"github.com/aurimasniekis/go-x/mcpserver"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/aurimasniekis/go-foreman/internal/gateway"
 	"github.com/aurimasniekis/go-foreman/internal/httpapi"
 )
 
@@ -55,6 +56,7 @@ func (a *App) mcpHandler(api http.Handler, version string) (http.Handler, error)
 	if err != nil {
 		return nil, err
 	}
+	srv.MCP().AddReceivingMiddleware(gateway.EndListens)
 	h := srv.Handler(mcpserver.HandlerOptions{
 		Realm: "foreman",
 		Authenticate: func(r *http.Request) bool {

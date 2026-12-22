@@ -8,6 +8,9 @@ workflow copies it into the release notes.
 
 ### Fixed
 
+- The server no longer waits out its 15 s shutdown deadline, and logs `context deadline exceeded`, while something is
+  listening. The web interface's event streams, MCP `subscriptions/listen` streams and agents' long polls end as soon as
+  shutdown begins; other requests in progress still finish.
 - The MCP server form explains that someone else changed the server when a save is refused for that reason.
 
 ## [0.2.1] - 2026-12-22

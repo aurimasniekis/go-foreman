@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/aurimasniekis/go-x/apperr"
+	"github.com/aurimasniekis/go-x/httpserver"
 	"github.com/aurimasniekis/go-x/term/recording"
 
 	"github.com/aurimasniekis/go-foreman/internal/agents"
@@ -239,6 +240,8 @@ func (s *Server) sync(w http.ResponseWriter, r *http.Request) {
 			return
 		case <-wake:
 		case <-time.After(time.Until(deadline)):
+		case <-httpserver.Draining(ctx):
+			wake = nil // shutting down: answer now
 		}
 		// The agent may have been disabled or drained meanwhile.
 		if a, err = s.Agents.Get(ctx, a.ID); err != nil {
