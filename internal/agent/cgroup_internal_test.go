@@ -59,6 +59,7 @@ func TestCgroupParentReachesContainer(t *testing.T) {
 	}))
 	defer server.Close()
 	t.Setenv("DOCKER_HOST", "tcp://"+strings.TrimPrefix(engine.URL, "http://"))
+	t.Setenv("DOCKER_CERT_PATH", "")
 
 	log := slog.New(slog.DiscardHandler)
 	docker, _, err := sandbox.Open(context.Background(), "agent-test", log)
