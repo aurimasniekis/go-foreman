@@ -26,6 +26,10 @@ jobs:
   go:
     name: go (lint, race tests)
     runs-on: ubuntu-24.04
+    # Holds the tests to go-x's write-lock limit: 100 ms, or 500 ms under -race
+    # (go-x multiplies it). Without this variable, storetest allows 2 s locally.
+    env:
+      SQLITETEST_TX_MAX: 100ms
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

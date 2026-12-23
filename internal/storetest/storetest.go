@@ -4,6 +4,7 @@ package storetest
 import (
 	"context"
 	"log/slog"
+	"os"
 	"testing"
 	"time"
 
@@ -32,19 +33,27 @@ var template = sqlitetest.NewTemplate(func(ctx context.Context, db *sqlitedb.DB)
 })
 
 // txMax is how long a write transaction may hold the write lock before its
-// test fails. SQLite has one writer, so a transaction that waits for anything
-// but the database (the network, a subprocess, a timer) blocks every other
-// write. The hold is wall-clock time and includes the disk and the scheduler:
-// on a busy machine one insert can take several hundred milliseconds, so
-// go-x's 100 ms default fails at random. This bound catches only a gross stall.
-// It applies with and without the race detector and replaces
-// SQLITETEST_TX_MAX.
+// test fails, when SQLITETEST_TX_MAX is unset. SQLite has one writer, so a
+// transaction that waits for anything but the database (the network, a
+// subprocess, a timer) blocks every other write. The hold is wall-clock time
+// and includes the disk and the scheduler: on a busy machine one insert can
+// take several hundred milliseconds, so go-x's 100 ms default fails at random
+// here. This bound catches only a gross stall, locally and in the docker job.
+//
+// When SQLITETEST_TX_MAX is set, go-x uses that value instead (multiplied by
+// its race factor under -race). CI's go job sets 100 ms to hold its unit tests
+// to the strict limit. An explicit TxMax ignores the variable, so the option is
+// passed only when the variable is unset.
 const txMax = 2 * time.Second
 
 // Open returns an empty, migrated store that is closed with the test.
 func Open(tb testing.TB) *store.Store {
 	tb.Helper()
-	db := template.Open(tb, sqlitetest.TxMax(txMax))
+	var opts []sqlitetest.Option
+	if _, set := os.LookupEnv(sqlitetest.EnvTxMax); !set {
+		opts = append(opts, sqlitetest.TxMax(txMax))
+	}
+	db := template.Open(tb, opts...)
 	s, err := store.New(tb.Context(), db, wrapper(), slog.New(slog.DiscardHandler))
 	if err != nil {
 		tb.Fatal(err)
