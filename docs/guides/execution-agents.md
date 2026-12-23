@@ -83,8 +83,9 @@ Rootless Docker runs under the user's own systemd. Put the slice in `~/.config/s
 
 - Docker needs cgroup v2 and the systemd cgroup driver (`docker info` shows `Cgroup Driver: systemd`). With the `none`
   driver the setting is ignored.
-- The `cpu` controller usually has to be delegated to the user's session, for example with
-  `Delegate=cpu cpuset io memory pids` in the slice's unit file.
+- The `cpu` controller usually has to be delegated to the user's systemd first. As root, put
+  `Delegate=cpu cpuset io memory pids` under `[Service]` in `/etc/systemd/system/user@.service.d/delegate.conf`, run
+  `systemctl daemon-reload`, then have the user log in again (see Docker's rootless tips).
 
 See [Docker's rootless tips](https://docs.docker.com/engine/security/rootless/tips/) for setting up delegation.
 
