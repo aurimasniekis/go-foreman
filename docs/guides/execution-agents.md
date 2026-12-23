@@ -57,13 +57,21 @@ CPUQuota=400%
 MemoryMax=16G
 ```
 
+Write the unit file, then run `systemctl daemon-reload` so systemd knows the slice. The slice must exist before a run
+starts.
+
 ```sh
 FOREMAN_AGENT_CGROUP_PARENT=foremanruns.slice foreman-agent run
 ```
 
-This needs Docker's systemd cgroup driver, where the value is a slice name ending in `.slice`. With the cgroupfs
-driver, give a cgroup path such as `/foremanruns`. Docker checks the value when it creates the container, so a wrong one
-fails the run with Docker's message.
+This needs Docker's systemd cgroup driver (`docker info` prints it as `Cgroup Driver`), where the value is a slice name
+ending in `.slice`. With the cgroupfs driver, give a cgroup path such as `/foremanruns`. Docker checks the value when it
+creates or starts the container, so a wrong one fails the run with Docker's message.
+
+Rootless Docker runs under the user's own systemd. Put the slice in `~/.config/systemd/user/foremanruns.slice`, run
+`systemctl --user daemon-reload`, and use the same value. Rootless Docker can only use cgroups delegated to the user, so
+the CPU and memory controllers must be delegated to that user's session; otherwise Docker cannot create the containers
+under the slice.
 
 ## Claude Code
 
