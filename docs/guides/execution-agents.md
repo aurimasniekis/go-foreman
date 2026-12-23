@@ -57,13 +57,37 @@ CPUQuota=400%
 MemoryMax=16G
 ```
 
+Write the unit file, then run `systemctl daemon-reload` so systemd knows the slice.
+
 ```sh
 FOREMAN_AGENT_CGROUP_PARENT=foremanruns.slice foreman-agent run
 ```
 
-This needs Docker's systemd cgroup driver, where the value is a slice name ending in `.slice`. With the cgroupfs
-driver, give a cgroup path such as `/foremanruns`. Docker checks the value when it creates the container, so a wrong one
-fails the run with Docker's message.
+This needs Docker's systemd cgroup driver (`docker info` prints it as `Cgroup Driver`), where the value is a slice name
+ending in `.slice`. With that driver, Docker only rejects a malformed value, one not ending in `.slice`. It does not check
+that the slice exists, and systemd accepts a slice with no unit file and gives it no limits. A typo in the name or a
+forgotten unit file therefore lets runs start **uncapped, with no error**. Check the slice once it is set up:
+
+```sh
+systemctl show foremanruns.slice -p FragmentPath -p MemoryMax -p CPUQuotaPerSecUSec
+```
+
+An empty `FragmentPath` means systemd found no unit file, and `infinity` for a limit means no cap. For rootless Docker,
+add `--user`.
+
+With the cgroupfs driver, give a cgroup path such as `/foremanruns`. Nothing sets limits on that path for you: the
+operator has to set them on it.
+
+Rootless Docker runs under the user's own systemd. Put the slice in `~/.config/systemd/user/foremanruns.slice`, run
+`systemctl --user daemon-reload`, and use the same value. For the limits to apply:
+
+- Docker needs cgroup v2 and the systemd cgroup driver (`docker info` shows `Cgroup Driver: systemd`). With the `none`
+  driver the setting is ignored.
+- The `cpu` controller usually has to be delegated to the user's systemd first. As root, put
+  `Delegate=cpu cpuset io memory pids` under `[Service]` in `/etc/systemd/system/user@.service.d/delegate.conf`, run
+  `systemctl daemon-reload`, then have the user log in again (see Docker's rootless tips).
+
+See [Docker's rootless tips](https://docs.docker.com/engine/security/rootless/tips/) for setting up delegation.
 
 ## Claude Code
 
