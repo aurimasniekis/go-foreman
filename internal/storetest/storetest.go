@@ -5,6 +5,7 @@ import (
 	"context"
 	"log/slog"
 	"testing"
+	"time"
 
 	"github.com/aurimasniekis/go-x/keyring"
 	"github.com/aurimasniekis/go-x/sqlitedb"
@@ -30,10 +31,21 @@ var template = sqlitetest.NewTemplate(func(ctx context.Context, db *sqlitedb.DB)
 	return err
 })
 
+// txMax is how long a write transaction may hold the write lock before its
+// test fails. SQLite has one writer, so a transaction that waits for anything
+// but the database (the network, a subprocess, a timer) blocks every other
+// write. The hold is wall-clock time and includes the disk and the scheduler:
+// on a busy machine one insert can take several hundred milliseconds, so
+// go-x's 100 ms default fails at random. This bound catches only a gross stall.
+// It applies with and without the race detector and replaces
+// SQLITETEST_TX_MAX.
+const txMax = 2 * time.Second
+
 // Open returns an empty, migrated store that is closed with the test.
 func Open(tb testing.TB) *store.Store {
 	tb.Helper()
-	s, err := store.New(tb.Context(), template.Open(tb), wrapper(), slog.New(slog.DiscardHandler))
+	db := template.Open(tb, sqlitetest.TxMax(txMax))
+	s, err := store.New(tb.Context(), db, wrapper(), slog.New(slog.DiscardHandler))
 	if err != nil {
 		tb.Fatal(err)
 	}
