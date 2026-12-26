@@ -36,7 +36,7 @@ import {
   type Persistence as Keep,
   type TabId,
 } from './draft'
-import { CheckList, CodeField, EditorProvider, Group, NumberField, Row, SelectField, SwitchField, TextAreaField, TextField, useEditor } from './fields'
+import { CheckList, CodeField, EditorProvider, FIELD_WIDTH, Group, NumberField, Row, SelectField, SwitchField, TextAreaField, TextField, useEditor } from './fields'
 import { TaskTriggers } from '@/features/triggers/TaskTriggers'
 import { McpGrants } from './McpGrants'
 import { PromptPreview } from './PromptPreview'
@@ -429,7 +429,7 @@ function CredentialChoice() {
         ? 'A run takes one usable member of the default pool; disabled, cooling-down, rejected or busy members are skipped.'
         : 'There is no default pool, so a run takes any usable credential.'
   return (
-    <Field label="Sign in with" hint={hint} error={errors['spec.runtime.pool'] ?? errors['spec.runtime.credential']}>
+    <Field label="Sign in with" className={FIELD_WIDTH} hint={hint} error={errors['spec.runtime.pool'] ?? errors['spec.runtime.credential']}>
       {(fp) => (
         <NativeSelect {...fp} disabled={readOnly} value={value} onChange={(e) => set('spec.runtime', withCredentialChoice(runtime, e.target.value))}>
           <option value="">{def ? `Default pool (${def.name})` : canRead && pools.data ? 'Default: any usable credential' : 'Default pool'}</option>

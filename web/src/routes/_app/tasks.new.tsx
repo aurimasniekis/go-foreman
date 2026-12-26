@@ -1,4 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { ListChecks } from 'lucide-react'
 import { PageContainer, PageHeader } from '@/components/shell/PageHeader'
 import { TABS, type TabId } from '@/features/tasks/draft'
 import { TaskEditor } from '@/features/tasks/TaskEditor'
@@ -12,8 +13,8 @@ function NewTask() {
   const { tab = 'general' } = Route.useSearch()
   const navigate = Route.useNavigate()
   return (
-    <PageContainer>
-      <PageHeader title="New task" back={{ to: '/tasks', label: 'Tasks' }} />
+    <PageContainer wide>
+      <PageHeader title="New task" icon={ListChecks} back={{ to: '/tasks', label: 'Tasks' }} />
       <TaskEditor tab={tab} onTab={(t) => void navigate({ search: { tab: t }, replace: true })} />
     </PageContainer>
   )

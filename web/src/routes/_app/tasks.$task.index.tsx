@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Archive, Ellipsis, History, ListVideo, Play, Trash2 } from 'lucide-react'
+import { Archive, Ellipsis, History, ListChecks, ListVideo, Play, Trash2 } from 'lucide-react'
 import { PageContainer, PageHeader } from '@/components/shell/PageHeader'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -39,7 +39,7 @@ function TaskPage() {
 
   if (q.isPending) {
     return (
-      <PageContainer>
+      <PageContainer wide>
         <Skeleton className="mt-6 h-8 w-64" />
         <Skeleton className="mt-6 h-96" />
       </PageContainer>
@@ -48,8 +48,8 @@ function TaskPage() {
   if (q.isError) {
     const missing = q.error instanceof ApiError && q.error.status === 404
     return (
-      <PageContainer>
-        <PageHeader title={missing ? 'No such task' : 'Task'} back={{ to: '/tasks', label: 'Tasks' }} />
+      <PageContainer wide>
+        <PageHeader icon={ListChecks} title={missing ? 'No such task' : 'Task'} back={{ to: '/tasks', label: 'Tasks' }} />
         <ErrorState title={missing ? `There is no task “${key}”` : 'The task could not be loaded'} error={missing ? undefined : q.error} onRetry={missing ? undefined : () => void q.refetch()} />
       </PageContainer>
     )
@@ -57,8 +57,9 @@ function TaskPage() {
   const t = q.data.data
   const memory = canSeeRuns && keepsState(t.spec)
   return (
-    <PageContainer>
+    <PageContainer wide>
       <PageHeader
+        icon={ListChecks}
         title={t.spec.name}
         back={{ to: '/tasks', label: 'Tasks' }}
         eyebrow={

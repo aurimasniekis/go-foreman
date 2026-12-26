@@ -31,6 +31,9 @@ function useValue<T>(path: string): [T | undefined, (v: T | undefined) => void, 
   return [getIn(draft, path) as T | undefined, (v) => set(path, v), errors[path], readOnly]
 }
 
+// A field on a line of its own stops here, so that the wide task page does not stretch it. Code editors use the whole width.
+export const FIELD_WIDTH = 'max-w-3xl'
+
 interface Common {
   path: string
   label: string
@@ -42,7 +45,7 @@ interface Common {
 export function TextField({ path, label, hint, required, className, placeholder, mono, transform }: Common & { placeholder?: string; mono?: boolean; transform?: (v: string) => string }) {
   const [value, setValue, error, readOnly] = useValue<string>(path)
   return (
-    <Field label={label} hint={hint} error={error} required={required} className={className}>
+    <Field label={label} hint={hint} error={error} required={required} className={cn(FIELD_WIDTH, className)}>
       {(p) => (
         <Input
           {...p}
@@ -61,7 +64,7 @@ export function TextField({ path, label, hint, required, className, placeholder,
 export function TextAreaField({ path, label, hint, required, className, placeholder, mono, minRows = 3 }: Common & { placeholder?: string; mono?: boolean; minRows?: number }) {
   const [value, setValue, error, readOnly] = useValue<string>(path)
   return (
-    <Field label={label} hint={hint} error={error} required={required} className={className}>
+    <Field label={label} hint={hint} error={error} required={required} className={cn(FIELD_WIDTH, className)}>
       {(p) => <Textarea {...p} mono={mono} minRows={minRows} value={value ?? ''} readOnly={readOnly} placeholder={placeholder} spellCheck={!mono} onChange={(e) => setValue(e.target.value)} />}
     </Field>
   )
@@ -96,7 +99,7 @@ export function NumberField({ path, label, hint, className, unit, placeholder, m
 export function SelectField({ path, label, hint, className, options, empty }: Common & { options: readonly { value: string; label: string }[]; empty?: string }) {
   const [value, setValue, error, readOnly] = useValue<string>(path)
   return (
-    <Field label={label} hint={hint} error={error} className={className}>
+    <Field label={label} hint={hint} error={error} className={cn(FIELD_WIDTH, className)}>
       {(p) => (
         <NativeSelect {...p} disabled={readOnly} value={value ?? ''} onChange={(e) => setValue(e.target.value === '' ? undefined : e.target.value)}>
           {empty !== undefined && <option value="">{empty}</option>}

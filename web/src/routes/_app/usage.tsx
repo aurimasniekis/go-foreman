@@ -1,4 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { ChartColumnStacked } from 'lucide-react'
 import { PageContainer, PageHeader } from '@/components/shell/PageHeader'
 import { parseUsageSearch } from '@/features/usage/usage'
 import { UsageView } from '@/features/usage/UsageView'
@@ -20,7 +21,7 @@ function Usage() {
   const navigate = Route.useNavigate()
   return (
     <PageContainer wide>
-      <PageHeader title="Usage" description="Tokens the runs used, what they were used for and what they cost. Costs are estimates at the prices of the time." />
+      <PageHeader title="Usage" icon={ChartColumnStacked} description="Tokens the runs used, what they were used for and what they cost. Costs are estimates at the prices of the time." />
       <UsageView search={search} onSearch={(next) => void navigate({ search: next, replace: true })} />
     </PageContainer>
   )
