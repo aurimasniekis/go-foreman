@@ -199,6 +199,13 @@ const call =
   async <P extends PathsWith<M>>(template: P, ...[o]: Args<P, M>): Promise<ResponseOf<P, M>> =>
     decode(await raw(method, template, o))
 
+/**
+ * A proxy or CDN that compresses an answer may mark its ETag weak (W/"x"). The
+ * tag names a version of the resource, not the bytes sent, so drop the mark:
+ * forms compare tags to tell whether someone else made a change.
+ */
+const entityTag = (res: Response) => (res.headers.get('ETag') ?? '').replace(/^W\//, '')
+
 /** A resource with the entity tag to send as `ifMatch` with an update. */
 export interface Versioned<T> {
   data: T
@@ -209,7 +216,7 @@ const callVersioned =
   <M extends Method>(method: M) =>
   async <P extends PathsWith<M>>(template: P, ...[o]: Args<P, M>): Promise<Versioned<ResponseOf<P, M>>> => {
     const res = await raw(method, template, o)
-    return { etag: res.headers.get('ETag') ?? '', data: await decode<ResponseOf<P, M>>(res) }
+    return { etag: entityTag(res), data: await decode<ResponseOf<P, M>>(res) }
   }
 
 export const api = {
