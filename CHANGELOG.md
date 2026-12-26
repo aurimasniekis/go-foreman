@@ -6,6 +6,8 @@ workflow copies it into the release notes.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-26
+
 ### Changed
 
 - On desktop the sidebar and page headers are roomier, and the Home, Runs, Tasks, Usage, task and run pages show their
@@ -19,8 +21,6 @@ workflow copies it into the release notes.
 - A long failure message no longer stretches the Runs table and cuts off its right-hand columns; it ends with an
   ellipsis, and pointing at it or opening the run shows the full text. Long names, file names and notes in other tables
   no longer widen them either.
-- On desktop, the title placeholder of the task and run pages no longer sits higher than the title that replaces it,
-  which made the title drop when loading ended.
 - The account button of the collapsed sidebar now has the initials it shows in its accessible name, so voice control
   finds it by them.
 
