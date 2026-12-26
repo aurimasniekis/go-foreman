@@ -63,7 +63,7 @@ function Home() {
 
   return (
     <PageContainer wide>
-      <PageHeader title="Home" description="What runs now, what needs you, and what comes next." />
+      <PageHeader title="Home" icon={House} description="What runs now, what needs you, and what comes next." />
       {body}
     </PageContainer>
   )

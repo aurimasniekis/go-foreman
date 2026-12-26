@@ -178,6 +178,7 @@ export function Group({ title, description, children, className }: { title: stri
   )
 }
 
+/** Row lays fields side by side. A single-line field with a line to itself goes in one too, to end where the left column does. */
 export function Row({ children, cols = 2 }: { children: React.ReactNode; cols?: 2 | 3 | 4 }) {
   return <div className={cn('grid gap-4', cols === 2 && 'sm:grid-cols-2', cols === 3 && 'sm:grid-cols-3', cols === 4 && 'sm:grid-cols-2 lg:grid-cols-4')}>{children}</div>
 }

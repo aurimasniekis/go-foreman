@@ -6,6 +6,14 @@ workflow copies it into the release notes.
 
 ## [Unreleased]
 
+### Changed
+
+- On desktop the sidebar and page headers are roomier, and the Home, Runs, Tasks, Usage, task and run pages show their
+  section's icon beside the title.
+- The task, new task, history and memory pages are as wide as the Runs and Tasks lists. On the task page, Description
+  and Labels sit side by side under Name and Slug, and a single-line field on a line of its own ends where the left
+  column does; other text areas and code editors use the whole width.
+
 ## [0.2.2] - 2026-12-22
 
 ### Security

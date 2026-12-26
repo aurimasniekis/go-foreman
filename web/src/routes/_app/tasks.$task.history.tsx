@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { RotateCcw } from 'lucide-react'
+import { ListChecks, RotateCcw } from 'lucide-react'
 import { PageContainer, PageHeader } from '@/components/shell/PageHeader'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -50,8 +50,8 @@ function History() {
   })
 
   return (
-    <PageContainer>
-      <PageHeader title={task.data ? `History of ${task.data.data.spec.name}` : 'History'} back={{ to: '/tasks/$task', label: task.data?.data.spec.name ?? 'Task' }} description="Every saved change is a revision. Runs keep the revision they started with." />
+    <PageContainer wide>
+      <PageHeader icon={ListChecks} title={task.data ? `History of ${task.data.data.spec.name}` : 'History'} back={{ to: '/tasks/$task', label: task.data?.data.spec.name ?? 'Task' }} description="Every saved change is a revision. Runs keep the revision they started with." />
       {revs.isError ? (
         <ErrorState title="The history could not be loaded" error={revs.error} onRetry={() => void revs.refetch()} />
       ) : !revs.data ? (

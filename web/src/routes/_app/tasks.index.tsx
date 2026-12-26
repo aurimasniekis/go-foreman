@@ -74,6 +74,7 @@ function Tasks() {
   return (
     <PageContainer wide>
       <PageHeader
+        icon={ListChecks}
         title="Tasks"
         description="What agents do, in which container, and when."
         actions={

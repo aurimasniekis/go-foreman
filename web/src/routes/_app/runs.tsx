@@ -75,7 +75,7 @@ function Runs() {
 
   return (
     <PageContainer wide>
-      <PageHeader title="Runs" description="Every time a task ran, is running or waits to run." />
+      <PageHeader title="Runs" icon={Play} description="Every time a task ran, is running or waits to run." />
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <Segmented
           label="Show"

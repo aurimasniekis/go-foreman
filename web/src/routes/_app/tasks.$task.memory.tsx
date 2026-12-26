@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Archive, Download, RotateCcw, Trash2 } from 'lucide-react'
+import { Archive, Download, ListChecks, RotateCcw, Trash2 } from 'lucide-react'
 import { PageContainer, PageHeader } from '@/components/shell/PageHeader'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -51,8 +51,9 @@ function MemoryPage() {
   const error = state.error ?? task.error
 
   return (
-    <PageContainer>
+    <PageContainer wide>
       <PageHeader
+        icon={ListChecks}
         title={name ? `Memory and storage of ${name}` : 'Memory and storage'}
         back={{ to: '/tasks/$task', label: name ?? 'Task' }}
         description="What runs of this task keep for the next run. The next run starts from the newest version; the newest 10 are kept."

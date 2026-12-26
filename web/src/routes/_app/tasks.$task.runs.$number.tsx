@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Ban, Download, FileDiff, RotateCcw } from 'lucide-react'
+import { Ban, Download, FileDiff, Play, RotateCcw } from 'lucide-react'
 import { PageContainer, PageHeader } from '@/components/shell/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -56,7 +56,7 @@ function RunPage() {
     const missing = !q.isError || (q.error instanceof ApiError && q.error.status === 404)
     return (
       <PageContainer>
-        <PageHeader title={missing ? 'No such run' : 'Run'} back={{ to: '/runs', label: 'Runs' }} />
+        <PageHeader icon={Play} title={missing ? 'No such run' : 'Run'} back={{ to: '/runs', label: 'Runs' }} />
         <ErrorState title={missing ? `There is no run ${task}/${number}` : 'The run could not be loaded'} error={missing ? undefined : q.error} onRetry={missing ? undefined : () => void q.refetch()} />
       </PageContainer>
     )
@@ -144,6 +144,7 @@ function RunHeader({ run }: { run: RunDetail }) {
   return (
     <>
       <PageHeader
+        icon={Play}
         title={`${run.task_name} #${run.number}`}
         back={{ to: '/runs', label: 'Runs' }}
         eyebrow={
