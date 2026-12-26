@@ -56,17 +56,20 @@ function Runs() {
       id: 'run',
       fluid: true,
       header: 'Run',
-      cell: (r) => (
-        <div className="flex min-w-0 flex-col py-0.5">
-          <Link to="/tasks/$task/runs/$number" params={{ task: r.task_slug, number: String(r.number) }} search={{}} className="truncate rounded-xs font-medium text-primary hover:underline">
-            {r.task_name} <span className="text-secondary tabular">#{r.number}</span>
-          </Link>
-          <span className="truncate text-meta text-muted">
-            {triggerLabel(r.trigger.kind)}
-            {r.message && !['succeeded', 'running'].includes(r.state) ? ` · ${r.message}` : ''}
-          </span>
-        </div>
-      ),
+      cell: (r) => {
+        const message = r.message && !['succeeded', 'running'].includes(r.state) ? r.message : undefined
+        return (
+          <div className="flex min-w-0 flex-col py-0.5">
+            <Link to="/tasks/$task/runs/$number" params={{ task: r.task_slug, number: String(r.number) }} search={{}} className="truncate rounded-xs font-medium text-primary hover:underline">
+              {r.task_name} <span className="text-secondary tabular">#{r.number}</span>
+            </Link>
+            <span className="truncate text-meta text-muted" title={message}>
+              {triggerLabel(r.trigger.kind)}
+              {message ? ` · ${message}` : ''}
+            </span>
+          </div>
+        )
+      },
     },
     { id: 'started', header: 'Queued', width: '8rem', from: 'sm', className: 'whitespace-nowrap text-secondary', cell: (r) => <RelativeTime value={r.created_at} /> },
     { id: 'duration', header: 'Duration', width: '6.5rem', from: 'md', className: 'text-secondary', cell: (r) => (r.started_at ? <Duration start={r.started_at} end={r.finished_at} /> : '—') },

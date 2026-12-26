@@ -111,7 +111,7 @@ test('a long failure message is truncated and every column stays in view', async
     expect(await text.evaluate((el) => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === 'ellipsis'), `truncated at ${width}px`).toBe(true)
     expect(await table.evaluate((el) => el.scrollWidth - el.parentElement!.clientWidth), `sideways overflow of the table at ${width}px`).toBeLessThanOrEqual(0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `sideways overflow of the page at ${width}px`).toBeLessThanOrEqual(0)
-    // At 768 px axe also reports the icon rail's account button (its initials are not in its name), which is not this table's.
-    if (width > 768) await expectGoodPage(page)
+    await expect(text).toHaveAttribute('title', message)
+    await expectGoodPage(page)
   }
 })
