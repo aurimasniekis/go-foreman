@@ -36,7 +36,7 @@ import {
   type Persistence as Keep,
   type TabId,
 } from './draft'
-import { CheckList, CodeField, EditorProvider, FIELD_WIDTH, Group, NumberField, Row, SelectField, SwitchField, TextAreaField, TextField, useEditor } from './fields'
+import { CheckList, CodeField, EditorProvider, Group, NumberField, Row, SelectField, SwitchField, TextAreaField, TextField, useEditor } from './fields'
 import { TaskTriggers } from '@/features/triggers/TaskTriggers'
 import { McpGrants } from './McpGrants'
 import { PromptPreview } from './PromptPreview'
@@ -311,8 +311,10 @@ function General({ isNew }: { isNew: boolean }) {
             <TextField path="slug" label="Slug" required mono transform={slugify} hint="In addresses and run names, such as parse-feed/12." placeholder="parse-feed" />
           </div>
         </Row>
-        <TextAreaField path="spec.description" label="Description" minRows={2} placeholder="What the task is for, for the people who read the list." />
-        <TextAreaField path="text.labels" label="Labels" mono minRows={2} placeholder="team=platform" hint="One key=value per line, for finding and grouping tasks." />
+        <Row>
+          <TextAreaField path="spec.description" label="Description" minRows={2} placeholder="What the task is for, for the people who read the list." />
+          <TextAreaField path="text.labels" label="Labels" mono minRows={2} placeholder="team=platform" hint="One key=value per line, for finding and grouping tasks." />
+        </Row>
         <SwitchField path="enabled" label="Enabled" hint="A disabled task keeps its configuration, but nothing starts it." />
       </Group>
     </div>
@@ -359,14 +361,18 @@ function Agent() {
         </Row>
       </Group>
       <Group title="Credentials" description="What runs sign in to the model provider with.">
-        <CredentialChoice />
+        <Row>
+          <CredentialChoice />
+        </Row>
       </Group>
       <Group title="Container" description="Each run gets a new container from this image, removed when the run ends.">
-        {fixed ? (
-          <SelectField path="spec.container.image" label="Image" empty={def ? `Default (${def.name || def.ref})` : 'Default'} options={images.data!.map((i) => ({ value: i.ref, label: i.name ? `${i.name} · ${i.ref}` : i.ref }))} hint="Only approved images can be used." />
-        ) : (
-          <TextField path="spec.container.image" label="Image" mono placeholder={def?.ref ?? 'Default'} hint={policy.data?.image_policy === 'registries' ? `From ${policy.data.registries?.join(', ') ?? 'an allowed registry'}.` : undefined} />
-        )}
+        <Row>
+          {fixed ? (
+            <SelectField path="spec.container.image" label="Image" empty={def ? `Default (${def.name || def.ref})` : 'Default'} options={images.data!.map((i) => ({ value: i.ref, label: i.name ? `${i.name} · ${i.ref}` : i.ref }))} hint="Only approved images can be used." />
+          ) : (
+            <TextField path="spec.container.image" label="Image" mono placeholder={def?.ref ?? 'Default'} hint={policy.data?.image_policy === 'registries' ? `From ${policy.data.registries?.join(', ') ?? 'an allowed registry'}.` : undefined} />
+          )}
+        </Row>
         <Row cols={3}>
           <NumberField path="spec.container.cpu_millis" label="CPU" {...resource('mCPU')} hint="1000 is one core." />
           <NumberField path="spec.container.memory_mb" label="Memory" {...resource('MB')} />
@@ -389,16 +395,18 @@ function Agent() {
         <TextAreaField path="text.env" label="Environment" mono minRows={2} placeholder="LOG_LEVEL=debug" hint="One NAME=value per line. Not for secrets: they are visible to everyone who can read the task." />
       </Group>
       <Group title="Network" description="The container never reaches the host or the local network.">
-        <SelectField
-          path="spec.container.network.policy"
-          label="Access"
-          empty="Default"
-          options={[
-            { value: 'gateway', label: 'Model and MCP gateway only' },
-            { value: 'allowlist', label: 'Also the hosts below' },
-            { value: 'full', label: 'The whole internet' },
-          ]}
-        />
+        <Row>
+          <SelectField
+            path="spec.container.network.policy"
+            label="Access"
+            empty="Default"
+            options={[
+              { value: 'gateway', label: 'Model and MCP gateway only' },
+              { value: 'allowlist', label: 'Also the hosts below' },
+              { value: 'full', label: 'The whole internet' },
+            ]}
+          />
+        </Row>
         {draft.spec.container?.network?.policy === 'allowlist' && <TextAreaField path="text.hosts" label="Hosts" mono minRows={2} placeholder={'hnrss.org\n*.githubusercontent.com'} hint="One host per line; *.example.com includes its subdomains." />}
       </Group>
     </div>
@@ -429,7 +437,7 @@ function CredentialChoice() {
         ? 'A run takes one usable member of the default pool; disabled, cooling-down, rejected or busy members are skipped.'
         : 'There is no default pool, so a run takes any usable credential.'
   return (
-    <Field label="Sign in with" className={FIELD_WIDTH} hint={hint} error={errors['spec.runtime.pool'] ?? errors['spec.runtime.credential']}>
+    <Field label="Sign in with" hint={hint} error={errors['spec.runtime.pool'] ?? errors['spec.runtime.credential']}>
       {(fp) => (
         <NativeSelect {...fp} disabled={readOnly} value={value} onChange={(e) => set('spec.runtime', withCredentialChoice(runtime, e.target.value))}>
           <option value="">{def ? `Default pool (${def.name})` : canRead && pools.data ? 'Default: any usable credential' : 'Default pool'}</option>
@@ -486,7 +494,9 @@ function Results() {
   return (
     <div className="flex flex-col gap-4">
       <Group title="Result" description="What the agent delivers. A run whose result does not fit fails, so what is kept can be relied on.">
-        <SelectField path="spec.result.type" label="Kind" empty="Default" options={RESULT_TYPES} />
+        <Row>
+          <SelectField path="spec.result.type" label="Kind" empty="Default" options={RESULT_TYPES} />
+        </Row>
         <TextAreaField path="spec.result.description" label="What to deliver" minRows={2} placeholder="A short report of the new items, with links." hint="Given to the agent with the prompt." />
         {type === 'json' && <CodeField path="text.resultSchema" label="Schema" language="json" height="min-h-40" hint="A JSON Schema the result must match." />}
         {(type === 'file' || type === 'files' || type === 'report') && <TextAreaField path="text.required" label="Required files" mono minRows={2} placeholder="report.md" hint="Paths the result must include, one per line." />}
