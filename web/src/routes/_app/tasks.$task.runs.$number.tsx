@@ -64,7 +64,7 @@ function RunPage() {
   if (q.isPending)
     return (
       <PageContainer wide>
-        <Skeleton className="mt-6 h-8 w-64" />
+        <Skeleton className="mt-6 h-8 w-64 md:mt-9" />
         <Skeleton className="mt-6 h-24" />
         <Skeleton className="mt-6 h-96" />
       </PageContainer>
@@ -252,11 +252,11 @@ function Outcome({ run }: { run: RunDetail }) {
 function Activity({ run }: { run: RunDetail }) {
   const columns: Column<RunAttempt>[] = [
     { id: 'n', header: 'Attempt', width: '5rem', className: 'tabular', cell: (a) => `#${a.number}` },
-    { id: 'agent', header: 'Agent', cell: (a) => a.agent_name },
+    { id: 'agent', header: 'Agent', fluid: true, cell: (a) => a.agent_name },
     { id: 'state', header: 'State', width: '10rem', cell: (a) => <RunStatus state={a.outcome || a.state} /> },
     { id: 'assigned', header: 'Assigned', width: '11rem', from: 'md', className: 'whitespace-nowrap text-secondary', cell: (a) => formatDateTime(a.assigned_at) },
     { id: 'time', header: 'Ran for', width: '7rem', from: 'sm', className: 'text-secondary', cell: (a) => (a.started_at ? <Duration start={a.started_at} end={a.finished_at} /> : '—') },
-    { id: 'message', header: 'Note', from: 'lg', className: 'text-secondary', cell: (a) => a.message || a.reason || '' },
+    { id: 'message', header: 'Note', fluid: true, from: 'lg', className: 'text-secondary', cell: (a) => a.message || a.reason || '' },
   ]
   return (
     <div className="flex flex-col gap-4">
@@ -418,6 +418,7 @@ function RawLogs({ run }: { run: RunDetail }) {
   const columns: Column<RunArtifact>[] = [
     {
       id: 'name',
+      fluid: true,
       header: 'File',
       cell: (a) =>
         a.expired ? (

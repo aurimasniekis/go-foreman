@@ -54,6 +54,7 @@ function Runs() {
     { id: 'state', header: 'State', width: '2.75rem', cell: (r) => <RunStatus state={r.state} iconOnly /> },
     {
       id: 'run',
+      fluid: true,
       header: 'Run',
       cell: (r) => (
         <div className="flex min-w-0 flex-col py-0.5">

@@ -14,6 +14,14 @@ workflow copies it into the release notes.
   and Labels sit side by side under Name and Slug, and a single-line field on a line of its own ends where the left
   column does; other text areas and code editors use the whole width.
 
+### Fixed
+
+- A long failure message no longer stretches the Runs table and cuts off its right-hand columns; it ends with an
+  ellipsis, and the run page has the full text. Long names, file names and notes in other tables no longer widen them
+  either.
+- The title placeholder of the task and run pages no longer sits higher than the title that replaces it, which made
+  the title drop when loading ended.
+
 ## [0.2.2] - 2026-12-22
 
 ### Security

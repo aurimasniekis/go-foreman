@@ -49,6 +49,7 @@ function Tokens() {
   const columns: Column<ApiToken>[] = [
     {
       id: 'name',
+      fluid: true,
       header: 'Name',
       cell: (t) => (
         <span className="flex min-w-0 flex-col py-0.5">

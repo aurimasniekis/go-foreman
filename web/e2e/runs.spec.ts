@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, expectGoodPage, signIn, test } from './fixtures'
+import { expect, expectGoodPage, isPhone, signIn, test } from './fixtures'
 
 /** call uses the API as the signed-in user, with the session's CSRF token. */
 async function call(page: Page, method: string, path: string, body?: unknown) {
@@ -86,4 +86,32 @@ test('a task is run with an input, waits for an agent, and is cancelled', async 
   await page.getByRole('button', { name: 'Run again' }).click()
   await expect(page).toHaveURL(/\/tasks\/parse-feed\/runs\/2$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Parse feed #2' })).toBeVisible()
+})
+
+test('a long failure message is truncated and every column stays in view', async ({ page }) => {
+  test.skip(isPhone(page), 'the widths are set here')
+  // Stands in for a run that failed with a long message, which needs an agent to happen.
+  const message = 'The container was stopped before the agent reported a result. '.repeat(4).slice(0, 200)
+  const run = { id: 'long', task_slug: 'parse-feed', task_name: 'Parse feed', number: 1, state: 'failed', trigger: { kind: 'manual' }, message, tokens: 1_234_567, cost: 12_340_000, created_at: '2026-01-01T10:00:00Z', started_at: '2026-01-01T10:00:01Z', finished_at: '2026-01-01T11:02:03Z' }
+  await signIn(page)
+  await page.route(/\/api\/v1\/runs(\?|$)/, (route) => route.fulfill({ json: { items: [run] } }))
+
+  for (const [width, headers] of [
+    [768, ['State', 'Run', 'Queued', 'Duration', 'Cost']],
+    [1024, ['State', 'Run', 'Queued', 'Duration', 'Tokens', 'Cost']],
+    [1440, ['State', 'Run', 'Queued', 'Duration', 'Tokens', 'Cost']],
+  ] as const) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto('/runs')
+    const table = page.getByRole('table', { name: 'Runs' })
+    const text = table.getByText(message)
+    await expect(text).toBeVisible()
+    for (const name of headers) await expect(table.getByRole('columnheader', { name })).toBeInViewport({ ratio: 1 })
+    // The message is cut off with an ellipsis, and nothing scrolls sideways: not the table, not the page.
+    expect(await text.evaluate((el) => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === 'ellipsis'), `truncated at ${width}px`).toBe(true)
+    expect(await table.evaluate((el) => el.scrollWidth - el.parentElement!.clientWidth), `sideways overflow of the table at ${width}px`).toBeLessThanOrEqual(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `sideways overflow of the page at ${width}px`).toBeLessThanOrEqual(0)
+    // At 768 px axe also reports the icon rail's account button (its initials are not in its name), which is not this table's.
+    if (width > 768) await expectGoodPage(page)
+  }
 })

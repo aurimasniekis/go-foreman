@@ -58,6 +58,7 @@ function Images() {
   const columns: Column<Image>[] = [
     {
       id: 'name',
+      fluid: true,
       header: 'Image',
       cell: (i) => (
         <div className="flex min-w-0 flex-col py-1.5">
@@ -81,7 +82,7 @@ function Images() {
         </div>
       ),
     },
-    { id: 'description', header: 'Description', from: 'md', cell: (i) => <span className="line-clamp-2 text-secondary">{i.description || '–'}</span> },
+    { id: 'description', header: 'Description', fluid: true, from: 'md', cell: (i) => <span className="line-clamp-2 text-secondary">{i.description || '–'}</span> },
     ...(manage
       ? [
           {

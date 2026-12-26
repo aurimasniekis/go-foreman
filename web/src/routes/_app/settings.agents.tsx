@@ -68,6 +68,7 @@ function Agents() {
   const columns: Column<Agent>[] = [
     {
       id: 'agent',
+      fluid: true,
       header: 'Agent',
       cell: (a) => (
         <div className="flex min-w-0 flex-col gap-1 py-1.5">

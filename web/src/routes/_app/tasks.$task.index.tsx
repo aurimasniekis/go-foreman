@@ -40,7 +40,7 @@ function TaskPage() {
   if (q.isPending) {
     return (
       <PageContainer wide>
-        <Skeleton className="mt-6 h-8 w-64" />
+        <Skeleton className="mt-6 h-8 w-64 md:mt-9" />
         <Skeleton className="mt-6 h-96" />
       </PageContainer>
     )
