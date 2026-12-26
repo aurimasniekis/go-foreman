@@ -16,6 +16,12 @@ export interface Column<T> {
   align?: 'left' | 'right'
   /** CSS width, such as '8rem'. Columns without one share the rest. */
   width?: string
+  /**
+   * The content never widens the column: it gets the space the other columns
+   * leave (6rem at least), and what is in it truncates or wraps to fit. For
+   * text of any length, in a column without a width.
+   */
+  fluid?: boolean
   /** Hide below this screen width. */
   from?: 'sm' | 'md' | 'lg' | 'xl'
   className?: string
@@ -136,7 +142,7 @@ export function DataTable<T extends RowData>({ label, columns, rows, rowId, onRo
             >
               {columns.map((c) => (
                 <td key={c.id} style={{ height: rowHeight }} className={cn('border-b border-subtle px-3 py-1 text-secondary group-last:border-b-0', cellClass(c))}>
-                  {c.cell(r.original)}
+                  {c.fluid ? <div className="min-w-24 wrap-anywhere [contain:inline-size]">{c.cell(r.original)}</div> : c.cell(r.original)}
                 </td>
               ))}
             </tr>

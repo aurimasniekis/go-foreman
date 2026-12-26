@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { Keyboard, LogOut, ShieldCheck } from 'lucide-react'
-import { Avatar } from '@/components/ui/avatar'
+import { Avatar, initials } from '@/components/ui/avatar'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useSignOut } from '@/features/auth/useSignOut'
 import { openShortcutsHelp } from '@/lib/shortcuts'
@@ -23,8 +23,9 @@ export function UserMenu({ compact, side = 'top' }: { compact?: boolean; side?: 
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          // Expanded, the visible name and role are the accessible name (WCAG 2.5.3).
-          aria-label={compact ? `Account menu for ${name}` : undefined}
+          // Expanded, the visible name and role are the accessible name. Compact,
+          // the initials are all that is visible, so the name has them (WCAG 2.5.3).
+          aria-label={compact ? `${initials(name)}, account menu for ${name}` : undefined}
           className={cn(
             'flex min-w-0 items-center gap-2.5 rounded-md text-left transition-colors duration-150 ease-standard hover:bg-surface-hover data-[state=open]:bg-surface-hover',
             compact ? 'size-10 justify-center' : 'h-11 w-full px-2',

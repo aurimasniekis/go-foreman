@@ -68,6 +68,7 @@ function McpServers() {
   const columns: Column<McpServer>[] = [
     {
       id: 'name',
+      fluid: true,
       header: 'Server',
       cell: (s) => (
         <div className="flex min-w-0 flex-col py-1.5">

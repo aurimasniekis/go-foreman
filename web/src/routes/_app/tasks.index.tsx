@@ -39,6 +39,7 @@ function Tasks() {
   const columns: Column<Task>[] = [
     {
       id: 'task',
+      fluid: true,
       header: 'Task',
       cell: (t) => (
         <div className="flex min-w-0 flex-col py-0.5">
@@ -54,6 +55,7 @@ function Tasks() {
     },
     {
       id: 'labels',
+      fluid: true,
       header: 'Labels',
       from: 'md',
       cell: (t) => (

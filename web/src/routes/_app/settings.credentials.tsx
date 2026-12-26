@@ -60,6 +60,7 @@ function Credentials() {
   const columns: Column<Credential>[] = [
     {
       id: 'name',
+      fluid: true,
       header: 'Name',
       cell: (c) => (
         <div className="flex min-w-0 flex-col py-1">

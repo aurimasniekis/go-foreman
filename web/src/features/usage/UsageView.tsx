@@ -298,6 +298,7 @@ function UsageTable({ report, search, onSearch }: { report: UsageReport; search:
     {
       id: 'name',
       header: noun,
+      fluid: true,
       cell: (g) => {
         const value = filterKey(group, g)
         return <NameCell row={g} group={group} active={value !== undefined && active === value} onFilter={value === undefined ? undefined : () => onSearch(toggleFilter(search, group, value))} />

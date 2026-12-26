@@ -293,6 +293,7 @@ function Files({ task, kind, version, file }: { task: Task; kind: Kind; version:
     () => [
       {
         id: 'path',
+        fluid: true,
         header: 'File',
         cell: (f) => (
           <button

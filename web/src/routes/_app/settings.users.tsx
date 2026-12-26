@@ -61,6 +61,7 @@ function Users() {
   const columns: Column<User>[] = [
     {
       id: 'user',
+      fluid: true,
       header: 'User',
       cell: (u) => (
         <div className="flex min-w-0 flex-col py-0.5">
