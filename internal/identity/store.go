@@ -71,7 +71,8 @@ func (st *Store) UserByIdentity(ctx context.Context, issuer, subject string) (we
 }
 
 // changeAccount runs one write of the account userID in a transaction. Every
-// write of webapi.UserStore and webapi.IdentityLinker goes through it. A change
+// write of webapi.UserStore and webapi.IdentityLinker goes through it, and so do
+// Tokens.Insert and Tokens.Revoke. A change
 // that a signed-in user asks for is stored only while their session is live and
 // the account is as their request relied on, which the transaction confirms
 // before it compares or writes anything.

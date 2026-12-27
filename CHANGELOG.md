@@ -6,6 +6,11 @@ workflow copies it into the release notes.
 
 ## [Unreleased]
 
+### Changed
+
+- Creating or revoking your own API token is stored only while the session that asks for it is live and the account
+  is enabled.
+
 ## [0.4.0] - 2026-12-27
 
 ### Upgrading

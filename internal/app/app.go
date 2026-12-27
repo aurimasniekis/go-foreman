@@ -168,13 +168,13 @@ func (a *App) wire(ctx context.Context, o Options) error {
 	if err != nil {
 		return err
 	}
-	tokens, err := token.NewManager[webapi.TokenScope](token.MustFormat("foreman", "at"), sqlstore.Tokens[webapi.TokenScope](a.Store.DB),
+	users := identity.NewStore(a.Store)
+	tokens, err := token.NewManager[webapi.TokenScope](token.MustFormat("foreman", "at"), identity.NewTokens(users),
 		token.WithHasher(a.Store.Keys.Hasher(store.KeyAPIToken)))
 	if err != nil {
 		return err
 	}
 	a.Store.Permissions = identity.StoredPermissions
-	users := identity.NewStore(a.Store)
 	engine, err := rbac.New(ctx, identity.Policy(), users, rbac.WithLogger(a.log))
 	if err != nil {
 		return err
