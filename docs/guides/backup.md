@@ -32,7 +32,7 @@ credentials, webhook secrets and two-factor enrolments would have to be set agai
 ## Restore
 
 1. Stop the server.
-2. Move `foreman.db`, `foreman.db-wal` and `foreman.db-shm` aside **together**, then put the copy in place as
+2. Move `foreman.db` and, if they exist, `foreman.db-wal` and `foreman.db-shm` aside **together**, then put the copy in place as
    `foreman.db`. Keep the moved files until you have confirmed the restore: after a crash the newest data can be in the
    `-wal` file.
 3. Restore `runs/`, `tasks/` and the master key.
