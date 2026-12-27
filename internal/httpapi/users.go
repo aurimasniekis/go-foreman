@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"net/http"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -52,7 +53,19 @@ func etagOf(v any) string {
 // matches returns the check that the stored resource is the one the caller
 // based its update on.
 func matches[T any](in humakit.IfMatchInput) func(T) error {
-	return func(cur T) error { return humakit.IfMatch(in.IfMatch, etagOf(cur)) }
+	return func(cur T) error { return humakit.IfMatch(strongTags(in.IfMatch), etagOf(cur)) }
+}
+
+// strongTags drops the W/ of every tag in an If-Match header. A proxy or CDN
+// that compresses an answer may mark its ETag weak, and humakit.IfMatch never
+// matches such a tag. Ours hashes the resource, not the bytes sent, so it
+// still names the same version.
+func strongTags(header string) string {
+	tags := strings.Split(header, ",")
+	for i, tag := range tags {
+		tags[i] = strings.TrimPrefix(strings.TrimSpace(tag), "W/")
+	}
+	return strings.Join(tags, ",")
 }
 
 type ByID struct {

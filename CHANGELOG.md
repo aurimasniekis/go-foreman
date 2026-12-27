@@ -6,8 +6,12 @@ workflow copies it into the release notes.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-27
+
 ### Fixed
 
+- Saving an edit no longer fails with 412 Precondition Failed behind a proxy or CDN that marks the `ETag` weak
+  (`W/"…"`) when it compresses an answer. `If-Match` now accepts such a tag for the version it names.
 - Requests no longer fail with an internal error after another request was cancelled at the wrong moment.
 
 ## [0.3.0] - 2026-12-26
