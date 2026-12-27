@@ -101,7 +101,8 @@ func AddUsers(ops *Operations, users *identity.Users) {
 			return versioned(users.Create(ctx, in.Body.input()))
 		})
 	Add(ops, huma.Operation{OperationID: "update-user", Method: http.MethodPut, Path: "/users/{id}", Summary: "Update a user",
-		Description: "A new password or disabling the account ends its sessions.", Tags: tags}, manage,
+		Description: "A new password or disabling the account ends its sessions and revokes its API tokens. " +
+			"Enabling a disabled account revokes its API tokens too.", Tags: tags}, manage,
 		func(ctx context.Context, in *struct {
 			ByID
 			humakit.IfMatchInput
@@ -112,6 +113,7 @@ func AddUsers(ops *Operations, users *identity.Users) {
 	Add(ops, huma.Operation{OperationID: "delete-user", Method: http.MethodDelete, Path: "/users/{id}", Summary: "Delete a user", Tags: tags}, manage,
 		func(ctx context.Context, in *ByID) (*struct{}, error) { return nil, users.Delete(ctx, in.ID) })
 	Add(ops, huma.Operation{OperationID: "reset-user-two-factor", Method: http.MethodPost, Path: "/users/{id}/reset-two-factor",
-		Summary: "Turn a user's second factor off", Tags: tags}, manage,
+		Summary:     "Turn a user's second factor off",
+		Description: "Also ends the account's sessions and revokes its API tokens.", Tags: tags}, manage,
 		func(ctx context.Context, in *ByID) (*struct{}, error) { return nil, users.ResetTwoFactor(ctx, in.ID) })
 }

@@ -93,7 +93,7 @@ function UserForm({ user, self, onClose }: { user?: Versioned<User>; self?: bool
             <Field
               label={u ? 'New password' : 'Password'}
               error={firstError(f.state.meta.errors)}
-              hint={u ? 'Leave empty to keep the current one. A new password signs the user out everywhere.' : 'At least 12 characters. Leave empty for an account that signs in with single sign-on only.'}
+              hint={u ? 'Leave empty to keep the current one. A new password signs the user out everywhere and revokes their API tokens.' : 'At least 12 characters. Leave empty for an account that signs in with single sign-on only.'}
             >
               {(p) => <Input {...p} type="password" autoComplete="new-password" value={f.state.value} onBlur={f.handleBlur} onChange={(e) => f.handleChange(e.target.value)} />}
             </Field>
@@ -103,11 +103,16 @@ function UserForm({ user, self, onClose }: { user?: Versioned<User>; self?: bool
       {u && !self && (
         <form.Field name="enabled">
           {(f) => (
-            <div className="flex items-center gap-3 text-[13px]">
-              <Switch id="user-enabled" checked={f.state.value} onCheckedChange={f.handleChange} />
-              <label htmlFor="user-enabled" className="text-primary">
-                May sign in
-              </label>
+            <div>
+              <div className="flex items-center gap-3 text-[13px]">
+                <Switch id="user-enabled" aria-describedby="user-enabled-hint" checked={f.state.value} onCheckedChange={f.handleChange} />
+                <label htmlFor="user-enabled" className="text-primary">
+                  May sign in
+                </label>
+              </div>
+              <p id="user-enabled-hint" className="mt-1.5 text-meta font-normal text-muted">
+                Turning this off signs the user out everywhere and revokes their API tokens.
+              </p>
             </div>
           )}
         </form.Field>

@@ -44,6 +44,8 @@ type Agent struct {
 	Running    int             `json:"running" doc:"Runs it has now"`
 	CreatedAt  time.Time       `json:"created_at"`
 	UpdatedAt  time.Time       `json:"updated_at"`
+	// tokenDigest is the stored digest of the token the agent signed in with.
+	tokenDigest string
 }
 
 // VersionOf is what an agent's version covers: what a person changes, not
@@ -265,7 +267,9 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Agent, error)
 	if err != nil || !s.st.Keys.VerifyMAC(store.KeyAPIToken, []byte(token), want) {
 		return Agent{}, ErrUnknownToken
 	}
-	return s.Get(ctx, id)
+	a, err := s.Get(ctx, id)
+	a.tokenDigest = digest
+	return a, err
 }
 
 // Seen records that an agent synced, with what it says about its host.
@@ -289,7 +293,15 @@ func (s *Service) Seen(ctx context.Context, id string, host json.RawMessage, ver
 	})
 }
 
+// Refresh reads a signed-in agent again. It stays signed in with the token it
+// came with.
+func (s *Service) Refresh(ctx context.Context, a Agent) (Agent, error) {
+	now, err := s.Get(ctx, a.ID)
+	now.tokenDigest = a.tokenDigest
+	return now, err
+}
+
 // Scheduling is the agent as the run scheduler needs it.
 func (a Agent) Scheduling() runs.Agent {
-	return runs.Agent{ID: a.ID, Name: a.Name, Labels: a.Labels, MaxRuns: a.MaxRuns, Accepting: a.Enabled && !a.Draining}
+	return runs.Agent{ID: a.ID, Name: a.Name, Labels: a.Labels, MaxRuns: a.MaxRuns, TokenDigest: a.tokenDigest}
 }

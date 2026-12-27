@@ -1,6 +1,7 @@
 package triggers
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -8,6 +9,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -120,7 +122,7 @@ const MaxWebhookBody = 1 << 20
 func (s *Service) Webhook() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
-		tr, sealed, err := s.webhook(ctx, r.PathValue("id"))
+		tr, _, err := s.webhook(ctx, r.PathValue("id"))
 		if err != nil {
 			// Unknown and wrong kinds look the same.
 			_ = apperr.WriteProblem(w, r, apperr.New(apperr.CodeNotFound, "no such webhook"))
@@ -131,14 +133,19 @@ func (s *Service) Webhook() http.Handler {
 			_ = apperr.WriteProblem(w, r, apperr.New(apperr.CodeTooLarge, "the body is larger than 1 MiB"))
 			return
 		}
+		// The trigger and its secret count as they are now that the body is in.
+		tr, sealed, err := s.webhook(ctx, tr.ID)
+		if err != nil {
+			_ = apperr.WriteProblem(w, r, apperr.New(apperr.CodeNotFound, "no such webhook"))
+			return
+		}
 		secret, err := s.open(tr.ID, sealed)
 		if err != nil || !authentic(r, body, secret) {
-			w.Header().Set("WWW-Authenticate", `Bearer realm="foreman-webhook"`)
-			_ = apperr.WriteProblem(w, r, apperr.New(apperr.CodeUnauthenticated, "send the webhook's secret as a bearer token, or sign the body with it"))
+			refuseCall(w, r, errSecretReplaced)
 			return
 		}
 		if !tr.Enabled {
-			_ = apperr.WriteProblem(w, r, apperr.New(apperr.CodeConflict, "the webhook is disabled"))
+			refuseCall(w, r, errDisabled)
 			return
 		}
 		var payload any
@@ -164,7 +171,12 @@ func (s *Service) Webhook() http.Handler {
 			ExternalID: deliveryID(r, tr.Webhook),
 			Data:       map[string]any{"payload": payload, "headers": headers, "query": query, "trigger": map[string]any{"name": tr.Name}},
 			Payload:    body,
+			admit:      admitCall(tr.ID, sealed),
 		})
+		if errors.Is(err, errGone) || errors.Is(err, errSecretReplaced) || errors.Is(err, errDisabled) {
+			refuseCall(w, r, err)
+			return
+		}
 		if err != nil {
 			s.log.Error("triggers: webhook", "trigger", tr.ID, "error", err)
 			_ = apperr.WriteProblem(w, r, apperr.New(apperr.CodeUnavailable, "Foreman could not take the delivery; try again"))
@@ -181,6 +193,50 @@ func (s *Service) Webhook() http.Handler {
 		w.WriteHeader(status)
 		_ = json.NewEncoder(w).Encode(out)
 	})
+}
+
+// Why a webhook call is not taken. They are not API errors, so that Fire does
+// not keep the call as a rejected delivery.
+var (
+	errGone           = errors.New("no such webhook")
+	errSecretReplaced = errors.New("not the webhook's secret")
+	errDisabled       = errors.New("the webhook is disabled")
+)
+
+// refuseCall answers a webhook call that is not taken.
+func refuseCall(w http.ResponseWriter, r *http.Request, why error) {
+	var answer error
+	switch {
+	case errors.Is(why, errSecretReplaced):
+		w.Header().Set("WWW-Authenticate", `Bearer realm="foreman-webhook"`)
+		answer = apperr.New(apperr.CodeUnauthenticated, "send the webhook's secret as a bearer token, or sign the body with it")
+	case errors.Is(why, errDisabled):
+		answer = apperr.New(apperr.CodeConflict, "the webhook is disabled")
+	default:
+		answer = apperr.New(apperr.CodeNotFound, "no such webhook")
+	}
+	_ = apperr.WriteProblem(w, r, answer)
+}
+
+// admitCall checks, where a call is stored, that the webhook is still enabled
+// and has the secret the caller proved to know.
+func admitCall(id string, sealed []byte) func(context.Context, *sqlitedb.Tx) error {
+	return func(ctx context.Context, tx *sqlitedb.Tx) error {
+		var now []byte
+		var enabled bool
+		err := tx.QueryRowContext(ctx, `SELECT secret, enabled FROM triggers WHERE id = ?`, id).Scan(&now, &enabled)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			return errGone
+		case err != nil:
+			return err
+		case !bytes.Equal(now, sealed):
+			return errSecretReplaced
+		case !enabled:
+			return errDisabled
+		}
+		return nil
+	}
 }
 
 func (s *Service) webhook(ctx context.Context, id string) (Trigger, []byte, error) {

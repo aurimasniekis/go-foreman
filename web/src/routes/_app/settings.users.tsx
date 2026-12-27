@@ -106,7 +106,7 @@ function Users() {
           onOpenChange={close}
           tone="danger"
           title={`Disable ${open.user.username}?`}
-          description="All sessions end now, and the user cannot sign in until you enable the account again."
+          description="All sessions and API tokens end now, and the user cannot sign in until you enable the account again. The tokens stay revoked."
           confirmLabel="Disable"
           onConfirm={() => setDisabled.mutateAsync({ user: open.user, disabled: true })}
         />
@@ -117,7 +117,7 @@ function Users() {
           onOpenChange={close}
           tone="danger"
           title={`Turn off two-factor for ${open.user.username}?`}
-          description="For someone who lost their authenticator and recovery codes. Until they set it up again, the password alone signs them in."
+          description="For someone who lost their authenticator and recovery codes. They are signed out everywhere, their API tokens are revoked, and until they set it up again, the password alone signs them in."
           confirmLabel="Turn off"
           onConfirm={() => reset.mutateAsync(open.user)}
         />

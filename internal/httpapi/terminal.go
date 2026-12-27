@@ -39,7 +39,7 @@ type TerminalStart struct {
 // TerminalStream serves GET /runs/{run}/terminal/stream: the end of an
 // attempt's screen, then its new output as it arrives, as server-sent
 // events "start", "records" (a batch) and "end".
-func TerminalStream(svc *runs.Service, guard func(*http.Request) sse.Guard, log *slog.Logger) http.Handler {
+func TerminalStream(svc *runs.Service, log *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
 		attempt, _ := strconv.ParseInt(r.URL.Query().Get("attempt"), 10, 64)
@@ -65,10 +65,6 @@ func TerminalStream(svc *runs.Service, guard func(*http.Request) sse.Guard, log 
 		}
 		ctx, stop := context.WithCancel(ctx)
 		defer stop()
-		go func() {
-			_ = guard(r).Run(ctx, sw)
-			stop()
-		}()
 		go func() { _ = sw.Heartbeat(ctx, 15*time.Second) }()
 		cols, rows := tail.Cols, tail.Rows
 		for _, rec := range tail.Records {

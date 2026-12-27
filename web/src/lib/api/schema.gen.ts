@@ -1228,7 +1228,7 @@ export interface paths {
         get: operations["get-user"];
         /**
          * Update a user
-         * @description A new password or disabling the account ends its sessions.
+         * @description A new password or disabling the account ends its sessions and revokes its API tokens. Enabling a disabled account revokes its API tokens too.
          *
          *     Requires `users:manage`.
          */
@@ -1255,7 +1255,9 @@ export interface paths {
         put?: never;
         /**
          * Turn a user's second factor off
-         * @description Requires `users:manage`.
+         * @description Also ends the account's sessions and revokes its API tokens.
+         *
+         *     Requires `users:manage`.
          */
         post: operations["reset-user-two-factor"];
         delete?: never;

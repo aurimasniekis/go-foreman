@@ -188,7 +188,8 @@ func deref(s *string) string {
 }
 
 func (h *triggerHandler) Create(ctx context.Context, req *link.CreateRequest) (*link.CreateResponse, error) {
-	if err := h.allow(ctx, identity.TasksWrite); err != nil {
+	ctx, err := h.allow(ctx, identity.TasksWrite)
+	if err != nil {
 		return nil, err
 	}
 	var cfg triggerState
@@ -207,7 +208,8 @@ func (h *triggerHandler) Create(ctx context.Context, req *link.CreateRequest) (*
 }
 
 func (h *triggerHandler) Read(ctx context.Context, req *link.ReadRequest) (*link.ReadResponse, error) {
-	if err := h.allow(ctx, identity.TasksRead); err != nil {
+	ctx, err := h.allow(ctx, identity.TasksRead)
+	if err != nil {
 		return nil, err
 	}
 	var prior triggerState
@@ -222,7 +224,8 @@ func (h *triggerHandler) Read(ctx context.Context, req *link.ReadRequest) (*link
 }
 
 func (h *triggerHandler) Update(ctx context.Context, req *link.UpdateRequest) (*link.UpdateResponse, error) {
-	if err := h.allow(ctx, identity.TasksWrite); err != nil {
+	ctx, err := h.allow(ctx, identity.TasksWrite)
+	if err != nil {
 		return nil, err
 	}
 	var cfg, prior triggerState
@@ -259,7 +262,8 @@ func deref64(v *int64) int64 {
 }
 
 func (h *triggerHandler) Delete(ctx context.Context, req *link.DeleteRequest) error {
-	if err := h.allow(ctx, identity.TasksWrite); err != nil {
+	ctx, err := h.allow(ctx, identity.TasksWrite)
+	if err != nil {
 		return err
 	}
 	id, _ := req.Prior.String("id")
@@ -267,7 +271,8 @@ func (h *triggerHandler) Delete(ctx context.Context, req *link.DeleteRequest) er
 }
 
 func (h *triggerHandler) Import(ctx context.Context, req *link.ImportRequest) (*link.ImportResponse, error) {
-	if err := h.allow(ctx, identity.TasksRead); err != nil {
+	ctx, err := h.allow(ctx, identity.TasksRead)
+	if err != nil {
 		return nil, err
 	}
 	t, err := h.s.Triggers.Get(ctx, req.ID)

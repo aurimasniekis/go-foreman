@@ -17,6 +17,7 @@ import (
 	"github.com/aurimasniekis/go-x/sqlitedb"
 
 	"github.com/aurimasniekis/go-foreman/internal/event"
+	"github.com/aurimasniekis/go-foreman/internal/store"
 )
 
 const (
@@ -109,14 +110,15 @@ func (s *Service) appendEvents(ctx context.Context, runID string, attempt int, d
 	return last, nil
 }
 
-// appendServer records an event of the server itself. Failing to write it is
-// logged: the run's state in the database stays the authority.
+// appendServer records an event of the server itself, about a change that is
+// already stored. Failing to write it is logged: the run's state in the
+// database stays the authority.
 func (s *Service) appendServer(ctx context.Context, runID string, payload any) {
 	typ := event.TypeLog
 	if _, ok := payload.(event.RunState); ok {
 		typ = event.TypeRunState
 	}
-	if _, err := s.appendEvents(context.WithoutCancel(ctx), runID, 0, []event.Draft{{Type: typ, Source: event.SourceServer, Payload: payload}}); err != nil {
+	if _, err := s.appendEvents(store.FollowUp(context.WithoutCancel(ctx)), runID, 0, []event.Draft{{Type: typ, Source: event.SourceServer, Payload: payload}}); err != nil {
 		s.log.Error("record a run event", "run", runID, "error", err)
 	}
 }

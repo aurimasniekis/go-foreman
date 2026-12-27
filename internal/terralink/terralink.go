@@ -131,11 +131,14 @@ type resource interface {
 
 type handlers struct{ s Services }
 
-func (h *handlers) allow(ctx context.Context, perm rbac.Permission) error {
+// allow checks the caller's permission and returns the context to go on with:
+// what is stored under it is stored only while the caller holds perm.
+func (h *handlers) allow(ctx context.Context, perm rbac.Permission) (context.Context, error) {
+	check := allow
 	if h.s.Allow != nil {
-		return h.s.Allow(ctx, perm)
+		check = h.s.Allow
 	}
-	return allow(ctx, perm)
+	return store.Require(ctx, perm), check(ctx, perm)
 }
 
 // allow checks the permission of the signed-in principal.

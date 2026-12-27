@@ -29,9 +29,8 @@ type Agent struct {
 	ID, Name string
 	Labels   map[string]string
 	MaxRuns  int
-	// Accepting is false for a disabled or draining agent: it keeps what it
-	// has but gets nothing new.
-	Accepting bool
+	// TokenDigest is the stored digest of the token the agent signed in with.
+	TokenDigest string
 }
 
 // Credentials chooses and opens provider credentials for attempts.
@@ -84,6 +83,16 @@ func (s *Service) Sync(ctx context.Context, a Agent, reports []Report, creds Cre
 	var out []Assignment
 	var assigned []string
 	err := s.st.Tx(ctx, "run.sync", func(tx *sqlitedb.Tx) error {
+		// The agent is read here: a sync may have waited since it signed in.
+		var digest string
+		var enabled, draining bool
+		err := tx.QueryRowContext(ctx, `SELECT token_id, enabled, draining FROM agents WHERE id = ?`, a.ID).Scan(&digest, &enabled, &draining)
+		if errors.Is(err, sql.ErrNoRows) || err == nil && digest != a.TokenDigest {
+			return apperr.New(apperr.CodeUnauthenticated, "this agent token is not valid")
+		}
+		if err != nil {
+			return err
+		}
 		now := tx.NowMillis()
 		lease := now + s.Lease.Milliseconds()
 		for _, r := range reports {
@@ -91,8 +100,8 @@ func (s *Service) Sync(ctx context.Context, a Agent, reports []Report, creds Cre
 				return err
 			}
 		}
-		if a.Accepting {
-			var err error
+		// A disabled or draining agent keeps what it has but gets nothing new.
+		if enabled && !draining {
 			if assigned, err = s.claim(ctx, tx, a, creds, lease); err != nil {
 				return err
 			}
@@ -345,7 +354,6 @@ func (s *Service) peers(ctx context.Context, tx *sqlitedb.Tx, self string, now i
 		if err := r.Scan(&p.ID, &p.Name, &labels, &p.MaxRuns, &p.running); err != nil {
 			return p, err
 		}
-		p.Accepting = true
 		return p, json.Unmarshal([]byte(labels), &p.Labels)
 	})
 }
