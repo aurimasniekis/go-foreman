@@ -26,8 +26,9 @@ var visibility = map[string]rbac.Permission{
 }
 
 // MaySee reports whether the caller may learn that a resource of this kind
-// changed. An unknown kind is visible to nobody.
-func MaySee(ctx context.Context, kind string) bool {
+// changed: both the request and the stored permissions of the account must
+// allow it. An unknown kind is visible to nobody.
+func MaySee(ctx context.Context, stored []rbac.Permission, kind string) bool {
 	perm, ok := visibility[kind]
-	return ok && Can(perm).Check(ctx) == nil
+	return ok && Can(perm).Check(ctx) == nil && rbac.Covers(stored, []rbac.Permission{perm})
 }

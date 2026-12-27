@@ -16,6 +16,8 @@ import (
 	"github.com/aurimasniekis/go-x/auth/webapi"
 	"github.com/aurimasniekis/go-x/humakit"
 	"github.com/aurimasniekis/go-x/mcpserver"
+
+	"github.com/aurimasniekis/go-foreman/internal/store"
 )
 
 // Prefix is the path of the API.
@@ -68,7 +70,8 @@ type Operations struct {
 }
 
 // Add declares an operation. A handler returns apperr errors; any other error
-// becomes an opaque 500.
+// becomes an opaque 500. What the handler stores is stored only while the
+// caller holds the rule's permission; an operation without one stores nothing.
 func Add[I, O any](ops *Operations, op huma.Operation, rule Rule, h func(context.Context, *I) (*O, error)) {
 	if _, dup := ops.rules[op.OperationID]; dup || op.OperationID == "" {
 		panic(fmt.Sprintf("httpapi: operation ID %q is empty or used twice", op.OperationID))
@@ -99,6 +102,9 @@ func Add[I, O any](ops *Operations, op huma.Operation, rule Rule, h func(context
 	}
 	ops.register = append(ops.register, func(api huma.API) {
 		huma.Register(api, op, func(ctx context.Context, in *I) (*O, error) {
+			if rule.perm != (rbac.Permission{}) {
+				ctx = store.Require(ctx, rule.perm)
+			}
 			out, err := h(ctx, in)
 			if err != nil {
 				return nil, humakit.Problem(err)

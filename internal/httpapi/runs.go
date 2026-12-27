@@ -119,7 +119,7 @@ func AddRuns(ops *Operations, svc *runs.Service) {
 // RunStream follows a run's events as Server-Sent Events, from the one after
 // ?after= or Last-Event-ID, and ends with an "end" event once the run has
 // finished and every event was sent.
-func RunStream(svc *runs.Service, guard func(*http.Request) sse.Guard, log *slog.Logger) http.Handler {
+func RunStream(svc *runs.Service, log *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("run")
 		after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
@@ -140,10 +140,6 @@ func RunStream(svc *runs.Service, guard func(*http.Request) sse.Guard, log *slog
 		}
 		ctx, stop := context.WithCancel(ctx)
 		defer stop()
-		go func() {
-			_ = guard(r).Run(ctx, sw)
-			stop()
-		}()
 		go func() { _ = sw.Heartbeat(ctx, 15*time.Second) }()
 		for {
 			page, err := svc.Events(ctx, id, after, 500)

@@ -32,7 +32,6 @@ import (
 	"github.com/aurimasniekis/go-x/keyring"
 	"github.com/aurimasniekis/go-x/metrics"
 	"github.com/aurimasniekis/go-x/ratelimit"
-	"github.com/aurimasniekis/go-x/sse"
 
 	"github.com/aurimasniekis/go-foreman/internal/agentapi"
 	"github.com/aurimasniekis/go-foreman/internal/agents"
@@ -88,6 +87,9 @@ type App struct {
 	metrics  *metrics.Metrics
 	handler  http.Handler
 	listener net.Listener
+	// streamRecheck is how often an open stream checks its session or token;
+	// zero: the sign-in module's default.
+	streamRecheck time.Duration
 }
 
 // Options tune New for tests.
@@ -171,6 +173,7 @@ func (a *App) wire(ctx context.Context, o Options) error {
 	if err != nil {
 		return err
 	}
+	a.Store.Permissions = identity.StoredPermissions
 	users := identity.NewStore(a.Store)
 	engine, err := rbac.New(ctx, identity.Policy(), users, rbac.WithLogger(a.log))
 	if err != nil {
@@ -284,12 +287,13 @@ func (a *App) routes(info buildinfo.Info) error {
 
 	api := http.NewServeMux()
 	a.API = ops.Mount(api, info.Version)
-	api.Handle("GET "+httpapi.Prefix+"/changes", httpapi.SignedIn().Guard(drained(changefeed.Handler(a.Store.Read(), a.Store.Changes,
-		changefeed.WithFilter(func(ctx context.Context, c changefeed.Change) bool { return httpapi.MaySee(ctx, c.Type) }),
-		changefeed.WithGuard(a.streamGuard)))))
+	api.Handle("GET "+httpapi.Prefix+"/changes", httpapi.SignedIn().Guard(a.liveStream(changefeed.Handler(a.Store.Read(), a.Store.Changes,
+		changefeed.WithFilter(func(ctx context.Context, c changefeed.Change) bool {
+			return httpapi.MaySee(ctx, storedPermissions(ctx), c.Type)
+		})))))
 
-	api.Handle("GET "+httpapi.Prefix+"/runs/{run}/stream", httpapi.Can(identity.RunsRead).Guard(drained(httpapi.RunStream(a.Runs, a.streamGuard, a.log))))
-	api.Handle("GET "+httpapi.Prefix+"/runs/{run}/terminal/stream", httpapi.Can(identity.RunsSensitive).Guard(drained(httpapi.TerminalStream(a.Runs, a.streamGuard, a.log))))
+	api.Handle("GET "+httpapi.Prefix+"/runs/{run}/stream", httpapi.Can(identity.RunsRead).Guard(a.liveStream(httpapi.RunStream(a.Runs, a.log), identity.RunsRead)))
+	api.Handle("GET "+httpapi.Prefix+"/runs/{run}/terminal/stream", httpapi.Can(identity.RunsSensitive).Guard(a.liveStream(httpapi.TerminalStream(a.Runs, a.log), identity.RunsSensitive)))
 	api.Handle("GET "+httpapi.Prefix+"/runs/{run}/terminal.cast", httpapi.Can(identity.RunsSensitive).Guard(httpapi.TerminalCast(a.Runs)))
 	api.Handle("GET "+httpapi.Prefix+"/runs/{run}/artifacts/{artifact}/content", httpapi.SignedIn().Guard(httpapi.ArtifactContent(a.Runs)))
 	api.Handle("GET "+httpapi.Prefix+"/tasks/{task}/state/{kind}/versions/{version}/files/{path...}", httpapi.Can(identity.RunsSensitive).Guard(httpapi.StateFileContent(a.Runs)))
@@ -412,28 +416,6 @@ func (a *App) auditMeta(next http.Handler) http.Handler {
 			RequestID: httpmw.RequestIDFrom(r.Context()), IP: httpmw.ClientIPFrom(r.Context()), UserAgent: r.UserAgent(), Via: "http",
 		})))
 	})
-}
-
-// streamGuard ends a stream when its session does.
-func (a *App) streamGuard(r *http.Request) sse.Guard {
-	s, ok := session.FromContext(r.Context())
-	if !ok { // an API token: checked again when the client reconnects
-		return sse.Guard{}
-	}
-	w := a.sessions.Watch(s)
-	context.AfterFunc(r.Context(), w.Close)
-	return sse.Guard{Signal: w.C, Every: time.Minute, Check: func(ctx context.Context) error {
-		list, err := a.sessions.List(ctx, s.UserID)
-		if err != nil {
-			return err
-		}
-		for _, cur := range list {
-			if cur.ID == s.ID {
-				return nil
-			}
-		}
-		return sse.ErrUnauthenticated
-	}}
 }
 
 // Handler is the whole HTTP application.

@@ -243,8 +243,8 @@ func (s *Server) sync(w http.ResponseWriter, r *http.Request) {
 		case <-httpserver.Draining(ctx):
 			wake = nil // shutting down: answer now
 		}
-		// The agent may have been disabled or drained meanwhile.
-		if a, err = s.Agents.Get(ctx, a.ID); err != nil {
+		// Its name, labels or limit may have changed meanwhile.
+		if a, err = s.Agents.Refresh(ctx, a); err != nil {
 			s.fail(w, r, "read the agent", err)
 			return
 		}

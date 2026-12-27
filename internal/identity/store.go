@@ -25,6 +25,9 @@ type Store struct {
 	db *store.Store
 	// JITRole is the role of accounts created by a first SSO sign-in.
 	JITRole rbac.Role
+	// roles is the engine that loads its grants from this store, set by
+	// NewUsers. It is reloaded when the store gives a new account its role.
+	roles *rbac.Engine
 }
 
 // NewStore returns the user store kept in db.
@@ -38,8 +41,12 @@ var (
 const signInColumns = `id, username, display_name, password_hash, totp_secret, totp_enabled, totp_last_step`
 
 func (st *Store) signIn(ctx context.Context, where string, args ...any) (webapi.User, error) {
+	return signInUser(ctx, st.db.Read(), where, args...)
+}
+
+func signInUser(ctx context.Context, q store.RowReader, where string, args ...any) (webapi.User, error) {
 	var u webapi.User
-	err := st.db.Read().QueryRowContext(ctx, `SELECT `+signInColumns+` FROM users WHERE disabled = 0 AND `+where, args...).
+	err := q.QueryRowContext(ctx, `SELECT `+signInColumns+` FROM users WHERE disabled = 0 AND `+where, args...).
 		Scan(&u.ID, &u.Username, &u.DisplayName, &u.PasswordHash, &u.TOTPSecret, &u.TOTPEnabled, &u.TOTPLastStep)
 	if errors.Is(err, sql.ErrNoRows) {
 		return webapi.User{}, fmt.Errorf("%w: user", webapi.ErrNotFound)
@@ -63,10 +70,35 @@ func (st *Store) UserByIdentity(ctx context.Context, issuer, subject string) (we
 	return st.signIn(ctx, "id = (SELECT user_id FROM user_identities WHERE issuer = ? AND subject = ?)", issuer, subject)
 }
 
+// changeAccount runs one write of the account userID in a transaction. Every
+// write of webapi.UserStore and webapi.IdentityLinker goes through it. A change
+// that a signed-in user asks for is stored only while their session is live and
+// the account is as their request relied on, which the transaction confirms
+// before it compares or writes anything.
+//
+// It is the database's own transaction, not store.Store.Tx: an own account needs
+// no permission, and a sign-in has no signed-in caller yet.
+func (st *Store) changeAccount(ctx context.Context, name, userID string, write func(*sqlitedb.Tx) error) error {
+	return st.db.DB.Tx(ctx, name, func(tx *sqlitedb.Tx) error {
+		if check, ok := webapi.ChangeCheckFrom(ctx); ok {
+			// A missing or disabled account is the zero User.
+			now, err := signInUser(ctx, tx, "id = ?", userID)
+			if err != nil && !errors.Is(err, webapi.ErrNotFound) {
+				return err
+			}
+			if err := check(ctx, tx, now); err != nil {
+				return err
+			}
+		}
+		return write(tx)
+	})
+}
+
 // CreateFederated implements webapi.UserStore.
 func (st *Store) CreateFederated(ctx context.Context, c oidc.Claims) (webapi.User, error) {
 	var id string
-	err := st.db.Tx(ctx, "user.create_federated", func(tx *sqlitedb.Tx) error {
+	// The account does not exist yet, so there is none to name.
+	err := st.changeAccount(ctx, "user.create_federated", "", func(tx *sqlitedb.Tx) error {
 		err := tx.QueryRowContext(ctx, `SELECT user_id FROM user_identities WHERE issuer = ? AND subject = ?`, c.Issuer, c.Subject).Scan(&id)
 		if !errors.Is(err, sql.ErrNoRows) {
 			return err // nil: another first sign-in linked it already
@@ -91,12 +123,18 @@ func (st *Store) CreateFederated(ctx context.Context, c oidc.Claims) (webapi.Use
 	if err != nil {
 		return webapi.User{}, err
 	}
+	// The role is stored, so it is put in force whatever becomes of the request.
+	if st.roles != nil {
+		if err := st.roles.Reload(context.WithoutCancel(ctx)); err != nil {
+			return webapi.User{}, err
+		}
+	}
 	return st.UserByID(ctx, id)
 }
 
-func (st *Store) swap(ctx context.Context, name, query string, args ...any) (bool, error) {
+func (st *Store) swap(ctx context.Context, name, userID, query string, args ...any) (bool, error) {
 	var ok bool
-	err := st.db.Tx(ctx, name, func(tx *sqlitedb.Tx) (err error) {
+	err := st.changeAccount(ctx, name, userID, func(tx *sqlitedb.Tx) (err error) {
 		ok, err = store.Changed(ctx, tx, query, args...)
 		return err
 	})
@@ -105,12 +143,12 @@ func (st *Store) swap(ctx context.Context, name, query string, args ...any) (boo
 
 // ReplacePasswordHash implements webapi.UserStore.
 func (st *Store) ReplacePasswordHash(ctx context.Context, userID, oldHash, newHash string) (bool, error) {
-	return st.swap(ctx, "user.password", `UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?`, newHash, userID, oldHash)
+	return st.swap(ctx, "user.password", userID, `UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?`, newHash, userID, oldHash)
 }
 
 // AdvanceTOTPStep implements webapi.UserStore.
 func (st *Store) AdvanceTOTPStep(ctx context.Context, userID string, prev, next int64) (bool, error) {
-	return st.swap(ctx, "totp.advance", `UPDATE users SET totp_last_step = ? WHERE id = ? AND totp_last_step = ?`, next, userID, prev)
+	return st.swap(ctx, "totp.advance", userID, `UPDATE users SET totp_last_step = ? WHERE id = ? AND totp_last_step = ?`, next, userID, prev)
 }
 
 // UseRecoveryCode implements webapi.UserStore.
@@ -119,13 +157,13 @@ func (st *Store) UseRecoveryCode(ctx context.Context, userID, codeID string, dig
 	if err != nil {
 		return false, nil //nolint:nilerr // not an ID of ours, so not a usable code
 	}
-	return st.swap(ctx, "recovery.use", `UPDATE user_recovery_codes SET used_at = ?
+	return st.swap(ctx, "recovery.use", userID, `UPDATE user_recovery_codes SET used_at = ?
 		WHERE id = ? AND user_id = ? AND digest = ? AND used_at = 0`, time.Now().UnixMilli(), id, userID, digest)
 }
 
 // BeginTOTP implements webapi.UserStore.
 func (st *Store) BeginTOTP(ctx context.Context, userID string, secret []byte) error {
-	ok, err := st.swap(ctx, "totp.begin", `UPDATE users SET totp_secret = ?, totp_last_step = 0 WHERE id = ? AND totp_enabled = 0`, secret, userID)
+	ok, err := st.swap(ctx, "totp.begin", userID, `UPDATE users SET totp_secret = ?, totp_last_step = 0 WHERE id = ? AND totp_enabled = 0`, secret, userID)
 	if err != nil || ok {
 		return err
 	}
@@ -139,7 +177,7 @@ func (st *Store) BeginTOTP(ctx context.Context, userID string, secret []byte) er
 // EnableTOTP implements webapi.UserStore.
 func (st *Store) EnableTOTP(ctx context.Context, userID string, secret []byte, step int64, recovery [][]byte) (bool, error) {
 	var enabled bool
-	err := st.db.Tx(ctx, "totp.enable", func(tx *sqlitedb.Tx) error {
+	err := st.changeAccount(ctx, "totp.enable", userID, func(tx *sqlitedb.Tx) error {
 		ok, err := store.Changed(ctx, tx, `UPDATE users SET totp_enabled = 1, totp_last_step = ?
 			WHERE id = ? AND totp_enabled = 0 AND totp_secret = ?`, step, userID, secret)
 		if enabled = ok; err != nil || !ok {
@@ -152,12 +190,14 @@ func (st *Store) EnableTOTP(ctx context.Context, userID string, secret []byte, s
 
 // DisableTOTP implements webapi.UserStore.
 func (st *Store) DisableTOTP(ctx context.Context, userID string) error {
-	return st.db.Tx(ctx, "totp.disable", func(tx *sqlitedb.Tx) error {
-		if _, err := tx.ExecContext(ctx, `UPDATE users SET totp_enabled = 0, totp_secret = NULL, totp_last_step = 0 WHERE id = ?`, userID); err != nil {
-			return err
-		}
-		return replaceCodes(ctx, tx, userID, nil)
-	})
+	return st.changeAccount(ctx, "totp.disable", userID, func(tx *sqlitedb.Tx) error { return disableTOTP(ctx, tx, userID) })
+}
+
+func disableTOTP(ctx context.Context, tx *sqlitedb.Tx, userID string) error {
+	if _, err := tx.ExecContext(ctx, `UPDATE users SET totp_enabled = 0, totp_secret = NULL, totp_last_step = 0 WHERE id = ?`, userID); err != nil {
+		return err
+	}
+	return replaceCodes(ctx, tx, userID, nil)
 }
 
 // UnusedRecoveryCodes implements webapi.UserStore.
@@ -171,7 +211,7 @@ func (st *Store) UnusedRecoveryCodes(ctx context.Context, userID string) ([]weba
 
 // ReplaceRecoveryCodes implements webapi.UserStore.
 func (st *Store) ReplaceRecoveryCodes(ctx context.Context, userID string, digests [][]byte) error {
-	return st.db.Tx(ctx, "recovery.replace", func(tx *sqlitedb.Tx) error { return replaceCodes(ctx, tx, userID, digests) })
+	return st.changeAccount(ctx, "recovery.replace", userID, func(tx *sqlitedb.Tx) error { return replaceCodes(ctx, tx, userID, digests) })
 }
 
 func replaceCodes(ctx context.Context, tx *sqlitedb.Tx, userID string, digests [][]byte) error {
@@ -200,7 +240,7 @@ func (st *Store) LoadGrants(ctx context.Context) ([]rbac.Grant, error) {
 
 // LinkIdentity implements webapi.IdentityLinker.
 func (st *Store) LinkIdentity(ctx context.Context, userID, issuer, subject string) error {
-	return st.db.Tx(ctx, "user.link_identity", func(tx *sqlitedb.Tx) error {
+	return st.changeAccount(ctx, "user.link_identity", userID, func(tx *sqlitedb.Tx) error {
 		var exists int
 		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM users WHERE id = ?`, userID).Scan(&exists); err != nil {
 			return err
@@ -228,7 +268,7 @@ func (st *Store) LinkIdentity(ctx context.Context, userID, issuer, subject strin
 // transaction at a time, so the count and the removal cannot interleave with
 // another unlink.
 func (st *Store) UnlinkIdentity(ctx context.Context, userID, issuer, subject string) error {
-	return st.db.Tx(ctx, "user.unlink_identity", func(tx *sqlitedb.Tx) error {
+	return st.changeAccount(ctx, "user.unlink_identity", userID, func(tx *sqlitedb.Tx) error {
 		var held int
 		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM user_identities WHERE issuer = ? AND subject = ? AND user_id = ?`,
 			issuer, subject, userID).Scan(&held); err != nil || held == 0 {

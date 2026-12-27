@@ -37,7 +37,10 @@ foreman-agent run
 | `-log.level`, `-log.format` | `FOREMAN_LOG_LEVEL`, `FOREMAN_LOG_FORMAT` | |
 
 In a container, use the `foreman-agent` image with the Docker socket mounted, as `deploy/compose.yaml` does. **Rotate
-token** on the agent's menu makes a new token and ends the old one at once.
+token** on the agent's menu makes a new token and ends the old one at once, also for a sync that is waiting for work.
+
+To keep an agent's runs when you rotate its token, stop the agent, rotate, and start it with the new token within about
+a minute. A running agent whose token is refused stops, and may remove a run's container first.
 
 > **One name per Docker engine.** When it starts, an agent removes containers with its own name's mark that its server
 > does not know. Two agents with the same `-name` on one engine, for example two installations, remove each other's

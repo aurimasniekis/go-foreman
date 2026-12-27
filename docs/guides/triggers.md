@@ -60,6 +60,9 @@ curl -X POST https://foreman.example.com/hooks/trg_01J… -H "X-Hub-Signature-25
 `X-Foreman-Signature` takes the same `sha256=<hex>` value. The body is optional, at most 1 MiB, and must be JSON when
 present.
 
+The secret, and whether the trigger is enabled, are checked again when the call is stored: a call still under way when
+you rotate the secret or disable the trigger is refused with `401` or `409`.
+
 | Answer | When | Body |
 |---|---|---|
 | `202 Accepted` | A run was started (or queued) | `{"delivery": "dlv_…", "status": "started", "run": "parse-feed/12"}` |

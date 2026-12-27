@@ -6,6 +6,35 @@ workflow copies it into the release notes.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-27
+
+### Upgrading
+
+- No database migration and no new configuration.
+- Scripts, Terraform and MCP clients need a new API token after an administrator disables the account, sets its
+  password or resets its two-factor authentication.
+
+### Changed
+
+- Disabling or enabling an account, setting its password or resetting its two-factor authentication revokes the
+  account's API tokens for good, and the audit entry says how many. Changing your own password under **Settings →
+  Authentication**, or an account's name or roles, keeps them.
+- A two-factor reset signs the user out everywhere, also an administrator who resets their own.
+- A change is stored only while its caller may make it, through the API, the admin MCP server and Terraform alike. If
+  access ends or a permission is lost while the request is under way, the answer is `401` or `403`, nothing is stored and
+  the audit log has a `denied` entry whose action is the name of the change, without a target.
+- A change to your own password, two-factor authentication or single sign-on identities is stored only while the
+  session that asks for it is live.
+- Live views (the change feed, a run's events and its terminal) end when access ends or permissions change, for a
+  revoked API token within 30 seconds. The web app connects again if access remains; other clients have to connect
+  again themselves.
+- A webhook call is stored only while the trigger is enabled and has the secret the caller used. An execution agent's
+  token is checked again when its sync is stored: after you rotate it, the agent needs the new one. To keep its runs, stop
+  the agent, rotate the token and start it with the new one within about a minute.
+- Linking a single sign-on identity to an account with two-factor authentication needs a session that has passed it.
+- Unlinking an identity also ends older single sign-on sessions whose provider is no longer configured.
+- A new or changed role takes effect once it is stored, also when the request ends early.
+
 ## [0.3.1] - 2026-12-27
 
 ### Fixed

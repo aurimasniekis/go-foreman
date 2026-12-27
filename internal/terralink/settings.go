@@ -175,7 +175,8 @@ func (h *settingsHandler) apply(ctx context.Context, cfg settingsState, config i
 }
 
 func (h *settingsHandler) Create(ctx context.Context, req *link.CreateRequest) (*link.CreateResponse, error) {
-	if err := h.allow(ctx, identity.SettingsManage); err != nil {
+	ctx, err := h.allow(ctx, identity.SettingsManage)
+	if err != nil {
 		return nil, err
 	}
 	var cfg settingsState
@@ -190,7 +191,8 @@ func (h *settingsHandler) Create(ctx context.Context, req *link.CreateRequest) (
 }
 
 func (h *settingsHandler) Read(ctx context.Context, req *link.ReadRequest) (*link.ReadResponse, error) {
-	if err := h.allow(ctx, identity.SettingsRead); err != nil {
+	ctx, err := h.allow(ctx, identity.SettingsRead)
+	if err != nil {
 		return nil, err
 	}
 	var prior settingsState
@@ -216,7 +218,8 @@ func (h *settingsHandler) Read(ctx context.Context, req *link.ReadRequest) (*lin
 }
 
 func (h *settingsHandler) Update(ctx context.Context, req *link.UpdateRequest) (*link.UpdateResponse, error) {
-	if err := h.allow(ctx, identity.SettingsManage); err != nil {
+	ctx, err := h.allow(ctx, identity.SettingsManage)
+	if err != nil {
 		return nil, err
 	}
 	var cfg, prior settingsState
@@ -235,7 +238,8 @@ func (h *settingsHandler) Update(ctx context.Context, req *link.UpdateRequest) (
 
 // Delete puts the section's defaults back.
 func (h *settingsHandler) Delete(ctx context.Context, req *link.DeleteRequest) error {
-	if err := h.allow(ctx, identity.SettingsManage); err != nil {
+	ctx, err := h.allow(ctx, identity.SettingsManage)
+	if err != nil {
 		return err
 	}
 	name, _ := req.Prior.String("section")
@@ -247,7 +251,8 @@ func (h *settingsHandler) Delete(ctx context.Context, req *link.DeleteRequest) e
 }
 
 func (h *settingsHandler) Import(ctx context.Context, req *link.ImportRequest) (*link.ImportResponse, error) {
-	if err := h.allow(ctx, identity.SettingsRead); err != nil {
+	ctx, err := h.allow(ctx, identity.SettingsRead)
+	if err != nil {
 		return nil, err
 	}
 	sec, ok := sections[req.ID]

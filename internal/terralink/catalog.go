@@ -91,7 +91,8 @@ func headersOf(cfg interface{ Decode(any) error }) map[string]string {
 }
 
 func (h *mcpHandler) Create(ctx context.Context, req *link.CreateRequest) (*link.CreateResponse, error) {
-	if err := h.allow(ctx, identity.MCPManage); err != nil {
+	ctx, err := h.allow(ctx, identity.MCPManage)
+	if err != nil {
 		return nil, err
 	}
 	var c mcpState
@@ -106,7 +107,8 @@ func (h *mcpHandler) Create(ctx context.Context, req *link.CreateRequest) (*link
 }
 
 func (h *mcpHandler) Read(ctx context.Context, req *link.ReadRequest) (*link.ReadResponse, error) {
-	if err := h.allow(ctx, identity.MCPRead); err != nil {
+	ctx, err := h.allow(ctx, identity.MCPRead)
+	if err != nil {
 		return nil, err
 	}
 	var prior mcpState
@@ -121,7 +123,8 @@ func (h *mcpHandler) Read(ctx context.Context, req *link.ReadRequest) (*link.Rea
 }
 
 func (h *mcpHandler) Update(ctx context.Context, req *link.UpdateRequest) (*link.UpdateResponse, error) {
-	if err := h.allow(ctx, identity.MCPManage); err != nil {
+	ctx, err := h.allow(ctx, identity.MCPManage)
+	if err != nil {
 		return nil, err
 	}
 	var c, prior mcpState
@@ -145,7 +148,8 @@ func (h *mcpHandler) Update(ctx context.Context, req *link.UpdateRequest) (*link
 }
 
 func (h *mcpHandler) Delete(ctx context.Context, req *link.DeleteRequest) error {
-	if err := h.allow(ctx, identity.MCPManage); err != nil {
+	ctx, err := h.allow(ctx, identity.MCPManage)
+	if err != nil {
 		return err
 	}
 	id, _ := req.Prior.String("id")
@@ -153,7 +157,8 @@ func (h *mcpHandler) Delete(ctx context.Context, req *link.DeleteRequest) error 
 }
 
 func (h *mcpHandler) Import(ctx context.Context, req *link.ImportRequest) (*link.ImportResponse, error) {
-	if err := h.allow(ctx, identity.MCPRead); err != nil {
+	ctx, err := h.allow(ctx, identity.MCPRead)
+	if err != nil {
 		return nil, err
 	}
 	s, err := h.s.MCP.Get(ctx, req.ID)
@@ -236,7 +241,8 @@ func credentialInput(c credentialState, secret string) credentials.Input {
 }
 
 func (h *credentialHandler) Create(ctx context.Context, req *link.CreateRequest) (*link.CreateResponse, error) {
-	if err := h.allow(ctx, identity.CredentialsManage); err != nil {
+	ctx, err := h.allow(ctx, identity.CredentialsManage)
+	if err != nil {
 		return nil, err
 	}
 	var c credentialState
@@ -255,7 +261,8 @@ func (h *credentialHandler) Create(ctx context.Context, req *link.CreateRequest)
 }
 
 func (h *credentialHandler) Read(ctx context.Context, req *link.ReadRequest) (*link.ReadResponse, error) {
-	if err := h.allow(ctx, identity.CredentialsRead); err != nil {
+	ctx, err := h.allow(ctx, identity.CredentialsRead)
+	if err != nil {
 		return nil, err
 	}
 	var prior credentialState
@@ -270,7 +277,8 @@ func (h *credentialHandler) Read(ctx context.Context, req *link.ReadRequest) (*l
 }
 
 func (h *credentialHandler) Update(ctx context.Context, req *link.UpdateRequest) (*link.UpdateResponse, error) {
-	if err := h.allow(ctx, identity.CredentialsManage); err != nil {
+	ctx, err := h.allow(ctx, identity.CredentialsManage)
+	if err != nil {
 		return nil, err
 	}
 	var c, prior credentialState
@@ -294,7 +302,8 @@ func (h *credentialHandler) Update(ctx context.Context, req *link.UpdateRequest)
 }
 
 func (h *credentialHandler) Delete(ctx context.Context, req *link.DeleteRequest) error {
-	if err := h.allow(ctx, identity.CredentialsManage); err != nil {
+	ctx, err := h.allow(ctx, identity.CredentialsManage)
+	if err != nil {
 		return err
 	}
 	id, _ := req.Prior.String("id")
@@ -302,7 +311,8 @@ func (h *credentialHandler) Delete(ctx context.Context, req *link.DeleteRequest)
 }
 
 func (h *credentialHandler) Import(ctx context.Context, req *link.ImportRequest) (*link.ImportResponse, error) {
-	if err := h.allow(ctx, identity.CredentialsRead); err != nil {
+	ctx, err := h.allow(ctx, identity.CredentialsRead)
+	if err != nil {
 		return nil, err
 	}
 	c, err := h.s.Credentials.Get(ctx, req.ID)
@@ -396,7 +406,8 @@ func poolInput(c poolState) credentials.PoolInput {
 }
 
 func (h *poolHandler) Create(ctx context.Context, req *link.CreateRequest) (*link.CreateResponse, error) {
-	if err := h.allow(ctx, identity.CredentialsManage); err != nil {
+	ctx, err := h.allow(ctx, identity.CredentialsManage)
+	if err != nil {
 		return nil, err
 	}
 	var c poolState
@@ -411,7 +422,8 @@ func (h *poolHandler) Create(ctx context.Context, req *link.CreateRequest) (*lin
 }
 
 func (h *poolHandler) Read(ctx context.Context, req *link.ReadRequest) (*link.ReadResponse, error) {
-	if err := h.allow(ctx, identity.CredentialsRead); err != nil {
+	ctx, err := h.allow(ctx, identity.CredentialsRead)
+	if err != nil {
 		return nil, err
 	}
 	var prior poolState
@@ -426,7 +438,8 @@ func (h *poolHandler) Read(ctx context.Context, req *link.ReadRequest) (*link.Re
 }
 
 func (h *poolHandler) Update(ctx context.Context, req *link.UpdateRequest) (*link.UpdateResponse, error) {
-	if err := h.allow(ctx, identity.CredentialsManage); err != nil {
+	ctx, err := h.allow(ctx, identity.CredentialsManage)
+	if err != nil {
 		return nil, err
 	}
 	var c, prior poolState
@@ -444,7 +457,8 @@ func (h *poolHandler) Update(ctx context.Context, req *link.UpdateRequest) (*lin
 }
 
 func (h *poolHandler) Delete(ctx context.Context, req *link.DeleteRequest) error {
-	if err := h.allow(ctx, identity.CredentialsManage); err != nil {
+	ctx, err := h.allow(ctx, identity.CredentialsManage)
+	if err != nil {
 		return err
 	}
 	id, _ := req.Prior.String("id")
@@ -452,7 +466,8 @@ func (h *poolHandler) Delete(ctx context.Context, req *link.DeleteRequest) error
 }
 
 func (h *poolHandler) Import(ctx context.Context, req *link.ImportRequest) (*link.ImportResponse, error) {
-	if err := h.allow(ctx, identity.CredentialsRead); err != nil {
+	ctx, err := h.allow(ctx, identity.CredentialsRead)
+	if err != nil {
 		return nil, err
 	}
 	p, err := h.s.Credentials.Pool(ctx, req.ID)
@@ -506,7 +521,8 @@ func imageInput(c imageState) images.Input {
 }
 
 func (h *imageHandler) Create(ctx context.Context, req *link.CreateRequest) (*link.CreateResponse, error) {
-	if err := h.allow(ctx, identity.SettingsManage); err != nil {
+	ctx, err := h.allow(ctx, identity.SettingsManage)
+	if err != nil {
 		return nil, err
 	}
 	var c imageState
@@ -521,7 +537,8 @@ func (h *imageHandler) Create(ctx context.Context, req *link.CreateRequest) (*li
 }
 
 func (h *imageHandler) Read(ctx context.Context, req *link.ReadRequest) (*link.ReadResponse, error) {
-	if err := h.allow(ctx, identity.SettingsRead); err != nil {
+	ctx, err := h.allow(ctx, identity.SettingsRead)
+	if err != nil {
 		return nil, err
 	}
 	id, _ := req.Prior.String("id")
@@ -533,7 +550,8 @@ func (h *imageHandler) Read(ctx context.Context, req *link.ReadRequest) (*link.R
 }
 
 func (h *imageHandler) Update(ctx context.Context, req *link.UpdateRequest) (*link.UpdateResponse, error) {
-	if err := h.allow(ctx, identity.SettingsManage); err != nil {
+	ctx, err := h.allow(ctx, identity.SettingsManage)
+	if err != nil {
 		return nil, err
 	}
 	var c imageState
@@ -549,7 +567,8 @@ func (h *imageHandler) Update(ctx context.Context, req *link.UpdateRequest) (*li
 }
 
 func (h *imageHandler) Delete(ctx context.Context, req *link.DeleteRequest) error {
-	if err := h.allow(ctx, identity.SettingsManage); err != nil {
+	ctx, err := h.allow(ctx, identity.SettingsManage)
+	if err != nil {
 		return err
 	}
 	id, _ := req.Prior.String("id")
@@ -557,7 +576,8 @@ func (h *imageHandler) Delete(ctx context.Context, req *link.DeleteRequest) erro
 }
 
 func (h *imageHandler) Import(ctx context.Context, req *link.ImportRequest) (*link.ImportResponse, error) {
-	if err := h.allow(ctx, identity.SettingsRead); err != nil {
+	ctx, err := h.allow(ctx, identity.SettingsRead)
+	if err != nil {
 		return nil, err
 	}
 	i, err := h.s.Images.Get(ctx, req.ID)

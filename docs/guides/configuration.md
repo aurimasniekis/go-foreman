@@ -100,8 +100,10 @@ who meets at least one rule: a verified address in `email_domains`, membership o
 tenant in `tenants`, or a Google Workspace domain in `hosted_domains`. Foreman refuses to start with `create` on and
 no rule.
 
-People can unlink an identity on the same page, except the last way they can sign in. `second_factor: true` asks for
-Foreman's own two-factor code after a single sign-on, for providers that do not enforce one.
+People can unlink an identity on the same page, except the last way they can sign in. Linking one to an account with
+two-factor authentication needs a session that has passed it. Unlinking also ends older single sign-on sessions whose
+provider is no longer configured. `second_factor: true` asks for Foreman's own two-factor code after a single sign-on,
+for providers that do not enforce one.
 
 ## The commands
 

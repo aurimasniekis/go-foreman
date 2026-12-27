@@ -9,6 +9,7 @@ import (
 
 	"github.com/aurimasniekis/go-foreman/internal/identity"
 	"github.com/aurimasniekis/go-foreman/internal/mcpservers"
+	"github.com/aurimasniekis/go-foreman/internal/store"
 )
 
 // AddMCPServers declares the MCP servers runs may use.
@@ -32,7 +33,7 @@ func AddMCPServers(ops *Operations, svc *mcpservers.Service) {
 			if err != nil {
 				return nil, err
 			}
-			return versioned(svc.Refresh(ctx, s.ID))
+			return versioned(svc.Refresh(store.FollowUp(ctx), s.ID))
 		})
 	Add(ops, huma.Operation{OperationID: "update-mcp-server", Method: http.MethodPut, Path: "/mcp-servers/{id}", Summary: "Change an MCP server",
 		Description: "Leave headers out to keep the stored ones. The tools are read again.", Tags: tags}, manage,
@@ -45,7 +46,7 @@ func AddMCPServers(ops *Operations, svc *mcpservers.Service) {
 			if err != nil {
 				return nil, err
 			}
-			return versioned(svc.Refresh(ctx, s.ID))
+			return versioned(svc.Refresh(store.FollowUp(ctx), s.ID))
 		})
 	Add(ops, huma.Operation{OperationID: "refresh-mcp-server", Method: http.MethodPost, Path: "/mcp-servers/{id}/refresh", Summary: "Read an MCP server's tools again",
 		Description: "Connects to the server and keeps its tool list, or the reason it could not be reached.", Tags: tags}, manage,

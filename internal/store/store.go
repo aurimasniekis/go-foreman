@@ -15,6 +15,7 @@ import (
 
 	"github.com/aurimasniekis/go-x/audit"
 	"github.com/aurimasniekis/go-x/auditchain"
+	"github.com/aurimasniekis/go-x/auth/rbac"
 	"github.com/aurimasniekis/go-x/auth/sqlstore"
 	"github.com/aurimasniekis/go-x/changefeed"
 	"github.com/aurimasniekis/go-x/keyring"
@@ -50,6 +51,10 @@ type Store struct {
 	// Changes wakes the readers of the change feed after a commit.
 	Changes  *pubsub.Bus[changefeed.Change]
 	recorder *changefeed.Recorder
+	// Permissions returns what an account may do by its stored roles, and
+	// whether it exists and is enabled. [Store.Tx] asks it about a signed-in
+	// caller; without it no signed-in caller can change anything.
+	Permissions func(ctx context.Context, q RowReader, userID string) (have []rbac.Permission, enabled bool, err error)
 }
 
 // Open opens the database at path, creating it and its directory, and brings

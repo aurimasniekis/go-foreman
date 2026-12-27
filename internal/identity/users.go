@@ -58,6 +58,7 @@ type Users struct {
 
 // NewUsers returns the account service.
 func NewUsers(st *Store, h *password.Hasher, s *session.Manager, t *token.Manager[webapi.TokenScope], e *rbac.Engine) *Users {
+	st.roles = e
 	return &Users{store: st, hasher: h, sessions: s, tokens: t, engine: e}
 }
 
@@ -89,11 +90,7 @@ func (s *Users) Get(ctx context.Context, id string) (User, error) {
 	return getUser(ctx, s.store.db.Read(), id)
 }
 
-type querier interface {
-	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
-}
-
-func getUser(ctx context.Context, q querier, id string) (User, error) {
+func getUser(ctx context.Context, q store.RowReader, id string) (User, error) {
 	u, err := scanUser(q.QueryRowContext(ctx, `SELECT `+userColumns+` FROM users u WHERE u.id = ?`, id).Scan)
 	if errors.Is(err, sql.ErrNoRows) {
 		return u, apperr.New(apperr.CodeNotFound, "no such user")
@@ -183,6 +180,13 @@ func keepAdmin(ctx context.Context, tx *sqlitedb.Tx) error {
 	return err
 }
 
+// reloadRoles puts the stored roles in force after a committed change. The
+// change is stored whatever becomes of the request, so this does not end with
+// its context.
+func (s *Users) reloadRoles(ctx context.Context) error {
+	return s.engine.Reload(context.WithoutCancel(ctx))
+}
+
 func (s *Users) record(ctx context.Context, tx *sqlitedb.Tx, action string, u User, details map[string]any) error {
 	return s.store.db.Record(ctx, tx, store.Change{Kind: "user", Action: action, ID: u.ID, Name: u.Username, Details: details})
 }
@@ -207,11 +211,12 @@ func (s *Users) Create(ctx context.Context, in UserInput) (User, error) {
 	if err != nil {
 		return User{}, err
 	}
-	return u, s.engine.Reload(ctx)
+	return u, s.reloadRoles(ctx)
 }
 
 // Update replaces what an administrator controls on an account. A new
-// password or disabling the account ends its sessions.
+// password or disabling the account ends its sessions and revokes its API
+// tokens. Enabling a disabled account revokes its API tokens too.
 func (s *Users) Update(ctx context.Context, id string, in UserInput, match func(User) error) (User, error) {
 	hash, err := s.check(ctx, &in)
 	if err != nil {
@@ -245,42 +250,51 @@ func (s *Users) Update(ctx context.Context, id string, in UserInput, match func(
 				return err
 			}
 		}
+		// Enabling an account revokes its tokens too.
+		var revoked int64
+		if hash != "" || in.Disabled || cur.Disabled {
+			if revoked, err = s.tokens.RevokeOwnerTx(ctx, tx, id); err != nil {
+				return err
+			}
+		}
 		if u, err = getUser(ctx, tx, id); err != nil {
 			return err
 		}
 		return s.record(ctx, tx, "update", u, map[string]any{
-			"roles": u.Roles, "disabled": u.Disabled, "password_changed": hash != "",
+			"roles": u.Roles, "disabled": u.Disabled, "password_changed": hash != "", "tokens_revoked": revoked,
 		})
 	})
 	if err != nil {
 		return User{}, err
 	}
-	return u, s.engine.Reload(ctx)
+	return u, s.reloadRoles(ctx)
 }
 
-// ResetTwoFactor turns a user's second factor off, for a lost device.
+// ResetTwoFactor turns a user's second factor off, for a lost device, signs the
+// user out everywhere and revokes their API tokens.
 func (s *Users) ResetTwoFactor(ctx context.Context, id string) error {
-	u, err := s.Get(ctx, id)
-	if err != nil {
-		return err
-	}
-	if err := s.store.DisableTOTP(ctx, id); err != nil {
-		return err
-	}
 	return s.store.db.Tx(ctx, "user.reset_two_factor", func(tx *sqlitedb.Tx) error {
-		return s.record(ctx, tx, "reset_two_factor", u, nil)
+		u, err := getUser(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if err := disableTOTP(ctx, tx, id); err != nil {
+			return err
+		}
+		if _, err := s.sessions.RevokeUserTx(ctx, tx, id, "", "two-factor reset by an administrator"); err != nil {
+			return err
+		}
+		revoked, err := s.tokens.RevokeOwnerTx(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		return s.record(ctx, tx, "reset_two_factor", u, map[string]any{"tokens_revoked": revoked})
 	})
 }
 
 // Delete removes an account, its sessions and its API tokens.
 func (s *Users) Delete(ctx context.Context, id string) error {
-	// Listed before the transaction: the writer must not wait for a read. A
-	// token issued in between dies with its owner, whom sign-in no longer finds.
-	tokens, err := s.tokens.List(ctx, token.Filter{OwnerID: id})
-	if err != nil {
-		return err
-	}
-	err = s.store.db.Tx(ctx, "user.delete", func(tx *sqlitedb.Tx) error {
+	err := s.store.db.Tx(ctx, "user.delete", func(tx *sqlitedb.Tx) error {
 		u, err := getUser(ctx, tx, id)
 		if err != nil {
 			return err
@@ -288,10 +302,9 @@ func (s *Users) Delete(ctx context.Context, id string) error {
 		if _, err := s.sessions.RevokeUserTx(ctx, tx, id, "", "account deleted"); err != nil {
 			return err
 		}
-		for _, t := range tokens {
-			if err := s.tokens.RevokeTx(ctx, tx, t.ID); err != nil {
-				return err
-			}
+		revoked, err := s.tokens.RevokeOwnerTx(ctx, tx, id)
+		if err != nil {
+			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, id); err != nil {
 			return err
@@ -299,10 +312,10 @@ func (s *Users) Delete(ctx context.Context, id string) error {
 		if err := keepAdmin(ctx, tx); err != nil {
 			return err
 		}
-		return s.record(ctx, tx, "delete", u, nil)
+		return s.record(ctx, tx, "delete", u, map[string]any{"tokens_revoked": revoked})
 	})
 	if err != nil {
 		return err
 	}
-	return s.engine.Reload(ctx)
+	return s.reloadRoles(ctx)
 }

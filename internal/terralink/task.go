@@ -88,7 +88,8 @@ func (h *taskHandler) state(t task.Task, priorSpec string, private applied, note
 }
 
 func (h *taskHandler) Create(ctx context.Context, req *link.CreateRequest) (*link.CreateResponse, error) {
-	if err := h.allow(ctx, identity.TasksWrite); err != nil {
+	ctx, err := h.allow(ctx, identity.TasksWrite)
+	if err != nil {
 		return nil, err
 	}
 	var cfg taskConfig
@@ -108,7 +109,8 @@ func (h *taskHandler) Create(ctx context.Context, req *link.CreateRequest) (*lin
 }
 
 func (h *taskHandler) Read(ctx context.Context, req *link.ReadRequest) (*link.ReadResponse, error) {
-	if err := h.allow(ctx, identity.TasksRead); err != nil {
+	ctx, err := h.allow(ctx, identity.TasksRead)
+	if err != nil {
 		return nil, err
 	}
 	var prior taskState
@@ -128,7 +130,8 @@ func (h *taskHandler) Read(ctx context.Context, req *link.ReadRequest) (*link.Re
 }
 
 func (h *taskHandler) Update(ctx context.Context, req *link.UpdateRequest) (*link.UpdateResponse, error) {
-	if err := h.allow(ctx, identity.TasksWrite); err != nil {
+	ctx, err := h.allow(ctx, identity.TasksWrite)
+	if err != nil {
 		return nil, err
 	}
 	var cfg taskConfig
@@ -152,7 +155,8 @@ func (h *taskHandler) Update(ctx context.Context, req *link.UpdateRequest) (*lin
 }
 
 func (h *taskHandler) Delete(ctx context.Context, req *link.DeleteRequest) error {
-	if err := h.allow(ctx, identity.TasksWrite); err != nil {
+	ctx, err := h.allow(ctx, identity.TasksWrite)
+	if err != nil {
 		return err
 	}
 	id, _ := req.Prior.String("id")
@@ -160,7 +164,8 @@ func (h *taskHandler) Delete(ctx context.Context, req *link.DeleteRequest) error
 }
 
 func (h *taskHandler) Import(ctx context.Context, req *link.ImportRequest) (*link.ImportResponse, error) {
-	if err := h.allow(ctx, identity.TasksRead); err != nil {
+	ctx, err := h.allow(ctx, identity.TasksRead)
+	if err != nil {
 		return nil, err
 	}
 	t, err := h.s.Tasks.Get(ctx, req.ID)

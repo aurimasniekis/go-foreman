@@ -523,6 +523,9 @@ type Arrival struct {
 	Payload []byte
 	// Info is recorded with the run as its trigger information.
 	Info map[string]any
+	// admit, when set, runs in the transaction that stores the delivery, and
+	// an error from it stores nothing.
+	admit func(context.Context, *sqlitedb.Tx) error
 }
 
 // Outcome is what a delivery did.
@@ -554,12 +557,19 @@ func (s *Service) Fire(ctx context.Context, tr Trigger, a Arrival) (Outcome, err
 	if prev, ok, err := s.seen(ctx, tr.ID, ext); err != nil || ok {
 		return prev, err
 	}
+	admit := a.admit
+	if admit == nil {
+		admit = func(context.Context, *sqlitedb.Tx) error { return nil }
+	}
 	if ok, cerr := matches(tr.Kind, tr.Condition, a.Data); !ok {
 		reason := "The condition is false."
 		if cerr != nil {
 			reason = "The condition could not be evaluated: " + cerr.Error()
 		}
 		err := s.st.Tx(ctx, "trigger.delivery", func(tx *sqlitedb.Tx) error {
+			if err := admit(ctx, tx); err != nil {
+				return err
+			}
 			return s.filtered(ctx, tx, tr, did, ext, reason, cerr != nil, payload)
 		})
 		if sqlitedb.IsConstraint(err) {
@@ -593,6 +603,9 @@ func (s *Service) Fire(ctx context.Context, tr Trigger, a Arrival) (Outcome, err
 				status = DeliverySkipped
 			}
 			out.Status = status
+			if err := admit(ctx, tx); err != nil {
+				return err
+			}
 			return s.record(ctx, tx, tr, did, ext, status, runID, "", payload)
 		}})
 	var ae *apperr.Error
@@ -608,6 +621,9 @@ func (s *Service) Fire(ctx context.Context, tr Trigger, a Arrival) (Outcome, err
 		// fit. The delivery is kept with the reason.
 		reason := refusal(err)
 		rerr := s.st.Tx(ctx, "trigger.delivery", func(tx *sqlitedb.Tx) error {
+			if err := admit(ctx, tx); err != nil {
+				return err
+			}
 			return s.record(ctx, tx, tr, did, ext, DeliveryRejected, "", reason, payload)
 		})
 		if sqlitedb.IsConstraint(rerr) {
