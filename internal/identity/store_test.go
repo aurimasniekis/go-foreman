@@ -88,7 +88,7 @@ func newFixture(t *testing.T) fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tokens, err := token.NewManager[webapi.TokenScope](token.MustFormat("foreman", "at"), sqlstore.Tokens[webapi.TokenScope](db.DB))
+	tokens, err := token.NewManager[webapi.TokenScope](token.MustFormat("foreman", "at"), identity.NewTokens(st))
 	if err != nil {
 		t.Fatal(err)
 	}

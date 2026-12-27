@@ -151,6 +151,17 @@ func lastSeq(t *testing.T, s *apptest.Server) int64 {
 // checks that it is refused, stores nothing and leaves one denied entry.
 func refused(t *testing.T, s *apptest.Server, userID string, l lockout, send func() answer) {
 	t.Helper()
+	entries := lockedOut(t, s, userID, l, send)
+	if len(entries) != 1 || entries[0].Event.Outcome != audit.OutcomeDenied || entries[0].Event.Actor.ID != userID {
+		t.Errorf("audit entries: %+v, want one denied", entries)
+	}
+}
+
+// lockedOut sends a change that waits for the database while l happens, checks
+// that it is answered with l's status and stores nothing, and returns what the
+// audit log has of it.
+func lockedOut(t *testing.T, s *apptest.Server, userID string, l lockout, send func() answer) []auditchain.Record {
+	t.Helper()
 	ctx, seq := t.Context(), lastSeq(t, s)
 	got := make(chan answer, 1)
 	var before map[string]string
@@ -196,9 +207,6 @@ func refused(t *testing.T, s *apptest.Server, userID string, l lockout, send fun
 		t.Errorf("stored something in %v", diff)
 	}
 	entries := newest(t, s, seq)
-	if len(entries) != 1 || entries[0].Event.Outcome != audit.OutcomeDenied || entries[0].Event.Actor.ID != userID {
-		t.Errorf("audit entries: %+v, want one denied", entries)
-	}
 	err = s.Store.DB.Tx(ctx, "test.undo", func(tx *sqlitedb.Tx) error {
 		for _, q := range l.undo {
 			if _, err := tx.ExecContext(ctx, q, userID); err != nil {
@@ -210,6 +218,7 @@ func refused(t *testing.T, s *apptest.Server, userID string, l lockout, send fun
 	if err != nil {
 		t.Fatal(err)
 	}
+	return entries
 }
 
 // request is one operation's example.
@@ -452,6 +461,38 @@ func TestEveryTerraLinkChangeChecksItsCaller(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+// A user's own API token is created and revoked only while their session is
+// live and their account enabled.
+func TestOwnTokenChangesCheckTheSession(t *testing.T) {
+	s := apptest.New(t)
+	eve := newColleague(t, s)
+	var tokens []struct{ ID string }
+	eve.browser.Want(http.StatusOK, "GET", "/api/v1/auth/tokens", nil, &tokens)
+	for _, c := range []struct {
+		action, method string
+		q              request
+		status         int
+	}{
+		{"token.issue", "POST", request{path: "/auth/tokens", body: map[string]any{"name": "ci"}}, http.StatusCreated},
+		{"token.revoke", "DELETE", request{path: "/auth/tokens/" + tokens[0].ID}, http.StatusNoContent},
+	} {
+		for _, l := range []lockout{signedOut, disabled} {
+			t.Run(c.action+" "+l.name, func(t *testing.T) {
+				entries := lockedOut(t, s, eve.id, l, func() answer { return c.q.send(t, eve.browser, c.method, nil) })
+				if len(entries) != 1 || entries[0].Event.Action != c.action || entries[0].Event.Outcome != audit.OutcomeFailure ||
+					entries[0].Event.Reason != "account_changed" || entries[0].Event.Actor.ID != eve.id {
+					t.Errorf("audit entries: %+v, want the refusal", entries)
+				}
+			})
+		}
+		t.Run(c.action+" with a live session", func(t *testing.T) {
+			if a := c.q.send(t, eve.browser, c.method, nil); a.status != c.status {
+				t.Errorf("answered %d, want %d: %s", a.status, c.status, a.body)
+			}
+		})
 	}
 }
 

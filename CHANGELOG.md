@@ -6,6 +6,14 @@ workflow copies it into the release notes.
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-28
+
+### Changed
+
+- Creating or revoking your own API token is stored only while the session that asks for it is live and the account
+  is enabled.
+- The restore guide moves `foreman.db`, `-wal` and `-shm` aside together and keeps them until the restore is confirmed.
+
 ## [0.4.0] - 2026-12-27
 
 ### Upgrading

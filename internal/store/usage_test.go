@@ -22,6 +22,7 @@ func TestChangesGoThroughTheStore(t *testing.T) {
 	allowed := map[string][]string{
 		"DB": { // the database under the store
 			"internal/identity/store.go changeAccount", // checks an own account's change itself
+			"internal/identity/tokens.go NewTokens",    // its writes for a request go through changeAccount
 			"internal/app/app.go wire",                 // the stores of sessions, tokens and sign-in throttling
 			"internal/app/app.go housekeeping",
 		},

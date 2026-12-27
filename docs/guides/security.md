@@ -49,7 +49,7 @@ There is one team per installation: roles apply to every task.
 A change is stored only while its caller may make it: the permission is checked again in the transaction that stores
 it. If the session or API token has ended, the account is disabled or its role no longer gives the permission by then,
 nothing is stored, the answer is `401` or `403`, and the audit log has a `denied` entry whose action is the name of the
-change (such as `user.update`), without a target.
+change (such as `user.update`), without a target. A refused change of your own account or API tokens is a `failure` entry with the reason `account_changed`.
 
 Live views (the change feed, a run's events and its terminal) end when the session or API token ends or the account's
 permissions change; for a revoked token, within 30 seconds. The web app connects again, and is let in if access
