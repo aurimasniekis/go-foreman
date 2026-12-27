@@ -55,6 +55,15 @@ describe('request', () => {
     expect(sent(0).url).toBe('/api/v1/users/u%2F1')
     expect(sent(1)).toMatchObject({ method: 'PUT', headers: { 'If-Match': '"v1"' } })
   })
+
+  it('takes a tag that a proxy marked weak for the same version', async () => {
+    fetchMock.mockResolvedValueOnce(json(200, {}, { ETag: 'W/"v1"' })).mockResolvedValueOnce(json(200, {}, { ETag: '"v1"' })).mockResolvedValueOnce(json(200, {}))
+    const weak = await api.getVersioned('/users/{id}', { path: { id: 'u' } })
+    const strong = await api.getVersioned('/users/{id}', { path: { id: 'u' } })
+    expect(weak.etag).toBe(strong.etag)
+    await api.put('/users/{id}', { path: { id: 'u' }, ifMatch: weak.etag, body: { username: 'a', roles: ['viewer'] } })
+    expect(sent(2).headers['If-Match']).toBe('"v1"')
+  })
 })
 
 it('builds addresses', () => {
