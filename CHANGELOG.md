@@ -6,6 +6,10 @@ workflow copies it into the release notes.
 
 ## [Unreleased]
 
+### Fixed
+
+- Requests no longer fail with an internal error after another request was cancelled at the wrong moment.
+
 ## [0.3.0] - 2026-12-26
 
 ### Changed
