@@ -6,6 +6,11 @@ workflow copies it into the release notes.
 
 ## [Unreleased]
 
+### Fixed
+
+- The agent stops everything it runs for an attempt before it removes the attempt's container. Before, it could go on
+  asking Docker to run a command in the removed container several times a second until the agent restarted.
+
 ## [0.4.1] - 2026-12-28
 
 ### Changed

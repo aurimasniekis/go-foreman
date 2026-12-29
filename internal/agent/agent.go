@@ -312,11 +312,19 @@ func (w *worker) execute(ctx context.Context) (spec.Outcome, error) {
 			return spec.Outcome{}, err
 		}
 	}
-	go w.uplink(ctx)
+	// Everything started from here ends with this function, before the caller
+	// removes the container: nothing may go on calling into it.
+	ctx, cancel := context.WithCancel(ctx)
 	c := runner.NewClient(func(ctx context.Context) (net.Conn, error) {
 		return a.Docker.Dial(ctx, w.container, runner.ControlSocket)
 	})
 	defer c.Close()
+	var background sync.WaitGroup
+	defer func() {
+		cancel()
+		background.Wait()
+	}()
+	background.Go(func() { w.uplink(ctx) })
 	if failed, err := w.restoreState(ctx, c); err != nil {
 		return w.died(ctx, err), nil
 	} else if failed != nil {
@@ -331,8 +339,8 @@ func (w *worker) execute(ctx context.Context) (spec.Outcome, error) {
 
 	rctx, stopRelay := context.WithCancel(ctx)
 	defer stopRelay()
-	go w.watch(rctx, c)
-	go w.shipTerminal(rctx, c)
+	background.Go(func() { w.watch(rctx, c) })
+	background.Go(func() { w.shipTerminal(rctx, c) })
 	if err := w.relay(rctx, c); err != nil {
 		if agentapi.Superseded(err) || ctx.Err() != nil {
 			return spec.Outcome{}, errors.Join(err, ctx.Err())
@@ -613,8 +621,15 @@ func (w *worker) relay(ctx context.Context, c *runner.Client) error {
 	}
 	tick := time.NewTicker(250 * time.Millisecond)
 	defer tick.Stop()
+	// The reader of the events ends with relay, also when sending them fails.
+	ctx, cancel := context.WithCancel(ctx)
+	var reader sync.WaitGroup
+	defer func() {
+		cancel()
+		reader.Wait()
+	}()
 	errc := make(chan error, 1)
-	go func() {
+	reader.Go(func() {
 		errc <- c.Events(ctx, w.lastEvent.Load(), func(line []byte) error {
 			es, err := runner.Decode(line)
 			if err != nil {
@@ -634,7 +649,7 @@ func (w *worker) relay(ctx context.Context, c *runner.Client) error {
 			}
 			return nil
 		})
-	}()
+	})
 	for {
 		select {
 		case err := <-errc:
