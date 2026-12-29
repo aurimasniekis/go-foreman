@@ -28,6 +28,11 @@ import (
 // fakeDocker is the part of the Docker API one attempt needs. Its one
 // container's control socket leads to a runner that has finished already.
 type fakeDocker struct {
+	// asked, when set, makes the uplink's attach one Docker never answers:
+	// the channel is closed once it is asked for, and the handler waits for
+	// the client to give up or for release.
+	asked, release chan struct{}
+
 	mu      sync.Mutex
 	removed bool
 	conns   []net.Conn
@@ -84,6 +89,15 @@ func (d *fakeDocker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func (d *fakeDocker) attach(w http.ResponseWriter, r *http.Request, control bool) {
 	_, _ = io.Copy(io.Discard, r.Body)
+	if !control && d.asked != nil {
+		close(d.asked)
+		select {
+		case <-r.Context().Done():
+		case <-d.release:
+		}
+		http.Error(w, `{"message":"given up"}`, http.StatusInternalServerError)
+		return
+	}
 	conn, rw, err := http.NewResponseController(w).Hijack()
 	if err != nil {
 		return
@@ -94,7 +108,11 @@ func (d *fakeDocker) attach(w http.ResponseWriter, r *http.Request, control bool
 	d.mu.Unlock()
 	// An uplink stays open and silent until the container goes.
 	if control {
-		go func() { _ = bridge.ServeConn(context.Background(), &framed{conn, rw.Reader}, finishedRunner()) }()
+		h := finishedRunner()
+		if d.asked != nil {
+			h = after(d.asked, h) // the run must not end before the uplink is stuck
+		}
+		go func() { _ = bridge.ServeConn(context.Background(), &framed{conn, rw.Reader}, h) }()
 	}
 }
 
@@ -128,6 +146,17 @@ func finishedRunner() http.Handler {
 	})
 }
 
+// after answers once c is closed.
+func after(c <-chan struct{}, h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-c:
+			h.ServeHTTP(w, r)
+		case <-r.Context().Done():
+		}
+	})
+}
+
 // workerGoroutines returns the stacks of goroutines a worker has left.
 func workerGoroutines() string {
 	buf := make([]byte, 1<<20)
@@ -142,9 +171,16 @@ func workerGoroutines() string {
 
 // Everything a worker started ends with its run, before the container goes.
 func TestEndedRunLeavesNothingRunning(t *testing.T) {
-	for name, superseded := range map[string]bool{"finished": false, "superseded once running": true} {
+	for name, tc := range map[string]struct{ superseded, mute bool }{
+		"finished":                   {},
+		"superseded once running":    {superseded: true},
+		"uplink attach not answered": {mute: true},
+	} {
 		t.Run(name, func(t *testing.T) {
 			docker := &fakeDocker{}
+			if tc.mute {
+				docker.asked, docker.release = make(chan struct{}), make(chan struct{})
+			}
 			engine := httptest.NewServer(docker)
 			t.Cleanup(engine.Close)
 			t.Setenv("DOCKER_HOST", "tcp://"+engine.Listener.Addr().String())
@@ -170,7 +206,7 @@ func TestEndedRunLeavesNothingRunning(t *testing.T) {
 				case strings.HasSuffix(r.URL.Path, "/progress"):
 					var req agentapi.ProgressRequest
 					_ = json.NewDecoder(r.Body).Decode(&req)
-					if superseded && req.State == runs.StateRunning {
+					if tc.superseded && req.State == runs.StateRunning {
 						w.WriteHeader(http.StatusConflict)
 						_, _ = io.WriteString(w, `{"code":"superseded"}`)
 					}
@@ -196,6 +232,10 @@ func TestEndedRunLeavesNothingRunning(t *testing.T) {
 					t.Error(err)
 				}
 			})
+			if tc.mute {
+				// First of the cleanups: a failed test must not wait for the attach.
+				t.Cleanup(func() { close(docker.release) })
+			}
 
 			deadline := time.Now().Add(5 * time.Second)
 			for {

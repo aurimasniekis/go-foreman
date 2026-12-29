@@ -163,6 +163,7 @@ func (a *Agent) reconcile(ctx context.Context, want []runs.Assignment) {
 		}
 		a.workers[as.AttemptID] = w
 		go func() {
+			defer cancel()
 			w.run(wctx)
 			a.mu.Lock()
 			delete(a.workers, as.AttemptID)
