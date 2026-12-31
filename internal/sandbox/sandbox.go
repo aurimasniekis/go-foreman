@@ -229,8 +229,9 @@ func (d *Docker) Dial(ctx context.Context, id, socket string) (net.Conn, error) 
 	if err != nil {
 		return nil, err
 	}
-	// The connection outlives the call that dialled it.
-	att, err := d.api.ExecAttach(context.WithoutCancel(ctx), ex.ID, client.ExecAttachOptions{})
+	// ctx ends an attach that Docker does not answer. It does not bound the
+	// connection, which outlives the call that dialled it.
+	att, err := d.api.ExecAttach(ctx, ex.ID, client.ExecAttachOptions{})
 	if err != nil {
 		return nil, err
 	}
