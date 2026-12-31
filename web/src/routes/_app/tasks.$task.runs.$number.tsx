@@ -267,7 +267,7 @@ const reasonText: Record<string, string> = {
   cancelled_by_user: 'Someone cancelled it.',
   agent_lost: 'The agent running it stopped answering.',
   retry: 'It failed for a reason outside the task and waits to be tried again.',
-  no_agent: 'No agent can take it: none is online, enabled and matches the task’s placement.',
+  no_agent: 'No agent can take it: none is online, enabled and matches the run’s placement.',
 }
 
 /** Outcome says why a run is waiting, stopping or how it ended. */
