@@ -332,6 +332,7 @@ function AttentionRow({ item }: { item: AttentionItem }) {
                 {r.task_name} <span className="text-secondary tabular">#{r.number}</span>
               </Link>
               <span className="text-meta font-normal text-muted">
+                {r.one_off && 'One-off · '}
                 <RelativeTime value={r.finished_at} />
               </span>
             </span>
@@ -378,6 +379,7 @@ function ActiveRuns({ runs }: { runs: Run[] | undefined }) {
                 {r.task_name} <span className="text-secondary tabular">#{r.number}</span>
               </Link>
               <span className="truncate text-meta font-normal text-muted">
+                {r.one_off && 'One-off · '}
                 {triggerLabel(r.trigger.kind)}
                 {r.agent_name && ` · ${r.agent_name}`}
                 {r.state === 'queued' && r.message ? ` · ${r.message}` : ''}

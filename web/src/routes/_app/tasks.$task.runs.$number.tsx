@@ -21,7 +21,7 @@ import { buildFeed, type Feed } from '@/features/runs/feed'
 import { RunResult, contentURL } from '@/features/runs/RunResult'
 import { triggerLabel } from '@/features/runs/labels'
 import { useRunEvents } from '@/features/runs/useRunEvents'
-import { ApiError, api } from '@/lib/api/client'
+import { ApiError, api, errorMessage } from '@/lib/api/client'
 import { runQuery } from '@/lib/api/queries'
 import type { RunArtifact, RunAttempt, RunDetail } from '@/lib/api/types'
 import { formatBytes, formatDateTime, formatMoney, formatTokens } from '@/lib/format'
@@ -128,6 +128,9 @@ function RunHeader({ run }: { run: RunDetail }) {
   const navigate = Route.useNavigate()
   const canCancel = useCan('runs:cancel')
   const canRun = useCan('tasks:run')
+  const canWrite = useCan('tasks:write')
+  // A one-off run chooses its own prompt, image and tools, so starting it again takes what writing a task takes.
+  const canRunAgain = canRun && (!run.one_off || canWrite)
   const [cancelling, setCancelling] = React.useState(false)
   const cancel = useAppMutation({
     mutationFn: () => api.post('/runs/{run}/cancel', { path: { run: run.id } }),
@@ -135,7 +138,9 @@ function RunHeader({ run }: { run: RunDetail }) {
     success: (r) => (r.state === 'cancelled' ? `${r.name} was cancelled.` : `${r.name} is being stopped.`),
   })
   const rerun = useAppMutation({
-    mutationFn: () => api.post('/runs/{run}/rerun', { path: { run: run.id } }),
+    mutationFn: (id: string) => api.post('/runs/{run}/rerun', { path: { run: id } }),
+    // Today's policy may refuse a definition that a run keeps: the page says why, and keeps saying it.
+    silentErrors: run.one_off,
     invalidate: [['runs']],
     success: (r) => `${r.name} was queued.`,
     onSuccess: (r) => void navigate({ to: '/tasks/$task/runs/$number', params: { task: r.task_slug, number: String(r.number) }, search: {} }),
@@ -150,9 +155,13 @@ function RunHeader({ run }: { run: RunDetail }) {
         eyebrow={
           <span className="flex flex-wrap items-center gap-2 font-normal">
             <RunStatus state={run.state} />
-            <Link to="/tasks/$task" params={{ task: run.task_slug }} search={{}} className="font-mono text-secondary hover:underline">
-              {run.task_slug}
-            </Link>
+            {run.one_off ? (
+              <span className="text-secondary">One-off run</span>
+            ) : (
+              <Link to="/tasks/$task" params={{ task: run.task_slug }} search={{}} className="font-mono text-secondary hover:underline">
+                {run.task_slug}
+              </Link>
+            )}
             <span className="text-muted">·</span>
             <span className="text-secondary">{triggerLabel(run.trigger.kind)}</span>
             <span className="text-muted">·</span>
@@ -168,14 +177,16 @@ function RunHeader({ run }: { run: RunDetail }) {
                 <Ban aria-hidden="true" /> Cancel
               </Button>
             )}
-            {!active && canRun && (
-              <Button onClick={() => rerun.mutate()} disabled={rerun.isPending}>
+            {!active && canRunAgain && (
+              <Button onClick={() => rerun.mutate(run.id)} disabled={rerun.isPending}>
                 <RotateCcw aria-hidden="true" /> Run again
               </Button>
             )}
           </>
         }
       />
+      {/* The page stays when another run is opened: only say it on the run that was refused. */}
+      {run.one_off && rerun.isError && rerun.variables === run.id && <Refusal error={rerun.error} />}
       {cancelling && (
         <ConfirmDialog
           open
@@ -189,6 +200,30 @@ function RunHeader({ run }: { run: RunDetail }) {
         />
       )}
     </>
+  )
+}
+
+/** Refusal says why a one-off run could not be started again. */
+function Refusal({ error }: { error: Error }) {
+  const fields = error instanceof ApiError ? error.fields : []
+  return (
+    <Notice tone="danger" className="mb-4">
+      {fields.length === 0 ? (
+        errorMessage(error)
+      ) : (
+        <>
+          <p>This run cannot be started again, because what it was started with is no longer allowed:</p>
+          <ul className="mt-1 list-disc pl-5">
+            {fields.map((f) => (
+              <li key={`${f.field} ${f.message}`}>
+                {f.message}
+                {f.field && <span className="ml-2 font-mono text-meta break-all opacity-80">{f.field}</span>}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </Notice>
   )
 }
 
@@ -266,7 +301,7 @@ function Activity({ run }: { run: RunDetail }) {
           run.started_at && { label: 'Started', value: formatDateTime(run.started_at) },
           run.finished_at && { label: 'Finished', value: formatDateTime(run.finished_at) },
           { label: 'Started by', value: run.created_by ? `${triggerLabel(run.trigger.kind)} · ${run.created_by}` : triggerLabel(run.trigger.kind) },
-          { label: 'Revision', value: `Revision ${run.revision}` },
+          !run.one_off && { label: 'Revision', value: `Revision ${run.revision}` },
           run.rerun_of && { label: 'Run again from', value: <span className="font-mono">{run.rerun_of}</span> },
           { label: 'Tool calls to MCP servers', value: String(run.mcp_calls) },
         ]}
@@ -467,11 +502,18 @@ function Configuration({ run }: { run: RunDetail }) {
   return (
     <div className="flex flex-col gap-6">
       <p className="text-[13px] text-secondary">
-        What the run was given, from{' '}
-        <Link to="/tasks/$task/history" params={{ task: run.task_slug }} search={{}} className="text-primary underline underline-offset-2">
-          revision {run.revision}
-        </Link>{' '}
-        of the task. Secrets are never part of it.
+        {run.one_off ? (
+          'What the run was given. It was started without a task.'
+        ) : (
+          <>
+            What the run was given, from{' '}
+            <Link to="/tasks/$task/history" params={{ task: run.task_slug }} search={{}} className="text-primary underline underline-offset-2">
+              revision {run.revision}
+            </Link>{' '}
+            of the task.
+          </>
+        )}{' '}
+        Secrets are never part of it.
       </p>
       <section aria-labelledby="cfg-prompt">
         <h3 id="cfg-prompt" className="mb-2 text-[13px] font-semibold text-primary">

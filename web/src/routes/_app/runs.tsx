@@ -64,6 +64,7 @@ function Runs() {
               {r.task_name} <span className="text-secondary tabular">#{r.number}</span>
             </Link>
             <span className="truncate text-meta text-muted" title={message}>
+              {r.one_off && 'One-off · '}
               {triggerLabel(r.trigger.kind)}
               {message ? ` · ${message}` : ''}
             </span>
@@ -94,6 +95,8 @@ function Runs() {
           onChange={(e) => void navigate({ search: (s) => ({ ...s, task: e.target.value || undefined }), replace: true })}
         >
           <option value="">All tasks</option>
+          {/* They belong to no task of the list; the server knows them by this name. */}
+          <option value="one_off">One-off runs</option>
           {tasks.data
             ?.slice()
             .sort((a, b) => a.spec.name.localeCompare(b.spec.name))

@@ -7,7 +7,7 @@ async function call(page: Page, method: string, path: string, body?: unknown) {
   const { csrf_token } = (await me.json()) as { csrf_token: string }
   const res = await page.request.fetch(`/api/v1${path}`, { method, data: body, headers: { 'X-CSRF-Token': csrf_token, Origin: new URL(page.url()).origin } })
   expect(res.ok(), `${method} ${path}: ${res.status()} ${await res.text()}`).toBeTruthy()
-  return res.json()
+  return res.status() === 204 ? undefined : res.json()
 }
 
 test('a task is run with an input, waits for an agent, and is cancelled', async ({ page }) => {
@@ -86,6 +86,60 @@ test('a task is run with an input, waits for an agent, and is cancelled', async 
   await page.getByRole('button', { name: 'Run again' }).click()
   await expect(page).toHaveURL(/\/tasks\/parse-feed\/runs\/2$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Parse feed #2' })).toBeVisible()
+})
+
+test('a one-off run is listed, filtered and run again, and leads to no task page', async ({ page }) => {
+  await signIn(page)
+  // Home shows runs once there is a task.
+  await call(page, 'POST', '/tasks', { slug: 'digest', enabled: true, spec: { name: 'Digest', prompt: 'Sum up.', result: { type: 'markdown' } } })
+  const image = (await call(page, 'POST', '/images', { ref: 'ghcr.io/example/tool:1', name: 'Tool' })) as { id: string }
+  // A long name without a space is the hardest to fit on a phone.
+  const name = `Compare-${'changelogs-'.repeat(8)}today`
+  const run = (await call(page, 'POST', '/runs', {
+    spec: { name, prompt: 'List the breaking changes.', result: { type: 'markdown' }, container: { image: 'ghcr.io/example/tool:1' } },
+  })) as { number: number }
+  const address = `/tasks/one_off/runs/${run.number}`
+  // The task they are stored under has no page.
+  const toNoTask = page.locator('a[href^="/tasks/one_off"]:not([href^="/tasks/one_off/runs/"])')
+
+  await page.goto('/')
+  const active = page.getByRole('list', { name: 'Active runs' })
+  await expect(active.getByRole('link', { name: new RegExp(name) })).toHaveAttribute('href', address)
+  await expect(active).toContainText('One-off · Started by hand')
+  await expect(toNoTask).toHaveCount(0)
+  await expectGoodPage(page)
+
+  // A shared link filters to them.
+  await page.goto('/runs?task=one_off')
+  await expect(page.getByRole('combobox', { name: 'Task' })).toHaveValue('one_off')
+  const table = page.getByRole('table', { name: 'Runs' })
+  await expect(table.getByRole('link', { name: new RegExp(name) })).toBeVisible()
+  await expect(table).toContainText('One-off · Started by hand')
+  await expect(toNoTask).toHaveCount(0)
+  await expectGoodPage(page)
+
+  await table.getByRole('link', { name: new RegExp(name) }).click()
+  await expect(page).toHaveURL(new RegExp(`${address}$`))
+  await expect(page.getByRole('heading', { level: 1, name: `${name} #${run.number}` })).toBeVisible()
+  await expect(page.getByText('One-off run', { exact: true })).toBeVisible()
+  await page.getByRole('tab', { name: 'Configuration' }).click()
+  await expect(page.getByText('It was started without a task.')).toBeVisible()
+  await expect(toNoTask).toHaveCount(0)
+  await expectGoodPage(page)
+
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel run' }).click()
+  await page.getByRole('button', { name: 'Run again' }).click()
+  await expect(page).toHaveURL(new RegExp(`/tasks/one_off/runs/${run.number + 1}$`))
+
+  // Its image is no longer approved, so it cannot start once more.
+  await call(page, 'DELETE', `/images/${image.id}`)
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel run' }).click()
+  await page.getByRole('button', { name: 'Run again' }).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'This run cannot be started again' })).toContainText('ghcr.io/example/tool:1')
+  await expect(page).toHaveURL(new RegExp(`/tasks/one_off/runs/${run.number + 1}$`))
+  await expectGoodPage(page)
 })
 
 test('a long failure message is truncated and every column stays in view', async ({ page }) => {
