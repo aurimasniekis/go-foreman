@@ -1984,6 +1984,7 @@ components:
       properties:
         default_model:
           description: "Model of tasks that name none; empty: Claude Code's own default"
+          maxLength: 200
           type: string
         instructions:
           description: Added to the system instructions of every run
@@ -2400,6 +2401,7 @@ components:
           type: string
         model:
           description: Model ID; empty uses the default of the settings
+          maxLength: 200
           type: string
         name:
           enum:
@@ -2470,6 +2472,7 @@ components:
           type: string
         model:
           description: Model ID; empty uses the default of the settings
+          maxLength: 200
           type: string
         name:
           enum:

@@ -11,6 +11,10 @@ workflow copies it into the release notes.
 - One-off runs: `POST /runs` starts a run from its own definition, without a task. It needs `tasks:write` and
   `tasks:run`. With an `Idempotency-Key` header a retry starts no second run; a restart of the server forgets the keys.
 
+### Changed
+
+- A model name (`runtime.model`, and the default model in the settings) may be at most 200 characters.
+
 ## [0.4.2] - 2026-12-31
 
 ### Fixed

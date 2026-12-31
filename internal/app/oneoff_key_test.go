@@ -1,16 +1,22 @@
 package app_test
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
+	"runtime"
+	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/aurimasniekis/go-x/sqlitedb"
 
 	"github.com/aurimasniekis/go-foreman/internal/apptest"
 	"github.com/aurimasniekis/go-foreman/internal/runs"
+	"github.com/aurimasniekis/go-foreman/internal/spec"
 )
 
 // startKeyed starts a one-off run with an Idempotency-Key.
@@ -120,6 +126,10 @@ func TestOneOffReplayChecksItsCaller(t *testing.T) {
 	operator := lockout{"tasks:write lost", []string{`UPDATE user_roles SET role = 'operator' WHERE user_id = ?`},
 		[]string{`UPDATE user_roles SET role = 'admin' WHERE user_id = ?`}, http.StatusForbidden}
 	for who, c := range map[string]*apptest.Client{"session": eve.browser, "token": eve.token} {
+		ended := signedOut
+		if who == "token" {
+			ended = revoked
+		}
 		if code, _ := startKeyed(t, c, key, def); code != http.StatusCreated {
 			t.Fatalf("%s: %d", who, code)
 		}
@@ -129,7 +139,7 @@ func TestOneOffReplayChecksItsCaller(t *testing.T) {
 			b, _ := io.ReadAll(res.Body)
 			return answer{res.StatusCode, string(b)}
 		}
-		for _, l := range []lockout{operator, disabled} {
+		for _, l := range []lockout{operator, disabled, ended} {
 			t.Run(who+" "+l.name, func(t *testing.T) {
 				// While it is under way.
 				refused(t, r.s, eve.id, l, send)
@@ -147,6 +157,10 @@ func TestOneOffReplayChecksItsCaller(t *testing.T) {
 				}
 			})
 		}
+		if who == "session" {
+			// The answer to an ended session takes its cookie away.
+			c = r.s.SignIn("eve", "a-long-password-1")
+		}
 		if got := send(); got.status != http.StatusCreated {
 			t.Errorf("%s with the access back: %d %s", who, got.status, got.body)
 		}
@@ -154,6 +168,109 @@ func TestOneOffReplayChecksItsCaller(t *testing.T) {
 	if n := r.count(t, `SELECT COUNT(*) FROM runs`); n != 2 {
 		t.Errorf("%d runs", n)
 	}
+}
+
+// A request that waits for one with its key starts the run when that one fails.
+func TestOneOffIdempotencyKeyAfterAFailure(t *testing.T) {
+	r := newRig(t, nil)
+	tok := token(t, r.admin, [2]string{"*", "*"})
+	c := r.s.WithToken(tok)
+	// The first use of a token is written down; get that out of the way.
+	c.Want(http.StatusOK, "GET", "/api/v1/version", nil, nil)
+	const key = "key-0123456789"
+	def := map[string]any{"name": "Once", "prompt": "Hi."}
+
+	ctx, leave := context.WithCancel(t.Context())
+	defer leave()
+	first, second := make(chan error, 1), make(chan runs.Run, 1)
+	if err := r.s.Store.DB.Tx(t.Context(), "test.hold", func(*sqlitedb.Tx) error {
+		req, err := http.NewRequestWithContext(ctx, "POST", r.s.URL+"/api/v1/runs", strings.NewReader(`{"spec":{"name":"Once","prompt":"Hi."}}`))
+		if err != nil {
+			return err
+		}
+		req.Header.Set("Authorization", "Bearer "+tok)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Idempotency-Key", key)
+		go func() {
+			res, err := http.DefaultClient.Do(req)
+			if err == nil {
+				err = res.Body.Close()
+			}
+			first <- err
+		}()
+		waitUntil(t, "the first request waits to write", func() bool { return r.s.Store.WriterQueue() > 0 })
+		go func() {
+			_, run := startKeyed(t, c, key, def)
+			second <- run
+		}()
+		waitUntil(t, "the second request waits for the first", waitsForKey)
+		// The first one cannot store anything while the writer is held, so it
+		// ends only by failing.
+		leave()
+		waitUntil(t, "the first request has failed", func() bool { return !waitsForKey() })
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-first; !errors.Is(err, context.Canceled) {
+		t.Errorf("first: %v", err)
+	}
+	run := <-second
+	if n := r.count(t, `SELECT COUNT(*) FROM runs`); n != 1 || run.ID == "" {
+		t.Errorf("%d runs, the second request got %q", n, run.ID)
+	}
+}
+
+// waitsForKey reports whether a request waits for another with its
+// Idempotency-Key, which only the goroutines' stacks show.
+func waitsForKey() bool {
+	buf := make([]byte, 1<<22)
+	for g := range strings.SplitSeq(string(buf[:runtime.Stack(buf, true)]), "\n\n") {
+		if strings.Contains(g, "humakit.(*Idempotency).lock(") && strings.Contains(g, "Mutex).Lock") {
+			return true
+		}
+	}
+	return false
+}
+
+func waitUntil(t *testing.T, what string, done func() bool) {
+	t.Helper()
+	for end := time.Now().Add(10 * time.Second); !done(); time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Errorf("never: %s", what)
+			return
+		}
+	}
+}
+
+// A model name is short, so that a stored answer is.
+func TestModelNameLength(t *testing.T) {
+	r := newRig(t, nil)
+	// Characters that take the most room in JSON.
+	long := strings.Repeat("<", spec.MaxModelName)
+	def := map[string]any{"name": long, "prompt": "Hi.", "runtime": map[string]any{"model": long}}
+	task := func(slug string) map[string]any { return map[string]any{"slug": slug, "enabled": true, "spec": def} }
+	_, run := startKeyed(t, r.admin, "key-0123456789", def)
+	if b, err := json.Marshal(run); err != nil || run.Model != long || len(b) > 4<<10 {
+		t.Errorf("%d bytes, %v", len(b), err)
+	}
+	r.admin.Want(http.StatusCreated, "POST", "/api/v1/tasks", task("long"), nil)
+
+	def["runtime"] = map[string]any{"model": long + "x"}
+	for path, body := range map[string]any{"/api/v1/runs": map[string]any{"spec": def}, "/api/v1/tasks": task("longer")} {
+		var problem struct{ Errors []struct{ Field string } }
+		r.admin.Want(http.StatusUnprocessableEntity, "POST", path, body, &problem)
+		if len(problem.Errors) != 1 || problem.Errors[0].Field != "body.spec.runtime.model" {
+			t.Errorf("%s: %+v", path, problem)
+		}
+	}
+	r.admin.Want(http.StatusUnprocessableEntity, "PUT", "/api/v1/settings/general",
+		map[string]any{"default_model": long + "x", "max_runs": 0, "instructions": ""}, nil)
+
+	// A longer name that is stored already can still be read.
+	r.exec(t, `UPDATE task_revisions SET spec = json_set(spec, '$.runtime.model', ?)`, long+"x")
+	r.admin.Want(http.StatusOK, "GET", "/api/v1/tasks", nil, nil)
+	r.admin.Want(http.StatusOK, "GET", "/api/v1/tasks/long", nil, nil)
 }
 
 func (r *rig) exec(t *testing.T, query string, args ...any) {

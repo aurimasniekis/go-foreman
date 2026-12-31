@@ -281,6 +281,13 @@ func TestOneOffPermissions(t *testing.T) {
 	if out, isErr := call(t, both, "start_one_off_run", map[string]any{"body": start}); isErr || out["one_off"] != true {
 		t.Errorf("start_one_off_run: %v", out)
 	}
+	keyed := map[string]any{"body": start, "idempotency_key": "key-of-a-tool-call"}
+	once, isErr := call(t, both, "start_one_off_run", keyed)
+	stored := r.count(t, `SELECT COUNT(*) FROM runs`)
+	if again, failed := call(t, both, "start_one_off_run", keyed); isErr || failed || again["id"] != once["id"] ||
+		r.count(t, `SELECT COUNT(*) FROM runs`) != stored {
+		t.Errorf("start_one_off_run with a key: %v, then %v", once, again)
+	}
 	before := r.count(t, `SELECT COUNT(*) FROM runs`)
 	if out, isErr := call(t, connect(t, r.s, token(t, r.admin, perm("tasks:write"))), "start_one_off_run", map[string]any{"body": start}); !isErr {
 		t.Errorf("start_one_off_run with tasks:write alone: %v", out)
