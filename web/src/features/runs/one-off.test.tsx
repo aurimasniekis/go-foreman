@@ -68,6 +68,17 @@ describe('one-off runs', () => {
     expect(toNoTask()).toEqual([])
   })
 
+  it.each([
+    [['tasks:write', 'tasks:run'], 'Open a task and choose Run, or start a one-off run, and it is listed here.'],
+    [['tasks:run'], 'Runs of tasks and one-off runs are listed here; to start one of a task, open it and choose Run.'],
+    [['tasks:write'], 'Runs of tasks and one-off runs are listed here.'],
+  ])('says to who has %j how a first run comes about', async (permissions, words) => {
+    server.answers['GET /runs'] = { body: { items: [] } }
+    signedInWith('runs:read', 'tasks:read', ...permissions)
+    open('/runs')
+    expect(await screen.findByText(words)).toBeInTheDocument()
+  })
+
   it('filters to them from a shared link', async () => {
     open('/runs?task=one_off')
     const filter = await screen.findByRole('combobox', { name: 'Task' })

@@ -16,6 +16,7 @@ import { runsQuery, tasksQuery } from '@/lib/api/queries'
 import type { Run } from '@/lib/api/types'
 import { formatMoney, formatTokens } from '@/lib/format'
 import { requirePermission } from '@/lib/require'
+import { useCan } from '@/lib/session'
 
 /** Groups of states the list can show. */
 const GROUPS = {
@@ -45,6 +46,7 @@ function Runs() {
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
   const canStart = useCanStartOneOff()
+  const canRun = useCan('tasks:run')
   const group: Group = search.show ?? 'all'
   const states = GROUPS[group].states
   const q = useInfiniteQuery(runsQuery({ task: search.task, state: states ? [...states] : undefined }))
@@ -125,7 +127,14 @@ function Runs() {
       {q.isError && !q.data ? (
         <ErrorState title="The runs could not be loaded" error={q.error} onRetry={() => void q.refetch()} />
       ) : rows?.length === 0 && !filtered ? (
-        <EmptyState icon={Play} title="No runs yet" description={canStart ? 'Open a task and choose Run, or start a one-off run, and it is listed here.' : 'Runs of tasks and one-off runs are listed here; to start one of a task, open it and choose Run.'} />
+        <EmptyState icon={Play} title="No runs yet" description={
+            canStart
+              ? 'Open a task and choose Run, or start a one-off run, and it is listed here.'
+              : canRun
+                ? 'Runs of tasks and one-off runs are listed here; to start one of a task, open it and choose Run.'
+                : 'Runs of tasks and one-off runs are listed here.'
+          }
+        />
       ) : (
         <div className="flex flex-col gap-3">
           <DataTable

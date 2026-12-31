@@ -1,5 +1,5 @@
 import { onlineManager } from '@tanstack/react-query'
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { collectPaletteEntries } from '@/components/shell/palette'
@@ -55,21 +55,28 @@ describe('leaving for the started run', () => {
     const router = open('/runs')
     await userEvent.click(await screen.findByRole('link', { name: 'One-off run' }))
     await userEvent.type(await prompt(), 'Read the news.')
+    const answered = server.answers['POST /runs']!
+    server.answers['POST /runs'] = { lost: true }
+    await userEvent.click(runButton())
+    await screen.findByText(/It is not known whether the run started/)
+    server.answers['POST /runs'] = answered
     await userEvent.click(runButton())
     await waitFor(() => expect(router.state.location.pathname).toBe('/tasks/one_off/runs/9'))
     router.history.back()
     load()
     await waitFor(() => expect(screen.getByRole('button', { name: 'Run' })).toBeEnabled())
     expect(router.state.location.pathname).toBe('/runs/new')
+    // The start was answered: nothing is unknown any more.
+    expect(screen.queryByText(/It is not known whether the run started/)).not.toBeInTheDocument()
 
     // It asks again before what was written is lost, and starts another run.
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
     await userEvent.click(runButton())
-    await waitFor(() => expect(starts()).toHaveLength(2))
-    expect(keys()[1]).not.toBe(keys()[0])
+    await waitFor(() => expect(starts()).toHaveLength(3))
+    expect(keys()[1]).toBe(keys()[0])
+    expect(keys()[2]).not.toBe(keys()[1])
   })
-
 })
 
 describe('who is offered a one-off run', () => {
@@ -219,6 +226,14 @@ describe('the one-off editor', () => {
     await waitFor(() => expect(starts()).toHaveLength(1))
   })
 
+  it('starts no run when the form itself is submitted', async () => {
+    await filled()
+    // jsdom submits no form of several fields on Enter, so it is submitted here.
+    fireEvent.submit(runButton().closest('form')!)
+    expect(runButton()).toBeEnabled()
+    expect(starts()).toHaveLength(0)
+  })
+
   it('still saves a task by Enter in a field', async () => {
     open('/tasks/new')
     await userEvent.type(await prompt(), 'Read the news.')
@@ -235,6 +250,17 @@ describe('the one-off editor', () => {
     await userEvent.click(runButton())
     await waitFor(() => expect(starts()).toHaveLength(2))
     expect(keys()[1]).not.toBe(keys()[0])
+  })
+
+  it('replaces the word about an unanswered start with what a conflict says', async () => {
+    server.answers['POST /runs'] = { lost: true }
+    await filled()
+    await userEvent.click(runButton())
+    await screen.findByText(/It is not known whether the run started/)
+    server.answers['POST /runs'] = { status: 409, body: { code: 'conflict', detail: 'Idempotency-Key was already used for a different request' } }
+    await userEvent.click(runButton())
+    expect(await screen.findByText(/A run may already have been started: look in Runs/)).toBeInTheDocument()
+    expect(screen.queryByText(/It is not known whether the run started/)).not.toBeInTheDocument()
   })
 
   it.each([
@@ -288,7 +314,19 @@ describe('the one-off editor', () => {
     await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Leave' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/runs'))
     answer()
-    expect((await screen.findAllByText(/It is not known whether the run started/)).length).toBeGreaterThan(0)
+    // The form's keys went with it, so nothing is promised about running again.
+    const told = await screen.findAllByText(/It is not known whether the run started/)
+    expect(told[0]!.textContent).toBe('Foreman could not be reached. Check that the server is running. It is not known whether the run started: look in Runs before starting it again.')
+  })
+
+  it('says on the form that the same definition starts no second run', async () => {
+    server.answers['POST /runs'] = { lost: true }
+    await filled()
+    await userEvent.click(runButton())
+    const form = within(runButton().closest('form')!)
+    expect((await form.findByText(/It is not known whether the run started/)).textContent).toBe(
+      'Foreman could not be reached. Check that the server is running. It is not known whether the run started. Running the same definition again does not start a second one, unless Foreman has restarted since: if in doubt, look in Runs.',
+    )
   })
 
   it('leaves an untouched form without asking', async () => {

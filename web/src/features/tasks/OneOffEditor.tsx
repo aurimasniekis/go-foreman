@@ -20,11 +20,16 @@ const newKey = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => 
 /** unanswered tells that the server may have started the run all the same. */
 const unanswered = (e: unknown) => e instanceof ApiError && (e.status === 0 || e.status >= 500)
 
-/** failure says why a run was not started, or what is not known about it. */
-function failure(e: unknown): string {
-  if (e instanceof ApiError && e.status === 409) return `${errorMessage(e)}. A run may already have been started: look in Runs before you press Run again.`
+/**
+ * failure says why a run was not started, or what is not known about it. Once
+ * the form is gone its keys are too, and running again would start another run.
+ */
+function failure(e: unknown, formGone = false): string {
+  if (e instanceof ApiError && e.status === 409) return `${errorMessage(e)}. A run may already have been started: look in Runs before ${formGone ? 'starting it again' : 'you press Run again'}.`
   if (unanswered(e))
-    return `${errorMessage(e)} It is not known whether the run started. Running the same definition again does not start a second one, unless Foreman has restarted since: if in doubt, look in Runs.`
+    return `${errorMessage(e)} It is not known whether the run started${
+      formGone ? ': look in Runs before starting it again.' : '. Running the same definition again does not start a second one, unless Foreman has restarted since: if in doubt, look in Runs.'
+    }`
   return errorMessage(e)
 }
 
@@ -52,7 +57,7 @@ export function OneOffEditor({ tab, onTab }: { tab: TabId; onTab: (t: TabId) => 
     mutationFn: ({ spec, key }: { spec: TaskSpec; key: string }) =>
       api.post('/runs', { body: { spec }, idempotencyKey: key }).catch((e: unknown) => {
         // The form that would say it is gone: whoever left still learns that the run may not have started.
-        if (!here.current) announce(failure(e), 'error')
+        if (!here.current) announce(failure(e, true), 'error')
         throw e
       }),
     invalidate: [['runs']],
@@ -89,7 +94,11 @@ export function OneOffEditor({ tab, onTab }: { tab: TabId; onTab: (t: TabId) => 
       {
         onError: (e) => {
           busy.current = false
-          if (e instanceof ApiError && e.status === 409) keys.current.delete(spec)
+          if (e instanceof ApiError && e.status === 409) {
+            keys.current.delete(spec)
+            // What this answer says replaces it: two notices would contradict each other.
+            setUnsure(undefined)
+          }
           if (unanswered(e)) setUnsure(failure(e))
           else if (e instanceof ApiError && e.fields.length) {
             const { mapped, rest } = placeErrors(e.fieldErrors(), ONE_OFF_TABS)
