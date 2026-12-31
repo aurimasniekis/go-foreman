@@ -6,10 +6,22 @@ workflow copies it into the release notes.
 
 ## [Unreleased]
 
+### Upgrading
+
+- This release changes the database when the server first starts: a migration adds a column to `runs` and a built-in
+  task that holds one-off runs. Before the migration, the server keeps a copy of the database in `snapshots/`.
+- Going back to 0.4.2 needs that copy. 0.4.2 does not start on the migrated database. Stop the server and restore the
+  copy made before the upgrade, as [backup and restore](docs/guides/backup.md#restore) describes. Everything stored
+  since the upgrade is lost, one-off runs and their results included.
+
 ### Added
 
-- One-off runs: `POST /runs` starts a run from its own definition, without a task. It needs `tasks:write` and
-  `tasks:run`. With an `Idempotency-Key` header a retry starts no second run; a restart of the server forgets the keys.
+- One-off runs: a run without a task, from its own definition. `POST /runs` starts one and needs `tasks:write` and
+  `tasks:run`. The web app starts one with **One-off run** on Runs and Tasks; a finished one can be run again, edited
+  and run again, or saved as a task. One-off runs keep no memory, storage or workspace, are listed with the other runs,
+  and count in usage and in Pulse, as `one_off`.
+- `POST /runs` takes an `Idempotency-Key` header: a retry with the same key and definition within 24 hours starts no
+  second run. The keys are kept in memory, so a restart of the server forgets them.
 
 ### Changed
 
@@ -17,8 +29,8 @@ workflow copies it into the release notes.
 
 ### Fixed
 
-- Saving a task in the web app keeps empty parts of its result and input schema, such as a property without keywords or an
-  empty default. They were dropped, which could leave a result that no run can deliver.
+- Saving a task in the web app keeps empty parts of its result and input schema, such as a property without keywords or
+  an empty default. They were dropped, which could leave a result that no run can deliver.
 - Changing the environment variables of a task in the web app no longer changes the others: empty values are kept, a
   variable keeps its exact value while its line is unchanged, and a value of several lines is shown on one line, with
   `⏎` for each line break.

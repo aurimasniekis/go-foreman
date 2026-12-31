@@ -9,7 +9,7 @@ writes, per request, per run and per credential. Each run shows its tokens and e
 
 - **Range**: the last 24 hours, 7, 30 or 90 days. Days follow the browser's time zone.
 - **Split by** task, credential, model, agent or trigger (how runs were started). Selecting a row filters by it, so
-  you can see, for example, which models one task used.
+  you can see, for example, which models one task used. One-off runs are one row, **One-off runs**.
 - **Totals**: tokens, input and output, cache reads and writes, requests, runs and estimated cost, with a chart per day
   and a table that can also be read as text.
 

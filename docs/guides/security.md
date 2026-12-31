@@ -19,13 +19,13 @@ The browser session is a cookie; requests that change something also carry a CSR
 
 ## Roles and permissions
 
-Every API operation needs exactly one permission, and the web app offers only what the person may do.
+Most API operations need one permission. Starting a one-off run needs two, and so does running one again. The web app offers only what the person may do.
 
 | Permission | Allows |
 |---|---|
-| `tasks:read` | See tasks, their revisions, triggers and deliveries |
-| `tasks:write` | Create, change and delete tasks and triggers; rotate webhook secrets; restore or clear kept state |
-| `tasks:run` | Start runs |
+| `tasks:read` | See tasks, their revisions, triggers and deliveries, and the definition of a one-off run |
+| `tasks:write` | Create, change and delete tasks and triggers; rotate webhook secrets; restore or clear kept state; with `tasks:run`, start a one-off run |
+| `tasks:run` | Start runs of tasks; with `tasks:write`, start one-off runs |
 | `runs:read` | See runs and their events, Home, usage and the versions a task keeps |
 | `runs:cancel` | Cancel runs |
 | `runs:sensitive` | See a run's terminal, raw logs and workspace archive, and the files a task keeps between runs |
@@ -43,6 +43,8 @@ Every API operation needs exactly one permission, and the web app offers only wh
 | **operator** | A viewer's, and `tasks:run`, `runs:cancel`, `runs:sensitive` |
 | **editor** | An operator's, and `tasks:write`, `credentials:read`, `mcp:read`, `settings:read` |
 | **admin** | Everything |
+
+Starting a one-off run, and running one again, needs `tasks:write` and `tasks:run` together. An operator may start a task, but may not choose what a one-off run executes.
 
 There is one team per installation: roles apply to every task.
 

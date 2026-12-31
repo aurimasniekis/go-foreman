@@ -2,7 +2,7 @@
 
 A run is one execution of a task, named after it: `parse-feed/12` is the twelfth run of Parse feed. It records the task
 revision, the input, how it was started (by hand, a schedule, a webhook or Pulse) and by whom, and everything that
-happened. Seeing runs needs `runs:read`; starting one `tasks:run`; cancelling one `runs:cancel`; the container's
+happened. Seeing runs needs `runs:read`; starting one `tasks:run` (a [one-off run](#one-off-runs) needs `tasks:write` too); cancelling one `runs:cancel`; the container's
 terminal, the raw logs and what a task keeps need `runs:sensitive` ([roles](security.md#roles-and-permissions)).
 
 ## Lifecycle
@@ -70,4 +70,47 @@ whatever a run writes is treated as hostile. Results are kept for `retention.art
 ## Cancel and run again
 
 **Cancel** stops an active run: a queued run never starts, a running one has its container stopped. **Run again**
-starts a new run of the task's current revision with the same input, and records which run it repeats.
+starts a new run of the task's current revision with the same input, and records which run it repeats. A one-off run starts again from its own definition, and that needs `tasks:write` as well.
+
+## One-off runs
+
+A one-off run has no task. You give its definition when you start it: what a task's specification holds, such as the prompt, model, container, network, tools, result and limits. It is named `one_off/17` and listed with the other runs. Its definition is kept with the run, so retention takes it with the run.
+
+It is not a task. A one-off run has no memory, storage or kept workspace, no input form and no triggers. It does not wait for other one-off runs: several run at once. Without a name, its name is the first line of its prompt, cut to 80 characters.
+
+Starting one needs `tasks:write` and `tasks:run`. It chooses its own prompt, image, credential, network and tools, which is what writing a task and running it allow. Seeing one needs `runs:read`, and its definition is shown to those who may read tasks ([roles](security.md#roles-and-permissions)).
+
+### In the web app
+
+**One-off run**, on **Runs** or **Tasks** or in the command palette, opens the task editor without what only a saved task has: no General tab, input, concurrency, memory, storage or triggers. The name is at the top of **Prompt**. **Run** starts the run and opens its page.
+
+A finished one-off run offers these to people who may read and write tasks:
+
+- **Run again** starts it again from its own definition.
+- **Edit and run again** opens the form filled in with its definition. The run does not change.
+- **Save as a task** opens the new task form filled in with it. Nothing is saved until **Create task**.
+
+### Through the API
+
+`POST /api/v1/runs` takes the definition as `spec`, as a task's is, without `input_schema`, `concurrency`, `persistence` or a kept workspace. `name` and `prompt` are required; an empty `name` becomes the first line of the prompt.
+
+```sh
+curl -X POST https://foreman.example.com/api/v1/runs \
+  -H "Authorization: Bearer $FOREMAN_TOKEN" \
+  -H "Idempotency-Key: changelog-review-1" \
+  -H "Content-Type: application/json" \
+  -d '{"spec": {
+        "name": "",
+        "prompt": "Read https://github.com/acme/api/blob/main/CHANGELOG.md and list the breaking changes since 1.0.",
+        "runtime": {"model": "claude-opus-5-6"},
+        "container": {"network": {"policy": "allowlist", "hosts": ["github.com"]}},
+        "tools": {"builtin": ["WebFetch"]},
+        "result": {"type": "markdown"},
+        "limits": {"cost_usd": "2"}}}'
+```
+
+The answer is `201 Created` with the run: `"name": "one_off/17"` and `"one_off": true`.
+
+Send an `Idempotency-Key` header of 8 to 128 printable ASCII characters to make a retry safe. For 24 hours, the same key with the same definition returns the first run and starts nothing. The same key with another definition is refused with `409`. A request that failed is not kept, so it may be sent again with its key. Keys belong to the user, and each API token has its own. They are kept in memory: a restart of the server forgets them, so a retry after one may start a second run.
+
+Retention deletes a one-off run like any other, and its definition goes with it. Its usage stays under **One-off runs** ([usage](usage.md)).

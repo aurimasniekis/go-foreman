@@ -30,6 +30,8 @@ Only API tokens are accepted: a browser session cannot call the tools.
   destructive hints), so a client can ask before calling the destructive ones.
 - **Audit.** Every change is in the audit log as made by the token's owner, marked as coming through MCP.
 
+`start_one_off_run` needs `tasks:write` and `tasks:run`. The tool is listed to a token that has `tasks:write` alone, but a call without `tasks:run` is refused. Runs of a task are started with `start_run` and need `tasks:run`.
+
 ## Examples
 
 What an assistant can do with a token of an operator:
