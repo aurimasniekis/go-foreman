@@ -1,3 +1,4 @@
+import { focusManager } from '@tanstack/react-query'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -230,11 +231,44 @@ describe('save as a task', () => {
     expect(screen.getByRole('textbox', { name: /^Slug/ })).toHaveValue('daily-news')
   })
 
+  it('keeps the run in the address across the tabs', async () => {
+    const router = await form()
+    await userEvent.click(screen.getByRole('tab', { name: 'Results' }))
+    await waitFor(() => expect(router.state.location.search).toEqual({ from_run: 'run_1', tab: 'results' }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  })
+
   it('leaves an unchanged form without asking', async () => {
     const router = await form()
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/tasks'))
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  })
+})
+
+describe('the definition a form is filled in from', () => {
+  it('is read once while the form is open', async () => {
+    open('/runs/new?from=run_1')
+    await prompt()
+    // What would read a stale answer again.
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+    await new Promise((r) => setTimeout(r, 50))
+    expect(sent('GET /runs/run_1')).toHaveLength(1)
+    focusManager.setFocused(undefined)
+  })
+
+  it('is not kept once the form is left', async () => {
+    const router = open('/runs/new?from=run_1')
+    await prompt()
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/runs'))
+    server.answers['GET /runs/run_1'] = { body: { ...run, definition: { ...definition, prompt: 'Read it again.' } } }
+    // gcTime counts from a timer.
+    await new Promise((r) => setTimeout(r, 10))
+    await router.navigate({ to: '/runs/new', search: { from: 'run_1' } })
+    await waitFor(async () => expect(await prompt()).toHaveValue('Read it again.'))
+    expect(sent('GET /runs/run_1')).toHaveLength(2)
   })
 })
 
@@ -304,9 +338,10 @@ describe('a link that cannot fill in a form', () => {
     await told(`${url}run_gone`, 'There is no such run', emptyName, empty)
   })
 
+  // A dot is in no ID; unlike "..", an address keeps it, so a request for it would be seen.
   it.each(pages)('asks for nothing on %s when what is named is no ID', async (url, emptyName, empty) => {
-    await told(`${url}..`, 'There is no such run', emptyName, empty)
-    expect(server.asked.filter((r) => r.line.includes('..'))).toEqual([])
+    await told(`${url}run.1`, 'There is no such run', emptyName, empty)
+    expect(sent('GET /runs/run.1')).toHaveLength(0)
   })
 
   it.each(pages)('says on %s that the run is a task’s, and links to it', async (url, emptyName, empty) => {

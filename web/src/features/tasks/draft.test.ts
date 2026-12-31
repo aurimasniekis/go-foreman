@@ -323,6 +323,18 @@ describe('a draft filled in from a run', () => {
     expect(fromDraft(draftFromRun(stored, 'task')).input!.spec).toEqual(stored)
   })
 
+  // Each value would be read differently from its text.
+  it.each([
+    ['labels', { ...stored, labels: { empty: '', padded: ' x ' } }],
+    ['hosts', { ...stored, container: { network: { policy: 'allowlist' as const, hosts: [' example.com ', ''] } } }],
+    ['placement labels', { ...stored, placement: { labels: { empty: '', padded: ' x ' } } }],
+    ['agents', { ...stored, placement: { agents: [' agt_1 ', ''] } }],
+    ['required files', { ...stored, result: { type: 'files' as const, required: [' report.md ', ''] } }],
+  ])('keeps untouched %s as stored', (_, spec) => {
+    expect(fromOneOffDraft(draftFromRun(spec, 'run')).spec).toEqual(spec)
+    expect(fromDraft(draftFromRun(spec, 'task')).input!.spec).toEqual(spec)
+  })
+
   it('reads the text of what was changed', () => {
     const d = draftFromRun(stored, 'run')
     const out = fromOneOffDraft({ ...d, tools: ['Read', 'Write'], text: { ...d.text, env: 'MODE=fast', otherTools: '' } }).spec!
