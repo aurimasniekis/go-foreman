@@ -64,6 +64,12 @@ function open(url: string) {
       </TooltipProvider>
     </QueryClientProvider>,
   )
+  return router
+}
+
+const notApproved = {
+  status: 422,
+  body: { code: 'validation_failed', detail: 'spec.container.image: agent:1 is not an approved image', errors: [{ field: 'spec.container.image', message: 'agent:1 is not an approved image' }] },
 }
 
 /** Addresses in the page that lead to the task one-off runs belong to, which has no page. */
@@ -146,14 +152,60 @@ describe('one-off runs', () => {
   })
 
   it('says why a definition that is no longer allowed cannot run again', async () => {
-    answers['POST /runs/run_2/rerun'] = {
-      status: 422,
-      body: { code: 'validation_failed', detail: 'spec.container.image: agent:1 is not an approved image', errors: [{ field: 'spec.container.image', message: 'agent:1 is not an approved image' }] },
-    }
+    answers['POST /runs/run_2/rerun'] = notApproved
     open('/tasks/one_off/runs/7')
     await userEvent.click(await screen.findByRole('button', { name: 'Run again' }))
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('This run cannot be started again')
-    expect(within(alert).getByRole('listitem')).toHaveTextContent('agent:1 is not an approved imagespec.container.image')
+    const item = within(alert).getByRole('listitem')
+    expect(item).toHaveTextContent('agent:1 is not an approved image Field spec.container.image')
+    // The field has its own line.
+    expect(within(item).getByText('spec.container.image').parentElement).toHaveClass('block')
+    // The notice says it all: no toast repeats it.
+    expect(screen.getAllByText(/is not an approved image/)).toHaveLength(1)
+  })
+
+  it('tells a refused Run again on the run of a task in a toast, without the notice', async () => {
+    answers['POST /runs/run_1/rerun'] = notApproved
+    open('/tasks/parse-feed/runs/1')
+    await userEvent.click(await screen.findByRole('button', { name: 'Run again' }))
+    expect((await screen.findAllByText(/is not an approved image/)).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/This run cannot be started again/)).not.toBeInTheDocument()
+  })
+
+  it('does not take the refusal along to another run', async () => {
+    const other = listed({ ...oneOff, id: 'run_3', number: 8, name: 'one_off/8' })
+    answers['GET /tasks/one_off/runs/8'] = { body: detail(other) }
+    answers['POST /runs/run_2/rerun'] = notApproved
+    // A run that was seen before is shown at once, so the page and its state stay.
+    const router = open('/tasks/one_off/runs/8')
+    await screen.findByRole('heading', { level: 1, name: 'Compare changelogs #8' })
+    await router.navigate({ to: '/tasks/$task/runs/$number', params: { task: 'one_off', number: '7' }, search: {} })
+    await screen.findByRole('heading', { level: 1, name: 'Compare changelogs #7' })
+    await userEvent.click(screen.getByRole('button', { name: 'Run again' }))
+    await screen.findByText(/This run cannot be started again/)
+    await router.navigate({ to: '/tasks/$task/runs/$number', params: { task: 'one_off', number: '8' }, search: {} })
+    await screen.findByRole('heading', { level: 1, name: 'Compare changelogs #8' })
+    expect(screen.queryByText(/This run cannot be started again/)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['one-off', '/tasks/one_off/runs/7?tab=activity', false],
+    ['task', '/tasks/parse-feed/runs/1?tab=activity', true],
+  ])('names a revision in the activity of a %s run at %s: %s', async (_, url, named) => {
+    open(url)
+    await screen.findByText('Started by')
+    expect(screen.queryByText('Revision') !== null).toBe(named)
+  })
+
+  it('marks them on Home among what needs attention', async () => {
+    const failed = { state: 'failed', message: 'The model refused.', finished_at: new Date().toISOString() } as const
+    answers['GET /runs'] = { body: { items: [{ ...oneOff, ...failed }] } }
+    answers['GET /tasks'] = { body: { items: [{ id: 'tsk_1', slug: 'parse-feed', enabled: true, spec: { name: 'Parse feed' } }] } }
+    open('/')
+    const heading = await screen.findByRole('heading', { level: 2, name: /Needs attention/ })
+    const section = heading.closest('section')!
+    expect(await within(section).findByRole('link', { name: /Compare changelogs/ })).toHaveAttribute('href', '/tasks/one_off/runs/7')
+    expect(section).toHaveTextContent('One-off · ')
   })
 })

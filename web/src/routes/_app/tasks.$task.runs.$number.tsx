@@ -216,8 +216,8 @@ function Refusal({ error }: { error: Error }) {
           <ul className="mt-1 list-disc pl-5">
             {fields.map((f) => (
               <li key={`${f.field} ${f.message}`}>
-                {f.message}
-                {f.field && <span className="ml-2 font-mono text-meta break-all opacity-80">{f.field}</span>}
+                {f.message}{' '}
+                {f.field && <span className="block text-meta [overflow-wrap:anywhere] opacity-80">Field <span className="font-mono">{f.field}</span></span>}
               </li>
             ))}
           </ul>
