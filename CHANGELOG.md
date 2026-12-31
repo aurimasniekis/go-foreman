@@ -6,6 +6,8 @@ workflow copies it into the release notes.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-31
+
 ### Upgrading
 
 - This release changes the database when the server first starts: a migration adds a column to `runs` and a built-in
