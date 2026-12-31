@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { McpServer } from '@/lib/api/types'
-import { credentialChoice, fieldFor, fromDraft, getIn, grantView, keepsState, oneAtATime, overlapsRuns, prune, setGrant, setIn, tabOf, toDraft, withCredentialChoice, withGrant, withPersistence } from './draft'
+import { credentialChoice, fieldFor, fromDraft, fromOneOffDraft, getIn, grantView, keepsState, oneAtATime, overlapsRuns, prune, setGrant, setIn, tabOf, toDraft, withCredentialChoice, withGrant, withPersistence } from './draft'
 
 const task = {
   slug: 'parse-feed',
@@ -215,5 +215,39 @@ describe('memory and storage', () => {
     expect(fieldFor('body.spec.persistence.storage_mb')).toBe('spec.persistence.storage_mb')
     expect(tabOf('spec.persistence.save')).toBe('advanced')
     expect(tabOf('spec.concurrency.overlap')).toBe('limits')
+  })
+})
+
+describe('one-off drafts', () => {
+  it('never sends what a one-off run does not have, also from a definition that has it', () => {
+    const d = toDraft({
+      slug: 'parse-feed',
+      enabled: true,
+      spec: {
+        ...task.spec,
+        description: 'Reads a feed.',
+        icon: 'rss',
+        concurrency: { overlap: 'parallel' },
+        persistence: { memory: true },
+        retention: { keep_workspace: true, workspace_days: 3, logs_days: 7 },
+      },
+    })
+    const { spec } = fromOneOffDraft(d)
+    expect(Object.keys(spec!).sort()).toEqual(['container', 'name', 'prompt', 'result', 'retention', 'tools'])
+    expect(spec!.retention).toEqual({ logs_days: 7 })
+  })
+
+  it('sends an empty name and prompt, and no retention left empty', () => {
+    const d = setIn(toDraft(), 'spec.retention', { keep_workspace: false })
+    const { spec } = fromOneOffDraft(d)
+    expect(spec).toMatchObject({ name: '', prompt: '' })
+    expect(spec).not.toHaveProperty('retention')
+  })
+
+  it('does not refuse text of an input a one-off run does not take', () => {
+    const d = toDraft()
+    d.text.inputSchema = '{'
+    d.text.labels = 'x'
+    expect(fromOneOffDraft(d).errors).toBeUndefined()
   })
 })

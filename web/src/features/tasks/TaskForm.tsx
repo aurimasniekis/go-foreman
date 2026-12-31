@@ -26,6 +26,7 @@ import {
   withPersistence,
   type Errors,
   type Persistence as Keep,
+  type TABS,
   type TabId,
 } from './draft'
 import { CheckList, CodeField, Group, NumberField, Row, SelectField, SwitchField, TextAreaField, TextField, useEditor } from './fields'
@@ -34,7 +35,7 @@ import { PromptPreview } from './PromptPreview'
 import type { useLeaveGuard } from './useDraftForm'
 
 interface FormTabsProps {
-  tabs: { id: TabId; label: string }[]
+  tabs: typeof TABS
   tab: TabId
   onTab: (t: TabId) => void
   errors: Errors
@@ -52,7 +53,7 @@ interface FormTabsProps {
  * of the EditorProvider around it.
  */
 export function FormTabs({ tabs, tab, onTab, errors, triggerCount, general, triggers, slug }: FormTabsProps) {
-  const errorTabs = new Set(Object.keys(errors).map(tabOf))
+  const errorTabs = new Set(Object.keys(errors).map((k) => tabOf(k, tabs)))
   const shown = tabs.some((t) => t.id === tab) ? tab : tabs[0]!.id
   // On narrow screens the tabs scroll sideways: keep the open one in sight, such as Triggers opened from a link.
   const tabList = React.useRef<HTMLDivElement>(null)
@@ -126,12 +127,14 @@ export function FormBar({ children }: { children: React.ReactNode }) {
 }
 
 /** LeaveDialog asks whether to leave the changes behind, once useLeaveGuard has held the way. */
-export function LeaveDialog({ blocker, description }: { blocker: ReturnType<typeof useLeaveGuard>['blocker']; description: string }) {
+export function LeaveDialog({ blocker, title = 'Leave without saving?', description }: { blocker: ReturnType<typeof useLeaveGuard>['blocker']; title?: string; description: string }) {
   if (blocker.status !== 'blocked') return null
-  return <ConfirmDialog open onOpenChange={(o) => !o && blocker.reset()} tone="danger" title="Leave without saving?" description={description} confirmLabel="Leave" onConfirm={() => blocker.proceed()} />
+  return <ConfirmDialog open onOpenChange={(o) => !o && blocker.reset()} tone="danger" title={title} description={description} confirmLabel="Leave" onConfirm={() => blocker.proceed()} />
 }
 
 function Prompt() {
+  const { oneOff } = useEditor()
+  if (oneOff) return <OneOffPrompt />
   return (
     <div className="flex flex-col gap-4">
       <Group title="Input" description="A JSON Schema for what each run is given. Leave empty for a task that takes no input.">
@@ -146,18 +149,50 @@ function Prompt() {
           </>
         }
       >
-        <CodeField path="spec.prompt" label="Prompt" required language="markdown" height="min-h-64" />
-        <CodeField path="spec.instructions" label="Extra system instructions" language="markdown" height="min-h-24" hint="Added after the service's own instructions, which explain how to deliver the result." />
+        <PromptFields />
       </Group>
       <PromptPreview />
     </div>
   )
 }
 
+/** A one-off run takes no input, and is named here: it has no General tab. */
+function OneOffPrompt() {
+  return (
+    <div className="flex flex-col gap-4">
+      <Group title="Run">
+        <Row>
+          <TextField path="spec.name" label="Name" hint="Optional: without one, the first line of the prompt names the run." placeholder="Compare two changelogs" />
+        </Row>
+      </Group>
+      <Group
+        title="Prompt"
+        description={
+          <>
+            Markdown. <code className="font-mono">{'{{ run.id }}'}</code>, <code className="font-mono">{'{{ run.number }}'}</code> and <code className="font-mono">{'{{ trigger.kind }}'}</code> are replaced.
+          </>
+        }
+      >
+        <PromptFields />
+      </Group>
+      <PromptPreview />
+    </div>
+  )
+}
+
+function PromptFields() {
+  return (
+    <>
+      <CodeField path="spec.prompt" label="Prompt" required language="markdown" height="min-h-64" />
+      <CodeField path="spec.instructions" label="Extra system instructions" language="markdown" height="min-h-24" hint="Added after the service's own instructions, which explain how to deliver the result." />
+    </>
+  )
+}
+
 const resource = (unit: string) => ({ unit, placeholder: 'Default' })
 
 function Agent() {
-  const { draft } = useEditor()
+  const { draft, oneOff } = useEditor()
   const images = useQuery({ ...imagesQuery, retry: false })
   const policy = useQuery({ ...containerSettingsQuery, retry: false })
   const fixed = policy.data?.image_policy === 'approved' && images.data
@@ -202,7 +237,7 @@ function Agent() {
             ]}
           />
         </Row>
-        <TextAreaField path="text.env" label="Environment" mono minRows={2} placeholder="LOG_LEVEL=debug" hint="One NAME=value per line. Not for secrets: they are visible to everyone who can read the task." />
+        <TextAreaField path="text.env" label="Environment" mono minRows={2} placeholder="LOG_LEVEL=debug" hint={`One NAME=value per line. Not for secrets: they are visible to everyone who can ${oneOff ? 'see the run' : 'read the task'}.`} />
       </Group>
       <Group title="Network" description="The container never reaches the host or the local network.">
         <Row>
@@ -320,6 +355,7 @@ function Results() {
 }
 
 function Limits() {
+  const { oneOff } = useEditor()
   const defaults = useQuery({ ...runSettingsQuery, retry: false }).data
   const d = (v: number | string | undefined, unit = '') => (v ? `${v}${unit} (default)` : 'No limit')
   return (
@@ -339,22 +375,24 @@ function Limits() {
           <NumberField path="spec.limits.mcp_calls" label="MCP calls" placeholder={d(defaults?.limits.mcp_calls)} />
         </Row>
       </Group>
-      <Concurrency>
-        <Row>
-          <SelectField
-            path="spec.concurrency.overlap"
-            label="When runs overlap"
-            empty="Default: wait"
-            options={[
-              { value: 'queue', label: 'Wait for the earlier runs' },
-              { value: 'parallel', label: 'Run them together' },
-              { value: 'skip', label: 'Skip the new run' },
-              { value: 'replace', label: 'Cancel the earlier runs' },
-            ]}
-          />
-          <NumberField path="spec.concurrency.max_runs" label="Runs at once" placeholder="1" hint="With “run them together”: the most at the same time." />
-        </Row>
-      </Concurrency>
+      {!oneOff && (
+        <Concurrency>
+          <Row>
+            <SelectField
+              path="spec.concurrency.overlap"
+              label="When runs overlap"
+              empty="Default: wait"
+              options={[
+                { value: 'queue', label: 'Wait for the earlier runs' },
+                { value: 'parallel', label: 'Run them together' },
+                { value: 'skip', label: 'Skip the new run' },
+                { value: 'replace', label: 'Cancel the earlier runs' },
+              ]}
+            />
+            <NumberField path="spec.concurrency.max_runs" label="Runs at once" placeholder="1" hint="With “run them together”: the most at the same time." />
+          </Row>
+        </Concurrency>
+      )}
       <Group title="Retries" description="Only failures of the infrastructure are tried again, such as a lost agent or container. A run that fails on its own is not.">
         <Row>
           <NumberField path="spec.retry.max_attempts" label="Attempts" placeholder={d(defaults?.retry.max_attempts)} min={1} />
@@ -366,18 +404,19 @@ function Limits() {
 }
 
 function Advanced({ slug }: { slug?: string }) {
+  const { oneOff } = useEditor()
   return (
     <div className="flex flex-col gap-4">
-      <Persistence slug={slug} />
+      {!oneOff && <Persistence slug={slug} />}
       <Group title="Retention" description="How long a finished run keeps its files. The run's record and result summary stay.">
         <Row cols={3}>
           <NumberField path="spec.retention.logs_days" label="Logs" unit="days" placeholder="Default" />
           <NumberField path="spec.retention.artifacts_days" label="Results" unit="days" placeholder="Default" />
-          <NumberField path="spec.retention.workspace_days" label="Workspace" unit="days" placeholder="Default" />
+          {!oneOff && <NumberField path="spec.retention.workspace_days" label="Workspace" unit="days" placeholder="Default" />}
         </Row>
-        <SwitchField path="spec.retention.keep_workspace" label="Keep the workspace" hint="Archive the run's working directory when it ends, to download or inspect later." />
+        {!oneOff && <SwitchField path="spec.retention.keep_workspace" label="Keep the workspace" hint="Archive the run's working directory when it ends, to download or inspect later." />}
       </Group>
-      <Group title="Placement" description="Which execution agents may take this task's runs.">
+      <Group title="Placement" description={`Which execution agents may take ${oneOff ? 'this run' : "this task's runs"}.`}>
         <TextAreaField path="text.placementLabels" label="Agent labels" mono minRows={2} placeholder="gpu=true" hint="One key=value per line; an agent needs all of them." />
         <TextAreaField path="text.agents" label="Only these agents" mono minRows={2} hint="Agent names, one per line. Leave empty for any agent." />
       </Group>

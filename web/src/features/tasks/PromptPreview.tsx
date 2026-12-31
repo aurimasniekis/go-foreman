@@ -7,7 +7,7 @@ import { Notice } from '@/components/ui/notice'
 import { ApiError, api, errorMessage } from '@/lib/api/client'
 import type { TaskPreview } from '@/lib/api/types'
 import { schemaExample } from '@/lib/schema-example'
-import { fromDraft } from './draft'
+import { fromDraft, fromOneOffDraft } from './draft'
 import { Group } from './fields'
 import { useEditor } from './fields'
 
@@ -21,7 +21,7 @@ const example = (schema: unknown) => JSON.stringify(schemaExample(schema), null,
  * input, as the server would for a run, without saving the task.
  */
 export function PromptPreview() {
-  const { draft } = useEditor()
+  const { draft, oneOff } = useEditor()
   const [input, setInput] = React.useState<string>()
   const [busy, setBusy] = React.useState(false)
   const [result, setResult] = React.useState<TaskPreview>()
@@ -40,15 +40,17 @@ export function PromptPreview() {
     setError(undefined)
     let value: unknown
     try {
-      value = text.trim() ? JSON.parse(text) : undefined
+      value = !oneOff && text.trim() ? JSON.parse(text) : undefined
     } catch (e) {
       return setError(`The example input is not valid JSON: ${(e as Error).message}`)
     }
-    const out = fromDraft(draft)
-    if (out.errors) return setError('Fix the problems in the task first: ' + Object.values(out.errors).join('; '))
+    const out = oneOff ? fromOneOffDraft(draft) : fromDraft(draft)
+    if (out.errors) return setError(`Fix the problems ${oneOff ? '' : 'in the task '}first: ` + Object.values(out.errors).join('; '))
+    // The server's one-off runs belong to `one_off`, and its preview wants a name.
+    const body = 'spec' in out ? { slug: 'one_off', spec: { ...out.spec, name: out.spec.name.trim() || 'One-off run' } } : { slug: out.input.slug || undefined, spec: out.input.spec, input: value }
     setBusy(true)
     try {
-      setResult(await api.post('/tasks/preview', { body: { slug: out.input.slug || undefined, spec: out.input.spec, input: value } }))
+      setResult(await api.post('/tasks/preview', { body }))
     } catch (e) {
       setResult(undefined)
       setError(e instanceof ApiError && e.fields.length ? e.fields.map((f) => `${f.field.replace(/^body\./, '')}: ${f.message}`).join('\n') : errorMessage(e))
@@ -58,13 +60,15 @@ export function PromptPreview() {
   }
 
   return (
-    <Group title="Preview" description="The prompt and instructions a run gets for an example input. Nothing is saved or started.">
-      <div className="flex flex-col gap-1.5">
-        <span className="text-meta text-secondary">Example input</span>
-        <React.Suspense fallback={<Spinner />}>
-          <CodeEditor label="Example input" language="json" value={text} onChange={setInput} className="min-h-24" />
-        </React.Suspense>
-      </div>
+    <Group title="Preview" description={`The prompt and instructions ${oneOff ? 'the run gets' : 'a run gets for an example input'}. Nothing is saved or started.`}>
+      {!oneOff && (
+        <div className="flex flex-col gap-1.5">
+          <span className="text-meta text-secondary">Example input</span>
+          <React.Suspense fallback={<Spinner />}>
+            <CodeEditor label="Example input" language="json" value={text} onChange={setInput} className="min-h-24" />
+          </React.Suspense>
+        </div>
+      )}
       <div>
         <Button onClick={() => void render()} disabled={busy}>
           {busy ? <Spinner size={14} /> : <Eye aria-hidden="true" />} Show the prompt

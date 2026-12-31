@@ -144,6 +144,60 @@ test('a one-off run is listed, filtered and run again, and leads to no task page
   await expectGoodPage(page)
 })
 
+test('a one-off run is written and started, from each place that offers it', async ({ page }) => {
+  test.setTimeout(90_000)
+  await signIn(page)
+  // The specs of this file share a server, so the image may be there already.
+  const images = (await call(page, 'GET', '/images')) as { items: { ref: string }[] }
+  if (!images.items.some((i) => i.ref === 'foreman-claude:dev')) await call(page, 'POST', '/images', { ref: 'foreman-claude:dev', name: 'Claude Code', default: true })
+
+  const form = page.getByRole('tablist', { name: 'Task settings' })
+  const run = page.getByRole('button', { name: 'Run', exact: true })
+
+  await page.goto('/runs')
+  await page.getByRole('link', { name: 'One-off run' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'One-off run' })).toBeVisible()
+  await expect(form.getByRole('tab', { name: 'Prompt' })).toHaveAttribute('aria-selected', 'true')
+  // Run stays in reach on every tab, also the long ones.
+  for (const tab of await form.getByRole('tab').all()) {
+    await tab.click()
+    await expect(run).toBeInViewport({ ratio: 1 })
+    await expectGoodPage(page)
+  }
+
+  // Refused by the server: it is said on the tab of the field.
+  await run.click()
+  await expect(form.getByRole('tab', { name: 'Prompt' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByText('is required')).toBeVisible()
+
+  const prompt = page.getByRole('textbox', { name: 'Prompt', exact: true })
+  await prompt.click()
+  await page.keyboard.type('List what is new.')
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await page.getByRole('alertdialog', { name: 'Leave without running?' }).getByRole('button', { name: 'Cancel' }).click()
+  await run.dblclick()
+  await expect(page).toHaveURL(/\/tasks\/one_off\/runs\/\d+$/)
+  await expect(page.getByRole('heading', { level: 1, name: /List what is new\. #\d+/ })).toBeVisible()
+  const number = Number(page.url().split('/').pop())
+
+  await page.goto('/tasks')
+  await page.getByRole('link', { name: 'Run once' }).click()
+  await expect(page).toHaveURL(/\/runs\/new$/)
+
+  await page.goto('/')
+  if (isPhone(page)) await page.getByRole('button', { name: 'Search' }).click()
+  else await page.keyboard.press('ControlOrMeta+k')
+  await page.getByRole('option', { name: 'One-off run' }).click()
+  await expect(page).toHaveURL(/\/runs\/new$/)
+  await page.getByRole('textbox', { name: 'Name' }).fill('Read the news')
+  await prompt.click()
+  await page.keyboard.type('Read the news.')
+  await run.click()
+  // The double click started one run: the next number follows it.
+  await expect(page).toHaveURL(new RegExp(`/tasks/one_off/runs/${number + 1}$`))
+  await expect(page.getByRole('heading', { level: 1, name: `Read the news #${number + 1}` })).toBeVisible()
+})
+
 test('a long failure message is truncated and every column stays in view', async ({ page }) => {
   test.skip(isPhone(page), 'the widths are set here')
   // Stands in for a run that failed with a long message, which needs an agent to happen.

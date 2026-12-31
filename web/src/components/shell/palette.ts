@@ -1,7 +1,8 @@
 import type { LucideIcon } from 'lucide-react'
-import { Keyboard, LogOut, Moon, PanelLeft, Sun } from 'lucide-react'
+import { Keyboard, LogOut, Moon, PanelLeft, Play, Sun } from 'lucide-react'
 import * as React from 'react'
 import { Store, useSelector } from '@tanstack/react-store'
+import { canStartOneOff } from '@/features/runs/permissions'
 import { settingsPages } from '@/features/settings/registry'
 import type { Me } from '@/lib/api/auth-types'
 import type { LayoutMode } from '@/lib/platform'
@@ -185,7 +186,10 @@ registerPaletteEntries('core.navigation', () => [
   ...settingsPages.map((n): PaletteEntry => ({ ...n, id: `settings.${n.id}`, group: 'Settings', keywords: ['settings', ...(n.keywords ?? [])], perform: (ctx) => ctx.navigate(n.to) })),
 ])
 
-registerPaletteEntries('core.actions', ({ layout }) => [
+registerPaletteEntries('core.actions', ({ layout, me }) => [
+  ...(canStartOneOff(me)
+    ? [{ id: 'action.one-off-run', group: 'Actions', label: 'One-off run', icon: Play, keywords: ['run once', 'new run', 'prompt'], perform: (ctx: PaletteContext) => ctx.navigate('/runs/new') }]
+    : []),
   ...(layout === 'desktop'
     ? [{ id: 'action.toggle-sidebar', group: 'Actions', label: 'Toggle sidebar', icon: PanelLeft, shortcut: '[', keywords: ['collapse', 'expand'], perform: toggleSidebar }]
     : []),

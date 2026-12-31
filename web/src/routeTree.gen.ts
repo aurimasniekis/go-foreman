@@ -12,9 +12,10 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
-import { Route as AppRunsRouteImport } from './routes/_app/runs'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppUsageRouteImport } from './routes/_app/usage'
+import { Route as AppRunsIndexRouteImport } from './routes/_app/runs.index'
+import { Route as AppRunsNewRouteImport } from './routes/_app/runs.new'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings.index'
 import { Route as AppSettingsAgentsRouteImport } from './routes/_app/settings.agents'
 import { Route as AppSettingsAuditRouteImport } from './routes/_app/settings.audit'
@@ -52,11 +53,6 @@ const AppIndexRoute = AppIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppRoute,
 } as any)
-const AppRunsRoute = AppRunsRouteImport.update({
-  id: '/runs',
-  path: '/runs',
-  getParentRoute: () => AppRoute,
-} as any)
 const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -65,6 +61,16 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
 const AppUsageRoute = AppUsageRouteImport.update({
   id: '/usage',
   path: '/usage',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppRunsIndexRoute = AppRunsIndexRouteImport.update({
+  id: '/runs/',
+  path: '/runs/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppRunsNewRoute = AppRunsNewRouteImport.update({
+  id: '/runs/new',
+  path: '/runs/new',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSettingsIndexRoute = AppSettingsIndexRouteImport.update({
@@ -182,9 +188,9 @@ const AppTasksTaskRunsNumberRoute = AppTasksTaskRunsNumberRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/sign-in': typeof SignInRoute
-  '/runs': typeof AppRunsRoute
   '/settings': typeof AppSettingsRouteWithChildren
   '/usage': typeof AppUsageRoute
+  '/runs/new': typeof AppRunsNewRoute
   '/settings/agents': typeof AppSettingsAgentsRoute
   '/settings/audit': typeof AppSettingsAuditRoute
   '/settings/authentication': typeof AppSettingsAuthenticationRoute
@@ -201,6 +207,7 @@ export interface FileRoutesByFullPath {
   '/settings/tokens': typeof AppSettingsTokensRoute
   '/settings/users': typeof AppSettingsUsersRoute
   '/tasks/new': typeof AppTasksNewRoute
+  '/runs/': typeof AppRunsIndexRoute
   '/settings/': typeof AppSettingsIndexRoute
   '/tasks/': typeof AppTasksIndexRoute
   '/tasks/$task/history': typeof AppTasksTaskHistoryRoute
@@ -210,9 +217,9 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
-  '/runs': typeof AppRunsRoute
   '/usage': typeof AppUsageRoute
   '/': typeof AppIndexRoute
+  '/runs/new': typeof AppRunsNewRoute
   '/settings/agents': typeof AppSettingsAgentsRoute
   '/settings/audit': typeof AppSettingsAuditRoute
   '/settings/authentication': typeof AppSettingsAuthenticationRoute
@@ -229,6 +236,7 @@ export interface FileRoutesByTo {
   '/settings/tokens': typeof AppSettingsTokensRoute
   '/settings/users': typeof AppSettingsUsersRoute
   '/tasks/new': typeof AppTasksNewRoute
+  '/runs': typeof AppRunsIndexRoute
   '/settings': typeof AppSettingsIndexRoute
   '/tasks': typeof AppTasksIndexRoute
   '/tasks/$task/history': typeof AppTasksTaskHistoryRoute
@@ -240,10 +248,10 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
   '/sign-in': typeof SignInRoute
-  '/_app/runs': typeof AppRunsRoute
   '/_app/settings': typeof AppSettingsRouteWithChildren
   '/_app/usage': typeof AppUsageRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/runs/new': typeof AppRunsNewRoute
   '/_app/settings/agents': typeof AppSettingsAgentsRoute
   '/_app/settings/audit': typeof AppSettingsAuditRoute
   '/_app/settings/authentication': typeof AppSettingsAuthenticationRoute
@@ -260,6 +268,7 @@ export interface FileRoutesById {
   '/_app/settings/tokens': typeof AppSettingsTokensRoute
   '/_app/settings/users': typeof AppSettingsUsersRoute
   '/_app/tasks/new': typeof AppTasksNewRoute
+  '/_app/runs/': typeof AppRunsIndexRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
   '/_app/tasks/': typeof AppTasksIndexRoute
   '/_app/tasks/$task/history': typeof AppTasksTaskHistoryRoute
@@ -272,9 +281,9 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/sign-in'
-    | '/runs'
     | '/settings'
     | '/usage'
+    | '/runs/new'
     | '/settings/agents'
     | '/settings/audit'
     | '/settings/authentication'
@@ -291,6 +300,7 @@ export interface FileRouteTypes {
     | '/settings/tokens'
     | '/settings/users'
     | '/tasks/new'
+    | '/runs/'
     | '/settings/'
     | '/tasks/'
     | '/tasks/$task/history'
@@ -300,9 +310,9 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/sign-in'
-    | '/runs'
     | '/usage'
     | '/'
+    | '/runs/new'
     | '/settings/agents'
     | '/settings/audit'
     | '/settings/authentication'
@@ -319,6 +329,7 @@ export interface FileRouteTypes {
     | '/settings/tokens'
     | '/settings/users'
     | '/tasks/new'
+    | '/runs'
     | '/settings'
     | '/tasks'
     | '/tasks/$task/history'
@@ -329,10 +340,10 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_app'
     | '/sign-in'
-    | '/_app/runs'
     | '/_app/settings'
     | '/_app/usage'
     | '/_app/'
+    | '/_app/runs/new'
     | '/_app/settings/agents'
     | '/_app/settings/audit'
     | '/_app/settings/authentication'
@@ -349,6 +360,7 @@ export interface FileRouteTypes {
     | '/_app/settings/tokens'
     | '/_app/settings/users'
     | '/_app/tasks/new'
+    | '/_app/runs/'
     | '/_app/settings/'
     | '/_app/tasks/'
     | '/_app/tasks/$task/history'
@@ -385,13 +397,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/runs': {
-      id: '/_app/runs'
-      path: '/runs'
-      fullPath: '/runs'
-      preLoaderRoute: typeof AppRunsRouteImport
-      parentRoute: typeof AppRoute
-    }
     '/_app/settings': {
       id: '/_app/settings'
       path: '/settings'
@@ -404,6 +409,20 @@ declare module '@tanstack/react-router' {
       path: '/usage'
       fullPath: '/usage'
       preLoaderRoute: typeof AppUsageRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/runs/': {
+      id: '/_app/runs/'
+      path: '/runs'
+      fullPath: '/runs/'
+      preLoaderRoute: typeof AppRunsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/runs/new': {
+      id: '/_app/runs/new'
+      path: '/runs/new'
+      fullPath: '/runs/new'
+      preLoaderRoute: typeof AppRunsNewRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/settings/': {
@@ -606,11 +625,12 @@ const AppSettingsRouteWithChildren = AppSettingsRoute._addFileChildren(
 )
 
 interface AppRouteChildren {
-  AppRunsRoute: typeof AppRunsRoute
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
   AppUsageRoute: typeof AppUsageRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppRunsNewRoute: typeof AppRunsNewRoute
   AppTasksNewRoute: typeof AppTasksNewRoute
+  AppRunsIndexRoute: typeof AppRunsIndexRoute
   AppTasksIndexRoute: typeof AppTasksIndexRoute
   AppTasksTaskHistoryRoute: typeof AppTasksTaskHistoryRoute
   AppTasksTaskMemoryRoute: typeof AppTasksTaskMemoryRoute
@@ -619,11 +639,12 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
-  AppRunsRoute: AppRunsRoute,
   AppSettingsRoute: AppSettingsRouteWithChildren,
   AppUsageRoute: AppUsageRoute,
   AppIndexRoute: AppIndexRoute,
+  AppRunsNewRoute: AppRunsNewRoute,
   AppTasksNewRoute: AppTasksNewRoute,
+  AppRunsIndexRoute: AppRunsIndexRoute,
   AppTasksIndexRoute: AppTasksIndexRoute,
   AppTasksTaskHistoryRoute: AppTasksTaskHistoryRoute,
   AppTasksTaskMemoryRoute: AppTasksTaskMemoryRoute,

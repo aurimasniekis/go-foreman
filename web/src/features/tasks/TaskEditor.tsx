@@ -8,7 +8,7 @@ import { ApiError, api, errorMessage, type Versioned } from '@/lib/api/client'
 import { triggersQuery } from '@/lib/api/queries'
 import type { Task } from '@/lib/api/types'
 import { announce } from '@/lib/announce'
-import { TABS, fieldFor, fromDraft, tabOf, toDraft, type Errors, type TabId } from './draft'
+import { TABS, fromDraft, placeErrors, toDraft, type TabId } from './draft'
 import { EditorProvider, Group, Row, SwitchField, TextAreaField, TextField, useEditor } from './fields'
 import { TaskTriggers } from '@/features/triggers/TaskTriggers'
 import { FormBar, FormTabs, LeaveDialog } from './TaskForm'
@@ -78,13 +78,7 @@ export function TaskEditor({ task, tab, onTab, readOnly = false }: Props) {
         setConflict(true)
         setFormError('Someone else saved this task after you opened it. Reload it to see their version, then make your change again.')
       } else if (e instanceof ApiError && e.fields.length) {
-        const mapped: Errors = {}
-        const rest: string[] = []
-        for (const [k, m] of Object.entries(e.fieldErrors())) {
-          const f = fieldFor(k)
-          if (tabOf(f)) mapped[f] ??= m
-          else rest.push(`${k}: ${m}`)
-        }
+        const { mapped, rest } = placeErrors(e.fieldErrors())
         if (rest.length) setFormError(rest.join('; '))
         showErrors(mapped)
       } else setFormError(errorMessage(e))

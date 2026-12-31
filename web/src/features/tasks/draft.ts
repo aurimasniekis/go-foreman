@@ -168,8 +168,56 @@ export const TABS: { id: TabId; label: string; fields: string[] }[] = [
   { id: 'triggers', label: 'Triggers', fields: [] },
 ]
 
-export function tabOf(field: string): TabId | undefined {
-  return TABS.find((t) => t.fields.some((f) => field === f || field.startsWith(f + '.')))?.id
+export function tabOf(field: string, tabs = TABS): TabId | undefined {
+  return tabs.find((t) => t.fields.some((f) => field === f || field.startsWith(f + '.')))?.id
+}
+
+/**
+ * placeErrors puts the server's field errors on the inputs that edit them.
+ * Those no tab shows are told apart, to be said above the form.
+ */
+export function placeErrors(server: Record<string, string>, tabs = TABS): { mapped: Errors; rest: string[] } {
+  const mapped: Errors = {}
+  const rest: string[] = []
+  for (const [k, m] of Object.entries(server)) {
+    const f = fieldFor(k)
+    if (tabOf(f, tabs)) mapped[f] ??= m
+    else rest.push(`${k}: ${m}`)
+  }
+  return { mapped, rest }
+}
+
+/**
+ * The tabs of a one-off run: the task's without what belongs to a saved task.
+ * Its name is edited beside the prompt, and it has no input, concurrency,
+ * memory or storage.
+ */
+export const ONE_OFF_TABS: typeof TABS = [
+  { id: 'prompt', label: 'Prompt', fields: ['spec.name', 'spec.prompt', 'spec.instructions'] },
+  ...TABS.filter((t) => t.id === 'agent' || t.id === 'tools' || t.id === 'results'),
+  { id: 'limits', label: 'Budgets & Limits', fields: ['spec.limits', 'spec.retry'] },
+  { id: 'advanced', label: 'Advanced', fields: ['spec.retention', 'spec.placement', 'text.placementLabels', 'text.agents'] },
+]
+
+/**
+ * fromOneOffDraft builds the definition of a one-off run. What a one-off run
+ * does not have is never sent, whatever the draft holds, such as one made from
+ * a task's definition. The name and prompt are sent also when empty: the server
+ * takes a name from the prompt, and says itself that the prompt is missing.
+ */
+export function fromOneOffDraft(d: Draft): { spec: TaskSpec; errors?: undefined } | { spec?: undefined; errors: Errors } {
+  const out = fromDraft({ ...d, text: { ...d.text, inputSchema: '', labels: '' } })
+  if (out.errors) return { errors: out.errors }
+  const spec = out.input.spec
+  delete spec.description
+  delete spec.icon
+  delete spec.labels
+  delete spec.input_schema
+  delete spec.concurrency
+  delete spec.persistence
+  delete spec.retention?.keep_workspace
+  delete spec.retention?.workspace_days
+  return { spec: { ...prune({ ...spec, retention: { ...spec.retention } }), name: spec.name ?? '', prompt: spec.prompt ?? '' } }
 }
 
 /** getIn and setIn read and replace a value at a dotted path, copying the objects on the way. */

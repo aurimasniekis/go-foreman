@@ -14,6 +14,8 @@ interface EditorState {
   set: (path: string, value: unknown) => void
   errors: Errors
   readOnly: boolean
+  /** The definition is a one-off run's, which has less than a task's. */
+  oneOff?: boolean
 }
 
 const Ctx = React.createContext<EditorState | null>(null)

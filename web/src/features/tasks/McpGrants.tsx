@@ -21,7 +21,7 @@ const PATH = 'spec.tools.mcp'
  * longer back stay visible, marked, until they are taken out by hand.
  */
 export function McpGrants() {
-  const { draft, set, errors, readOnly } = useEditor()
+  const { draft, set, errors, readOnly, oneOff } = useEditor()
   const canRead = useCan('mcp:read')
   const q = useQuery({ ...mcpServersQuery, enabled: canRead, retry: false })
   const grants = draft.spec.tools?.mcp ?? undefined
@@ -35,7 +35,7 @@ export function McpGrants() {
   else if (q.isError)
     body = (
       <>
-        <p className="text-[13px] text-danger-fg">The MCP servers could not be loaded. What the task allows is kept as it is.</p>
+        <p className="text-[13px] text-danger-fg">The MCP servers could not be loaded. What the {oneOff ? 'run' : 'task'} allows is kept as it is.</p>
         <PlainGrants grants={grants} />
       </>
     )
@@ -79,7 +79,8 @@ export function McpGrants() {
 
 /** PlainGrants lists grants as text, for people who may not see the servers. */
 function PlainGrants({ grants }: { grants: McpGrant[] | undefined }) {
-  if (!grants?.length) return <p className="text-[13px] text-secondary">This task allows no MCP tools.</p>
+  const { oneOff } = useEditor()
+  if (!grants?.length) return <p className="text-[13px] text-secondary">This {oneOff ? 'run' : 'task'} allows no MCP tools.</p>
   return (
     <ul aria-label="Allowed MCP tools" className="flex flex-col gap-1 text-[13px] text-primary">
       {grants.map((g) => (
@@ -92,6 +93,7 @@ function PlainGrants({ grants }: { grants: McpGrant[] | undefined }) {
 }
 
 function ServerGrant({ g, readOnly, onChange }: { g: GrantServer; readOnly: boolean; onChange: (tools: string[]) => void }) {
+  const { oneOff } = useEditor()
   const id = React.useId()
   const on = g.tools.filter((t) => t.granted).map((t) => t.name)
   const st = g.server && status(g.server)
@@ -116,7 +118,7 @@ function ServerGrant({ g, readOnly, onChange }: { g: GrantServer; readOnly: bool
           </Button>
         )}
       </div>
-      {!g.server && <p className="px-3 pt-2 text-meta font-normal text-danger-fg">No MCP server has this slug any more. Take its tools out to save the task.</p>}
+      {!g.server && <p className="px-3 pt-2 text-meta font-normal text-danger-fg">No MCP server has this slug any more. Take its tools out to {oneOff ? 'start the run' : 'save the task'}.</p>}
       {g.server?.last_error && <p className="px-3 pt-2 text-meta font-normal break-words text-danger-fg">{g.server.last_error}</p>}
       {g.tools.length ? (
         <ul className="flex flex-col divide-y divide-subtle">

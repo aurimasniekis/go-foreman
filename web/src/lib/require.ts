@@ -4,10 +4,11 @@ import { can, sessionQuery, type Permission } from './session'
 
 /**
  * requirePermission is a route guard: `beforeLoad: requirePermission('audit:read')`.
- * Who may not see the page is taken to Home; the server refuses the data anyway.
+ * With several, all are needed. Who may not see the page is taken to Home; the server refuses the data anyway.
  */
 export const requirePermission =
-  (p: Permission) =>
+  (...ps: Permission[]) =>
   async ({ context }: { context: { queryClient: QueryClient } }) => {
-    if (!can(await context.queryClient.ensureQueryData(sessionQuery), p)) throw redirect({ to: '/' })
+    const me = await context.queryClient.ensureQueryData(sessionQuery)
+    if (!ps.every((p) => can(me, p))) throw redirect({ to: '/' })
   }

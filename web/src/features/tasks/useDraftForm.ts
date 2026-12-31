@@ -1,12 +1,12 @@
 import * as React from 'react'
 import { useBlocker } from '@tanstack/react-router'
-import { setIn, tabOf, type Draft, type Errors, type TabId } from './draft'
+import { TABS, setIn, tabOf, type Draft, type Errors, type TabId } from './draft'
 
 /**
  * useDraftForm is the state of the form: the draft, what it started as and the
  * problems of its fields. A problem on a tab that is not open opens that tab.
  */
-export function useDraftForm(start: () => Draft, tab: TabId, onTab: (t: TabId) => void) {
+export function useDraftForm(start: () => Draft, tab: TabId, onTab: (t: TabId) => void, tabs = TABS) {
   const [initial, setInitial] = React.useState(start)
   const [draft, setDraft] = React.useState(initial)
   const [errors, setErrors] = React.useState<Errors>({})
@@ -21,8 +21,9 @@ export function useDraftForm(start: () => Draft, tab: TabId, onTab: (t: TabId) =
 
   const showErrors = (e: Errors) => {
     setErrors(e)
-    const first = Object.keys(e).map(tabOf).find(Boolean)
-    if (first && first !== tab && !Object.keys(e).some((k) => tabOf(k) === tab)) onTab(first)
+    const at = Object.keys(e).map((k) => tabOf(k, tabs))
+    const first = at.find(Boolean)
+    if (first && !at.includes(tab)) onTab(first)
   }
 
   return { initial, setInitial, draft, setDraft, errors, setErrors, set, showErrors, dirty }

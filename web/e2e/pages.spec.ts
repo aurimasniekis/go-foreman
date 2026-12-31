@@ -3,6 +3,7 @@ import { expect, expectGoodPage, isPhone, settled, signIn, test } from './fixtur
 const pages = [
   ['/', 'Home'],
   ['/runs', 'Runs'],
+  ['/runs/new', 'One-off run'],
   ['/tasks', 'Tasks'],
   // Seeded below: a task that keeps memory and storage, with nothing saved yet.
   ['/tasks/kept-notes/memory', 'Memory and storage of Kept notes'],

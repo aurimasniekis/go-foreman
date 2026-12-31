@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { Play } from 'lucide-react'
+import { Play, Plus } from 'lucide-react'
 import { PageContainer, PageHeader } from '@/components/shell/PageHeader'
 import { Button } from '@/components/ui/button'
 import { DataTable, type Column } from '@/components/ui/data-table'
@@ -11,6 +11,7 @@ import { RunStatus } from '@/components/ui/run-status'
 import { Segmented } from '@/components/ui/segmented'
 import { Duration, RelativeTime } from '@/components/ui/time'
 import { triggerLabel } from '@/features/runs/labels'
+import { useCanStartOneOff } from '@/features/runs/permissions'
 import { runsQuery, tasksQuery } from '@/lib/api/queries'
 import type { Run } from '@/lib/api/types'
 import { formatMoney, formatTokens } from '@/lib/format'
@@ -31,7 +32,7 @@ interface Search {
   show?: Exclude<Group, 'all'>
 }
 
-export const Route = createFileRoute('/_app/runs')({
+export const Route = createFileRoute('/_app/runs/')({
   beforeLoad: requirePermission('runs:read'),
   validateSearch: (s: Record<string, unknown>): Search => ({
     ...(typeof s.task === 'string' && s.task ? { task: s.task } : {}),
@@ -43,6 +44,7 @@ export const Route = createFileRoute('/_app/runs')({
 function Runs() {
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
+  const canStart = useCanStartOneOff()
   const group: Group = search.show ?? 'all'
   const states = GROUPS[group].states
   const q = useInfiniteQuery(runsQuery({ task: search.task, state: states ? [...states] : undefined }))
@@ -80,7 +82,20 @@ function Runs() {
 
   return (
     <PageContainer wide>
-      <PageHeader title="Runs" icon={Play} description="Every time a task ran, is running or waits to run." />
+      <PageHeader
+        title="Runs"
+        icon={Play}
+        description="Every time a task ran, is running or waits to run."
+        actions={
+          canStart && (
+            <Button asChild variant="primary">
+              <Link to="/runs/new">
+                <Plus aria-hidden="true" /> One-off run
+              </Link>
+            </Button>
+          )
+        }
+      />
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <Segmented
           label="Show"
