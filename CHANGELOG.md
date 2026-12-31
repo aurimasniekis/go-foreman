@@ -6,6 +6,8 @@ workflow copies it into the release notes.
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-31
+
 ### Fixed
 
 - The agent stops everything it runs for an attempt before it removes the attempt's container. Before, it could go on
