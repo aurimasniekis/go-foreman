@@ -37,7 +37,7 @@ function NewTask() {
         <FromRun key={from_run} id={from_run} empty={{ to: '/tasks/new', label: 'Start an empty task' }}>
           {(definition, run) => (
             <>
-              <p className="mb-4 text-[13px] text-secondary">Filled in from {runLabel(run)}. Nothing is saved until you choose Create task.</p>
+              <p className="mb-4 text-[13px] text-secondary [overflow-wrap:anywhere]">Filled in from {runLabel(run)}. Nothing is saved until you choose Create task.</p>
               <TaskEditor tab={tab} onTab={onTab} from={definition} />
             </>
           )}

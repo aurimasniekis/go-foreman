@@ -144,6 +144,15 @@ describe('edit and run again', () => {
     expect(server.asked.filter((r) => !r.line.startsWith('GET ')).map((r) => r.line)).toEqual(['POST /runs'])
   })
 
+  it('sends description, icon and labels as stored, which have no field', async () => {
+    const stored = { ...definition, description: 'Reads the news.', icon: 'rss', labels: { team: '', area: 'news' } }
+    server.answers['GET /runs/run_1'] = { body: { ...run, definition: stored } }
+    await form()
+    await userEvent.click(screen.getByRole('button', { name: 'Run' }))
+    await waitFor(() => expect(sent('POST /runs')).toHaveLength(1))
+    expect(sent('POST /runs')[0]!.body).toEqual({ spec: { ...stored, name: '' } })
+  })
+
   it('keeps a name that was given', async () => {
     server.answers['GET /runs/run_1'] = { body: { ...run, definition: { ...definition, name: 'News' } } }
     await form()

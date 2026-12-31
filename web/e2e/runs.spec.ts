@@ -246,6 +246,18 @@ test('a finished one-off run is edited to run again, and saved as a task', async
   await expect(page).toHaveURL(new RegExp(`/tasks/${slug}\\?tab=general$`))
   await expect(page.getByRole('link', { name: 'Revision 1' })).toBeVisible()
 
+  // A long name without a place to break does not scroll either form sideways.
+  const long = (await call(page, 'POST', '/runs', { spec: { name: 'x'.repeat(200), prompt, result: { type: 'markdown' } } })) as { id: string }
+  await call(page, 'POST', `/runs/${long.id}/cancel`)
+  for (const [form, button] of [
+    [`/runs/new?from=${long.id}`, 'Run'],
+    [`/tasks/new?from_run=${long.id}`, 'Create task'],
+  ] as const) {
+    await page.goto(form)
+    await expect(page.getByRole('button', { name: button, exact: true })).toBeVisible()
+    await expectGoodPage(page)
+  }
+
   await page.goto('/runs/new?from=run_gone')
   await expect(page.getByText('There is no such run')).toBeVisible()
   await expectGoodPage(page)

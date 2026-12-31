@@ -293,16 +293,15 @@ export const ONE_OFF_TABS: typeof TABS = [
 /**
  * fromOneOffDraft builds the definition of a one-off run. What a one-off run
  * does not have is never sent, whatever the draft holds, such as one made from
- * a task's definition. The name and prompt are sent also when empty: the server
+ * a task's definition. Description, icon and labels have no field: they are
+ * sent as the definition has them. The name and prompt are sent also when empty: the server
  * takes a name from the prompt, and says itself that the prompt is missing.
  */
 export function fromOneOffDraft(d: Draft): { spec: TaskSpec; errors?: undefined } | { spec?: undefined; errors: Errors } {
   const out = fromDraft({ ...d, text: { ...d.text, inputSchema: '', labels: '' } })
   if (out.errors) return { errors: out.errors }
   const spec = out.input.spec
-  delete spec.description
-  delete spec.icon
-  delete spec.labels
+  if (d.spec.labels) spec.labels = d.spec.labels
   delete spec.input_schema
   delete spec.concurrency
   delete spec.persistence

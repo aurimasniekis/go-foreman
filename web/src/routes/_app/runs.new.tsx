@@ -38,7 +38,7 @@ function NewRun() {
         <FromRun key={from} id={from} empty={{ to: '/runs/new', label: 'Start an empty one' }}>
           {(definition, run) => (
             <>
-              <p className="mb-4 text-[13px] text-secondary">Filled in from {runLabel(run)}. That run stays as it is.</p>
+              <p className="mb-4 text-[13px] text-secondary [overflow-wrap:anywhere]">Filled in from {runLabel(run)}. That run stays as it is.</p>
               <OneOffEditor tab={tab} onTab={onTab} from={definition} />
             </>
           )}

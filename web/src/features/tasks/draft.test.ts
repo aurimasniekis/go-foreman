@@ -247,13 +247,15 @@ describe('one-off drafts', () => {
         ...task.spec,
         description: 'Reads a feed.',
         icon: 'rss',
+        labels: { team: '', area: ' news ' },
         concurrency: { overlap: 'parallel' },
         persistence: { memory: true },
         retention: { keep_workspace: true, workspace_days: 3, logs_days: 7 },
       },
     })
     const { spec } = fromOneOffDraft(d)
-    expect(Object.keys(spec!).sort()).toEqual(['container', 'name', 'prompt', 'result', 'retention', 'tools'])
+    expect(Object.keys(spec!).sort()).toEqual(['container', 'description', 'icon', 'labels', 'name', 'prompt', 'result', 'retention', 'tools'])
+    expect(spec!.labels).toEqual({ team: '', area: ' news ' })
     expect(spec!.retention).toEqual({ logs_days: 7 })
   })
 
