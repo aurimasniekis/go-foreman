@@ -90,8 +90,6 @@ test('a task is run with an input, waits for an agent, and is cancelled', async 
 
 test('a one-off run is listed, filtered and run again, and leads to no task page', async ({ page }) => {
   await signIn(page)
-  // Home shows runs once there is a task.
-  await call(page, 'POST', '/tasks', { slug: 'digest', enabled: true, spec: { name: 'Digest', prompt: 'Sum up.', result: { type: 'markdown' } } })
   const image = (await call(page, 'POST', '/images', { ref: 'ghcr.io/example/tool:1', name: 'Tool' })) as { id: string }
   // A long name without a space is the hardest to fit on a phone.
   const name = `Compare-${'changelogs-'.repeat(8)}today`

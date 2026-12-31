@@ -23,7 +23,7 @@ interface Step {
 }
 
 /**
- * SetupGuide is Home before any task exists: the few things Foreman needs
+ * SetupGuide is Home before any task or run exists: the few things Foreman needs
  * before a run can start, in order, each with a link to where it is done.
  * Steps the user may not see are left out.
  */

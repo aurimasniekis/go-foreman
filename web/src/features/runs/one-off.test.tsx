@@ -210,6 +210,21 @@ describe('one-off runs', () => {
     expect(current.map((a) => a.textContent || a.getAttribute('aria-label'))).toEqual([place])
   })
 
+  it('shows one-off runs on Home when no task was ever saved', async () => {
+    answers['GET /runs'] = { body: { items: [{ ...oneOff, state: 'running' }] } }
+    open('/')
+    const active = await screen.findByRole('list', { name: 'Active runs' })
+    expect(within(active).getByRole('link', { name: /Compare changelogs/ })).toHaveAttribute('href', '/tasks/one_off/runs/7')
+    expect(screen.queryByRole('heading', { name: 'Set up Foreman' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the setup guide on Home while there is neither a task nor a run', async () => {
+    answers['GET /runs'] = { body: { items: [] } }
+    open('/')
+    expect(await screen.findByRole('heading', { level: 2, name: 'Set up Foreman' })).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Active runs' })).not.toBeInTheDocument()
+  })
+
   it('marks them on Home among what needs attention', async () => {
     const failed = { state: 'failed', message: 'The model refused.', finished_at: new Date().toISOString() } as const
     answers['GET /runs'] = { body: { items: [{ ...oneOff, ...failed }] } }
