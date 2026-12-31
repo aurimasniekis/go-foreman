@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/feedback'
 import { Notice } from '@/components/ui/notice'
 import { runLabel } from '@/features/runs/labels'
+import { announce } from '@/lib/announce'
 import { ApiError, api, errorMessage } from '@/lib/api/client'
 import type { TaskSpec } from '@/lib/api/types'
 import { useAppMutation } from '@/lib/mutation'
@@ -42,7 +43,12 @@ export function OneOffEditor({ tab, onTab }: { tab: TabId; onTab: (t: TabId) => 
   }, [])
 
   const start = useAppMutation({
-    mutationFn: ({ spec, key }: { spec: TaskSpec; key: string }) => api.post('/runs', { body: { spec }, idempotencyKey: key }),
+    mutationFn: ({ spec, key }: { spec: TaskSpec; key: string }) =>
+      api.post('/runs', { body: { spec }, idempotencyKey: key }).catch((e: unknown) => {
+        // The form that would say it is gone: whoever left still learns that the run may not have started.
+        if (!here.current) announce(failure(e), 'error')
+        throw e
+      }),
     invalidate: [['runs']],
     silentErrors: true,
     // A lost connection is told, not waited out.

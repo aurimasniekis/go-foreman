@@ -180,6 +180,18 @@ describe('the one-off editor', () => {
     expect(starts()).toHaveLength(0)
   })
 
+  it('tells a failure also to who has left the form meanwhile', async () => {
+    let answer = () => {}
+    server.answers['POST /runs'] = { lost: true, after: new Promise<void>((done) => (answer = done)) }
+    const router = await filled()
+    await userEvent.click(runButton())
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Leave' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/runs'))
+    answer()
+    expect((await screen.findAllByText(/It is not known whether the run started/)).length).toBeGreaterThan(0)
+  })
+
   it('leaves an untouched form without asking', async () => {
     const router = open('/runs/new')
     await prompt()
