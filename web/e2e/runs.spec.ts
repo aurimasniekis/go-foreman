@@ -200,6 +200,57 @@ test('a one-off run is written and started, from each place that offers it', asy
   await expect(page.getByRole('heading', { level: 1, name: `Read the news #${number + 1}` })).toBeVisible()
 })
 
+test('a finished one-off run is edited to run again, and saved as a task', async ({ page }) => {
+  await signIn(page)
+  const images = (await call(page, 'GET', '/images')) as { items: { ref: string }[] }
+  if (!images.items.some((i) => i.ref === 'foreman-claude:dev')) await call(page, 'POST', '/images', { ref: 'foreman-claude:dev', name: 'Claude Code', default: true })
+  const prompt = 'Compare the two newest changelogs and list the breaking changes.'
+  const run = (await call(page, 'POST', '/runs', {
+    spec: { name: '', prompt, result: { type: 'markdown' }, limits: { cost_usd: '2' }, container: { env: { LOG_LEVEL: 'debug' } } },
+  })) as { id: string; number: number }
+  await call(page, 'POST', `/runs/${run.id}/cancel`)
+  const address = `/tasks/one_off/runs/${run.number}`
+
+  /** choose takes one of the run's other actions, which phones keep in a menu, by keyboard. */
+  const choose = async (name: string) => {
+    if (!isPhone(page)) return page.getByRole('link', { name }).click()
+    await page.getByRole('button', { name: 'More actions' }).press('Enter')
+    await page.getByRole('menuitem', { name }).press('Enter')
+  }
+
+  await page.goto(address)
+  await expect(page.getByRole('button', { name: 'Run again' })).toBeVisible()
+  await expectGoodPage(page)
+  if (isPhone(page)) {
+    await page.getByRole('button', { name: 'More actions' }).click()
+    await expect(page.getByRole('menuitem')).toHaveText(['Edit and run again', 'Save as a task'])
+    await page.keyboard.press('Escape')
+  }
+
+  await choose('Edit and run again')
+  await expect(page).toHaveURL(new RegExp(`/runs/new\\?from=${run.id}$`))
+  await expect(page.getByRole('textbox', { name: 'Prompt', exact: true })).toContainText(prompt)
+  await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('')
+  await expectGoodPage(page)
+  await page.getByRole('button', { name: 'Run', exact: true }).click()
+  await expect(page).toHaveURL(new RegExp(`/tasks/one_off/runs/${run.number + 1}$`))
+
+  await page.goto(address)
+  await choose('Save as a task')
+  await expect(page.getByRole('textbox', { name: /^Name/ })).toHaveValue(prompt)
+  const slug = `compare-changelogs-${test.info().project.name}`
+  await page.getByRole('textbox', { name: /^Name/ }).fill(slug.replaceAll('-', ' '))
+  await expect(page.getByRole('textbox', { name: /^Slug/ })).toHaveValue(slug)
+  await expectGoodPage(page)
+  await page.getByRole('button', { name: 'Create task' }).click()
+  await expect(page).toHaveURL(new RegExp(`/tasks/${slug}\\?tab=general$`))
+  await expect(page.getByRole('link', { name: 'Revision 1' })).toBeVisible()
+
+  await page.goto('/runs/new?from=run_gone')
+  await expect(page.getByText('There is no such run')).toBeVisible()
+  await expectGoodPage(page)
+})
+
 test('a long failure message is truncated and every column stays in view', async ({ page }) => {
   test.skip(isPhone(page), 'the widths are set here')
   // Stands in for a run that failed with a long message, which needs an agent to happen.
