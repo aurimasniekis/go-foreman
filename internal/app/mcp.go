@@ -22,7 +22,7 @@ const MCPPath = "/mcp"
 
 const mcpInstructions = `Foreman runs autonomous AI agents in Docker containers. These tools are its HTTP API, called with your API token: you can do exactly what the token's owner may do, nothing more.
 
-Tasks describe the work (prompt, input schema, container, tools, result, limits); every change makes a new revision. Runs are named task-slug/number; start one with start_run, follow it with get_task_run or list_run_events. Execution agents take runs from the queue; credentials are the AI provider keys runs use, and their secrets are never returned.`
+Tasks describe the work (prompt, input schema, container, tools, result, limits); every change makes a new revision. Runs are named task-slug/number; start one with start_run, or work that needs no task with start_one_off_run (its runs are named one_off/number), and follow it with get_task_run or list_run_events. Execution agents take runs from the queue; credentials are the AI provider keys runs use, and their secrets are never returned.`
 
 // mcpHandler serves every API operation as an MCP tool over streamable
 // HTTP. A call runs through api, the API's own handler, with the caller's API

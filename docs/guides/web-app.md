@@ -18,8 +18,9 @@ scheduled starts and the last 14 days of runs and cost.
 
 ## Runs
 
-Every run of every task, newest first, with its state, how it was started, how long it took, its tokens and cost.
-Filter by state (active, succeeded, failed, cancelled) and by task.
+Every run of every task, newest first, with its state, how it was started, how long it took, its tokens and cost. Filter
+by state (active, succeeded, failed, cancelled) and by task. Runs of no task are the **One-off runs**, marked
+**One-off**; **One-off run** starts one ([runs](runs.md#one-off-runs)).
 
 ![The Runs list: runs of four tasks, one cancelled, one over its token budget, one started by a webhook, with durations, tokens and cost](../../site/public/screenshots/runs.png "Runs")
 
@@ -37,7 +38,9 @@ Markdown as text, JSON as data, files to download. Below it are six tabs:
 | **Raw Logs** | The log files the agent uploaded for each attempt, such as Claude Code's transcript, to open or download. Needs `runs:sensitive` |
 | **Configuration** | What the run was resolved to: image, limits, network, tools, the rendered prompt |
 
-**Run again** starts a new run with the same input. An active run has **Cancel** instead.
+**Run again** starts a new run with the same input; a one-off run starts again from its own definition. A finished
+one-off run also has **Edit and run again** and **Save as a task**, which on a phone are in a menu. An active run has
+**Cancel** instead.
 
 ![A run of Parse feed that succeeded: duration, tokens, cost, turns, model and agent, the report it submitted, and the Execution tab with the run's states and the first steps of the transcript](../../site/public/screenshots/run.png "A run, with its result and transcript")
 

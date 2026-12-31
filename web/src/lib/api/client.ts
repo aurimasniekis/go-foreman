@@ -70,6 +70,8 @@ export interface RequestOptions {
   body?: unknown
   query?: Record<string, QueryValue>
   ifMatch?: string
+  /** Makes a repeat of the request, such as after a lost answer, return the first result. */
+  idempotencyKey?: string
   signal?: AbortSignal
 }
 
@@ -106,6 +108,7 @@ async function sendNow(path: string, method: string, o: RequestOptions): Promise
   if (o.body !== undefined) headers['Content-Type'] = 'application/json'
   if (method !== 'GET' && csrf) headers['X-CSRF-Token'] = csrf
   if (o.ifMatch) headers['If-Match'] = o.ifMatch
+  if (o.idempotencyKey) headers['Idempotency-Key'] = o.idempotencyKey
   try {
     return await fetch(apiURL(path, o.query), {
       method,
@@ -175,7 +178,7 @@ export type BodyOf<P extends keyof paths, M extends Method> = Op<P, M> extends {
 export type QueryOf<P extends keyof paths, M extends Method = 'get'> = Op<P, M> extends { parameters: { query?: infer Q } } ? Exclude<Q, undefined> : never
 type PathOf<P extends keyof paths, M extends Method> = Op<P, M> extends { parameters: { path: infer Q } } ? Q : never
 
-type Options<P extends keyof paths, M extends Method> = { signal?: AbortSignal; ifMatch?: string } & ([PathOf<P, M>] extends [never] ? { path?: undefined } : { path: PathOf<P, M> }) &
+type Options<P extends keyof paths, M extends Method> = { signal?: AbortSignal; ifMatch?: string; idempotencyKey?: string } & ([PathOf<P, M>] extends [never] ? { path?: undefined } : { path: PathOf<P, M> }) &
   ([BodyOf<P, M>] extends [never] ? { body?: undefined } : { body: BodyOf<P, M> }) &
   ([QueryOf<P, M>] extends [never] ? { query?: undefined } : { query?: QueryOf<P, M> })
 type Args<P extends keyof paths, M extends Method> = [PathOf<P, M>] extends [never] ? ([BodyOf<P, M>] extends [never] ? [o?: Options<P, M>] : [o: Options<P, M>]) : [o: Options<P, M>]
@@ -189,7 +192,7 @@ export function expand(template: string, values: Record<string, unknown> = {}): 
   })
 }
 
-function raw(method: Method, template: string, o: { path?: unknown; body?: unknown; query?: unknown; ifMatch?: string; signal?: AbortSignal } = {}) {
+function raw(method: Method, template: string, o: { path?: unknown; body?: unknown; query?: unknown; ifMatch?: string; idempotencyKey?: string; signal?: AbortSignal } = {}) {
   const { path, query, ...rest } = o
   return requestRaw(expand(template, path as Record<string, unknown>), { ...rest, query: query as Record<string, QueryValue>, method: method.toUpperCase() })
 }

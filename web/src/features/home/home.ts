@@ -58,8 +58,8 @@ export interface AttentionInput {
   agents?: Agent[]
   /** Runs waiting for an agent. */
   queued?: number
-  /** Whether any task exists; a fresh install has nothing to fix yet. */
-  hasTasks: boolean
+  /** Whether there is a task or a run; a fresh install has nothing to fix yet. */
+  inUse: boolean
 }
 
 /** recentFailures keeps the runs that ended badly in the last 24 hours. */
@@ -72,12 +72,12 @@ export function recentFailures(runs: Run[] | undefined, now: number): Run[] {
  * nothing can run (no agent online, no usable credential), credentials the
  * provider refuses or slows down, then runs that failed in the last 24 hours.
  */
-export function buildAttention({ now, failures, credentials, agents, queued = 0, hasTasks }: AttentionInput): AttentionItem[] {
+export function buildAttention({ now, failures, credentials, agents, queued = 0, inUse }: AttentionInput): AttentionItem[] {
   const out: AttentionItem[] = []
-  if (agents && hasTasks && !agents.some((a) => a.online && a.enabled && !a.draining)) out.push({ kind: 'no-agent', id: 'no-agent', agents: agents.length, queued })
+  if (agents && inUse && !agents.some((a) => a.online && a.enabled && !a.draining)) out.push({ kind: 'no-agent', id: 'no-agent', agents: agents.length, queued })
   if (credentials) {
     const usable = credentials.filter((c) => c.enabled)
-    if (hasTasks && usable.length === 0) out.push({ kind: 'no-credential', id: 'no-credential' })
+    if (inUse && usable.length === 0) out.push({ kind: 'no-credential', id: 'no-credential' })
     // Rejected first: it does not recover by itself.
     for (const c of usable.filter((c) => c.health === 'rejected')) out.push({ kind: 'credential', id: `credential-${c.id}`, credential: c })
     for (const c of usable.filter((c) => c.health === 'cooldown' && (!c.cooldown_until || Date.parse(c.cooldown_until) > now)))

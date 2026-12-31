@@ -2,7 +2,7 @@
 
 A task describes work once: what to ask, what input it takes, where it runs, what it may use, what it must deliver and
 what it may spend. Every run of the task follows it. Create one under **Tasks → New task**, through the API
-(`POST /api/v1/tasks`), the [admin MCP server](admin-mcp.md) or [Terraform](../terraform.md) (`tl_foreman_task`).
+(`POST /api/v1/tasks`), the [admin MCP server](admin-mcp.md) or [Terraform](../terraform.md) (`tl_foreman_task`). A run that has no task at all is a [one-off run](runs.md#one-off-runs).
 
 Tasks need `tasks:read` to see, `tasks:write` to change and `tasks:run` to start ([roles](security.md#roles-and-permissions)).
 

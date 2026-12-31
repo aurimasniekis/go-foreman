@@ -54,12 +54,15 @@ function Home() {
   const canAgents = useCan('agents:read')
   const canCredentials = useCan('credentials:read')
   const tasks = useQuery({ ...tasksQuery, enabled: canTasks })
+  const noTasks = canTasks && tasks.data?.length === 0
+  // One-off runs need no task: without one, any run at all still makes a dashboard.
+  const anyRun = useQuery({ ...recentRunsQuery([], 1), enabled: canRuns && noTasks })
 
   let body: React.ReactNode
   if (!canRuns && !canTasks) body = <EmptyState icon={House} title="Nothing to show for your role" description="Runs and tasks appear here for those who may see them. Ask an administrator for access." />
-  else if (canTasks && tasks.isPending) body = <Loading />
-  else if (canTasks && tasks.data?.length === 0) body = <SetupGuide />
-  else body = <Dashboard canRuns={canRuns} canTasks={canTasks} canAgents={canAgents} canCredentials={canCredentials} hasTasks={!canTasks || !!tasks.data?.length} />
+  else if ((canTasks && tasks.isPending) || (canRuns && noTasks && anyRun.isPending)) body = <Loading />
+  else if (noTasks && (!canRuns || anyRun.data?.length === 0)) body = <SetupGuide />
+  else body = <Dashboard canRuns={canRuns} canTasks={canTasks} canAgents={canAgents} canCredentials={canCredentials} inUse={!canTasks || !!tasks.data?.length || !!anyRun.data?.length} />
 
   return (
     <PageContainer wide>
@@ -82,7 +85,7 @@ function Loading() {
   )
 }
 
-function Dashboard({ canRuns, canTasks, canAgents, canCredentials, hasTasks }: { canRuns: boolean; canTasks: boolean; canAgents: boolean; canCredentials: boolean; hasTasks: boolean }) {
+function Dashboard({ canRuns, canTasks, canAgents, canCredentials, inUse }: { canRuns: boolean; canTasks: boolean; canAgents: boolean; canCredentials: boolean; inUse: boolean }) {
   const now = useNow()
   const zone = React.useMemo(browserZone, [])
   const overview = useQuery({ ...overviewQuery(zone), enabled: canRuns })
@@ -98,7 +101,7 @@ function Dashboard({ canRuns, canTasks, canAgents, canCredentials, hasTasks }: {
     credentials: canCredentials ? credentials.data : undefined,
     agents: canAgents ? agents.data : undefined,
     queued: counts.queued,
-    hasTasks,
+    inUse,
   })
   const attentionReady = (!canRuns || !!failed.data) && (!canAgents || !!agents.data) && (!canCredentials || !!credentials.data)
   const day = groupOutcomes(overview.data?.day.outcomes)
@@ -332,6 +335,7 @@ function AttentionRow({ item }: { item: AttentionItem }) {
                 {r.task_name} <span className="text-secondary tabular">#{r.number}</span>
               </Link>
               <span className="text-meta font-normal text-muted">
+                {r.one_off && 'One-off · '}
                 <RelativeTime value={r.finished_at} />
               </span>
             </span>
@@ -378,6 +382,7 @@ function ActiveRuns({ runs }: { runs: Run[] | undefined }) {
                 {r.task_name} <span className="text-secondary tabular">#{r.number}</span>
               </Link>
               <span className="truncate text-meta font-normal text-muted">
+                {r.one_off && 'One-off · '}
                 {triggerLabel(r.trigger.kind)}
                 {r.agent_name && ` · ${r.agent_name}`}
                 {r.state === 'queued' && r.message ? ` · ${r.message}` : ''}

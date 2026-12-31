@@ -22,6 +22,8 @@ export interface Draft {
     otherTools: string
   }
   tools: string[]
+  /** The text and tools as filled in from a stored definition: what is left so is sent as stored. */
+  stored?: { text: Draft['text']; tools: string[] }
 }
 
 /** Built-in tools offered as checkboxes; anything else is written as a rule. */
@@ -42,6 +44,11 @@ const pairs = (m: Record<string, string> | undefined) =>
     .join('\n')
 const lines = (l: readonly string[] | null | undefined) => (l ?? []).join('\n')
 
+/** A line break inside an environment value, as its one line of text shows it. */
+export const LINE_BREAK = '⏎'
+const oneLine = (v: string) => v.replace(/\r\n|\r|\n/g, LINE_BREAK)
+export const hasLineBreaks = (env: Record<string, string> | undefined) => Object.values(env ?? {}).some((v) => /[\r\n]/.test(v))
+
 export function toDraft(task?: Pick<Task, 'slug' | 'enabled' | 'spec'>): Draft {
   const spec = structuredClone(task?.spec ?? NEW_SPEC)
   const builtin = spec.tools?.builtin ?? []
@@ -54,7 +61,7 @@ export function toDraft(task?: Pick<Task, 'slug' | 'enabled' | 'spec'>): Draft {
       inputSchema: json(spec.input_schema),
       resultSchema: json(spec.result?.schema),
       labels: pairs(spec.labels),
-      env: pairs(spec.container?.env),
+      env: pairs(Object.fromEntries(Object.entries(spec.container?.env ?? {}).map(([k, v]) => [k, oneLine(v)]))),
       hosts: lines(spec.container?.network?.hosts),
       placementLabels: pairs(spec.placement?.labels),
       agents: lines(spec.placement?.agents),
@@ -63,6 +70,39 @@ export function toDraft(task?: Pick<Task, 'slug' | 'enabled' | 'spec'>): Draft {
     },
     tools: builtin.filter((t) => (COMMON_TOOLS as readonly string[]).includes(t)),
   }
+}
+
+/** slugify is a slug as it is typed: it may still end in a dash. */
+export const slugify = (v: string) =>
+  v
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/-{2,}/g, '-')
+
+/** slugFrom is the slug a task's name suggests; none for a name without letters or digits a slug may have. */
+export const slugFrom = (name: string) =>
+  slugify(name)
+    .slice(0, 64)
+    .replace(/^-|-$/g, '')
+
+/** nameFromPrompt is the name the server gives a one-off run that was given none. */
+export function nameFromPrompt(prompt: string): string {
+  const line = prompt
+    .split('\n')
+    .map((l) => l.trim())
+    .find(Boolean)
+  return line ? [...line].slice(0, 80).join('').trim() : 'One-off run'
+}
+
+/**
+ * draftFromRun fills the form with what a one-off run was started with, to run
+ * it again or to save it as a task. A run keeps the name it took from its
+ * prompt; to run again that name is left out, so it follows the prompt.
+ */
+export function draftFromRun(spec: TaskSpec, as: 'run' | 'task'): Draft {
+  const name = as === 'run' && spec.name === nameFromPrompt(spec.prompt) ? '' : spec.name
+  const d = toDraft({ slug: as === 'task' ? slugFrom(name) || 'one-off-run' : '', enabled: true, spec: { ...spec, name } })
+  return { ...d, stored: { text: d.text, tools: d.tools } }
 }
 
 export type Errors = Record<string, string>
@@ -77,7 +117,7 @@ function parseJSON(text: string, field: string, errors: Errors): unknown {
   }
 }
 
-function parsePairs(text: string, field: string, errors: Errors): Record<string, string> | undefined {
+function parsePairs(text: string, field: string, errors: Errors, read: (name: string, value: string, raw: string) => string = (_, v) => v): Record<string, string> | undefined {
   const out: Record<string, string> = {}
   text.split('\n').forEach((raw, i) => {
     const line = raw.trim()
@@ -87,9 +127,25 @@ function parsePairs(text: string, field: string, errors: Errors): Record<string,
       errors[field] ??= `Line ${i + 1}: write key=value`
       return
     }
-    out[line.slice(0, eq).trim()] = line.slice(eq + 1).trim()
+    const name = line.slice(0, eq).trim()
+    out[name] = read(name, line.slice(eq + 1).trim(), raw)
   })
   return Object.keys(out).length ? out : undefined
+}
+
+/**
+ * parseEnv reads the environment. A variable whose line is as it was filled in
+ * keeps its value exactly: spaces around it and line breaks survive a change to
+ * another line. In a changed line of an environment that has a value of several
+ * lines, LINE_BREAK stands for a line break, also under a new name.
+ */
+function parseEnv(text: string, stored: Record<string, string> | undefined, errors: Errors) {
+  const breaks = hasLineBreaks(stored)
+  return parsePairs(text, 'text.env', errors, (name, value, raw) => {
+    const was = stored && Object.hasOwn(stored, name) ? stored[name]! : undefined
+    if (was !== undefined && raw === `${name}=${oneLine(was)}`) return was
+    return breaks ? value.replaceAll(LINE_BREAK, '\n') : value
+  })
 }
 
 const parseLines = (text: string) => {
@@ -107,7 +163,7 @@ export function prune<T>(v: T): T {
     const out: Record<string, unknown> = {}
     for (const [k, x] of Object.entries(v)) {
       const p = prune(x)
-      if (p === undefined || p === '' || (p && typeof p === 'object' && !Array.isArray(p) && Object.keys(p).length === 0 && k !== 'input_schema' && k !== 'schema')) continue
+      if (p === undefined || p === '' || (p && typeof p === 'object' && !Array.isArray(p) && Object.keys(p).length === 0)) continue
       out[k] = p
     }
     return out as T
@@ -115,21 +171,56 @@ export function prune<T>(v: T): T {
   return v
 }
 
+/**
+ * The text fields that cannot hold everything a definition can, such as a value
+ * of several lines or an empty one, and where their values are.
+ */
+const LOSSY = [
+  ['labels', 'labels'],
+  ['hosts', 'container.network.hosts'],
+  ['placementLabels', 'placement.labels'],
+  ['agents', 'placement.agents'],
+  ['required', 'result.required'],
+] as const
+
+/** asStored lists what was not changed since the form was filled in, with the value to send for it. */
+function asStored(d: Draft): [path: string, value: unknown][] {
+  const { stored } = d
+  if (!stored) return []
+  const kept = LOSSY.filter(([k]) => d.text[k] === stored.text[k]).map(([, path]): string => path)
+  // The order of the tools too.
+  if (d.text.otherTools === stored.text.otherTools && JSON.stringify(d.tools) === JSON.stringify(stored.tools)) kept.push('tools.builtin')
+  return kept.map((path) => [path, getIn(d.spec, path)])
+}
+
 /** fromDraft builds what is sent to the server, or the fields that cannot be read. */
 export function fromDraft(d: Draft): { input: TaskInput; errors?: undefined } | { input?: undefined; errors: Errors } {
   const errors: Errors = {}
   const s = structuredClone(d.spec)
+  const kept = asStored(d)
+  // What is kept is not read back from its text.
+  const text = { ...d.text }
+  for (const [k, path] of LOSSY) if (kept.some(([p]) => p === path)) text[k] = ''
   s.input_schema = parseJSON(d.text.inputSchema, 'text.inputSchema', errors)
-  s.labels = parsePairs(d.text.labels, 'text.labels', errors)
-  s.container = { ...s.container, env: parsePairs(d.text.env, 'text.env', errors), network: { ...s.container?.network, hosts: parseLines(d.text.hosts) } }
-  s.placement = { ...s.placement, labels: parsePairs(d.text.placementLabels, 'text.placementLabels', errors), agents: parseLines(d.text.agents) }
-  s.result = { ...s.result, schema: s.result?.type === 'json' ? parseJSON(d.text.resultSchema, 'text.resultSchema', errors) : undefined, required: parseLines(d.text.required) }
+  s.labels = parsePairs(text.labels, 'text.labels', errors)
+  s.container = { ...s.container, env: parseEnv(d.text.env, d.spec.container?.env, errors), network: { ...s.container?.network, hosts: parseLines(text.hosts) } }
+  s.placement = { ...s.placement, labels: parsePairs(text.placementLabels, 'text.placementLabels', errors), agents: parseLines(text.agents) }
+  s.result = { ...s.result, schema: s.result?.type === 'json' ? parseJSON(d.text.resultSchema, 'text.resultSchema', errors) : undefined, required: parseLines(text.required) }
   const tools = [...d.tools, ...(parseLines(d.text.otherTools) ?? [])]
   const mcp = s.tools?.mcp?.filter((g) => g.tools?.length)
   s.tools = { ...s.tools, builtin: tools.length ? tools : undefined, mcp: mcp?.length ? mcp : undefined }
   s.persistence = withPersistence(s.persistence, {})
   if (Object.keys(errors).length) return { errors }
-  return { input: { slug: d.slug.trim(), enabled: d.enabled, note: d.note.trim() || undefined, spec: prune(s) } }
+  // Schemas and variables are sent exactly as they were read: an empty object or
+  // string in them says something.
+  const whole: typeof kept = [
+    ['input_schema', s.input_schema],
+    ['result.schema', s.result.schema],
+    ['container.env', s.container.env],
+    ...kept,
+  ]
+  const spec = whole.reduce((out, [path, value]) => (value === undefined ? out : setIn(out, path, value)), prune(s))
+  return { input: { slug: d.slug.trim(), enabled: d.enabled, note: d.note.trim() || undefined, spec } }
 }
 
 /** Server field names that are edited as text under another name. */
@@ -168,8 +259,57 @@ export const TABS: { id: TabId; label: string; fields: string[] }[] = [
   { id: 'triggers', label: 'Triggers', fields: [] },
 ]
 
-export function tabOf(field: string): TabId | undefined {
-  return TABS.find((t) => t.fields.some((f) => field === f || field.startsWith(f + '.')))?.id
+export function tabOf(field: string, tabs = TABS): TabId | undefined {
+  return tabs.find((t) => t.fields.some((f) => field === f || field.startsWith(f + '.')))?.id
+}
+
+/**
+ * placeErrors puts the server's field errors on the inputs that edit them.
+ * Those no tab shows are told apart, to be said above the form.
+ */
+export function placeErrors(server: Record<string, string>, tabs = TABS): { mapped: Errors; rest: string[] } {
+  const mapped: Errors = {}
+  const rest: string[] = []
+  for (const [k, m] of Object.entries(server)) {
+    const f = fieldFor(k)
+    if (tabOf(f, tabs)) mapped[f] ??= m
+    else rest.push(`${k}: ${m}`)
+  }
+  return { mapped, rest }
+}
+
+/**
+ * The tabs of a one-off run: the task's without what belongs to a saved task.
+ * Its name is edited beside the prompt, and it has no input, concurrency,
+ * memory or storage.
+ */
+export const ONE_OFF_TABS: typeof TABS = [
+  { id: 'prompt', label: 'Prompt', fields: ['spec.name', 'spec.prompt', 'spec.instructions'] },
+  ...TABS.filter((t) => t.id === 'agent' || t.id === 'tools' || t.id === 'results'),
+  { id: 'limits', label: 'Budgets & Limits', fields: ['spec.limits', 'spec.retry'] },
+  { id: 'advanced', label: 'Advanced', fields: ['spec.retention', 'spec.placement', 'text.placementLabels', 'text.agents'] },
+]
+
+/**
+ * fromOneOffDraft builds the definition of a one-off run. What a one-off run
+ * does not have is never sent, whatever the draft holds, such as one made from
+ * a task's definition. Description, icon and labels have no field: they are
+ * sent as the definition has them. The name and prompt are sent also when empty: the server
+ * takes a name from the prompt, and says itself that the prompt is missing.
+ */
+export function fromOneOffDraft(d: Draft): { spec: TaskSpec; errors?: undefined } | { spec?: undefined; errors: Errors } {
+  const out = fromDraft({ ...d, text: { ...d.text, inputSchema: '', labels: '' } })
+  if (out.errors) return { errors: out.errors }
+  const spec = out.input.spec
+  if (d.spec.labels) spec.labels = d.spec.labels
+  delete spec.input_schema
+  delete spec.concurrency
+  delete spec.persistence
+  delete spec.retention?.keep_workspace
+  delete spec.retention?.workspace_days
+  // Not pruned once more: that would drop what is kept as stored, such as an empty value.
+  if (spec.retention && !Object.values(spec.retention).some((v) => v !== undefined)) delete spec.retention
+  return { spec: { ...spec, name: spec.name ?? '', prompt: spec.prompt ?? '' } }
 }
 
 /** getIn and setIn read and replace a value at a dotted path, copying the objects on the way. */

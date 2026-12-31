@@ -335,6 +335,24 @@ func TestPulsePublish(t *testing.T) {
 		t.Fatalf("published again: %+v", e)
 	case <-time.After(300 * time.Millisecond):
 	}
+
+	// A one-off run's event names the built-in task, and nothing of its
+	// definition.
+	once := r.startOneOff(t, map[string]any{"name": "Secret plan", "prompt": "Do the secret thing."})
+	a = r.sync(t)[0]
+	if err := r.agent.Progress(t.Context(), a.AttemptID, agentapi.ProgressRequest{State: runs.StateRunning}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case e := <-got:
+		data = pulsebus.RunEvent{}
+		if err := json.Unmarshal(e.Data, &data); err != nil || data.ID != once.ID || data.Task != "one_off" || data.Name != "one_off/1" ||
+			!strings.HasSuffix(data.URL, "/tasks/one_off/runs/1") || strings.Contains(strings.ToLower(string(e.Data)), "secret") {
+			t.Errorf("%s %v", e.Data, err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Error("no event of the one-off run")
+	}
 }
 
 // foremanConsumers counts the trigger consumers on the NATS server.

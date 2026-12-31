@@ -56,7 +56,8 @@ publishing is first turned on, it starts from that moment, not from the history.
 }
 ```
 
-`reason` says why the run ended, when there is one. `url` uses `http.external_url`.
+`reason` says why the run ended, when there is one. `url` uses `http.external_url`. A one-off run has `task` set to
+`one_off`, its `name` is `one_off/<number>`, and its `url` ends in `/tasks/one_off/runs/<number>`.
 
 Both directions are at least once. A trigger records the event ID with the run it starts, in one transaction, so an
 event delivered twice starts one run.

@@ -47,9 +47,8 @@ var template = sqlitetest.NewTemplate(func(ctx context.Context, db *sqlitedb.DB)
 const txMax = 2 * time.Second
 
 // Open returns an empty, migrated store that is closed with the test.
-func Open(tb testing.TB) *store.Store {
+func Open(tb testing.TB, opts ...sqlitetest.Option) *store.Store {
 	tb.Helper()
-	var opts []sqlitetest.Option
 	if _, set := os.LookupEnv(sqlitetest.EnvTxMax); !set {
 		opts = append(opts, sqlitetest.TxMax(txMax))
 	}

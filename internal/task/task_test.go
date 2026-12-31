@@ -91,6 +91,7 @@ func TestValidation(t *testing.T) {
 		"spec.result.schema":            func(t *spec.Task) { t.Result.Schema = json.RawMessage(`{}`) },
 		"spec.limits.cost_usd":          func(t *spec.Task) { t.Limits.CostUSD = "lots" },
 		"spec.runtime.pool":             func(t *spec.Task) { t.Runtime.Pool = "pol_x" },
+		"spec.runtime.model":            func(t *spec.Task) { t.Runtime.Model = strings.Repeat("m", spec.MaxModelName+1) },
 		"spec.placement.agents":         func(t *spec.Task) { t.Placement.Agents = []string{"agt_x"} },
 	} {
 		spc := feed()

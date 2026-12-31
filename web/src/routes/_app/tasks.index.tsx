@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { ListChecks, Plus, Search } from 'lucide-react'
+import { ListChecks, Play, Plus, Search } from 'lucide-react'
 import { PageContainer, PageHeader } from '@/components/shell/PageHeader'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -10,6 +10,7 @@ import { DataTable, type Column } from '@/components/ui/data-table'
 import { EmptyState, ErrorState } from '@/components/ui/feedback'
 import { Input } from '@/components/ui/input'
 import { RelativeTime } from '@/components/ui/time'
+import { useCanStartOneOff } from '@/features/runs/permissions'
 import { tasksQuery } from '@/lib/api/queries'
 import type { Task } from '@/lib/api/types'
 import { modelLabel } from '@/lib/models'
@@ -34,6 +35,7 @@ function Tasks() {
   const { q: filter = '' } = Route.useSearch()
   const navigate = Route.useNavigate()
   const canWrite = useCan('tasks:write')
+  const canStart = useCanStartOneOff()
   const rows = React.useMemo(() => q.data?.filter((t) => matches(t, filter)).sort((a, b) => a.spec.name.localeCompare(b.spec.name)), [q.data, filter])
 
   const columns: Column<Task>[] = [
@@ -80,13 +82,22 @@ function Tasks() {
         title="Tasks"
         description="What agents do, in which container, and when."
         actions={
-          canWrite && (
-            <Button asChild variant="primary">
-              <Link to="/tasks/new">
-                <Plus aria-hidden="true" /> New task
-              </Link>
-            </Button>
-          )
+          <>
+            {canStart && (
+              <Button asChild>
+                <Link to="/runs/new">
+                  <Play aria-hidden="true" /> One-off run
+                </Link>
+              </Button>
+            )}
+            {canWrite && (
+              <Button asChild variant="primary">
+                <Link to="/tasks/new">
+                  <Plus aria-hidden="true" /> New task
+                </Link>
+              </Button>
+            )}
+          </>
         }
       />
       {q.isError && !q.data ? (

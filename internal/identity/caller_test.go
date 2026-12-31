@@ -66,6 +66,13 @@ func signedIn(t *testing.T) (fixture, context.Context, identity.User) {
 	f := newFixture(t)
 	f.db.Permissions = identity.StoredPermissions
 	eve := signInAPI{fixture: f}.people(t)
+	return f, tokenContext(t, f, eve), eve
+}
+
+// tokenContext is the context of a request with an API token of u that may do
+// all u may.
+func tokenContext(t *testing.T, f fixture, u identity.User) context.Context {
+	t.Helper()
 	api, err := webapi.New(webapi.Config{
 		PublicURL: origin, Users: f.store, Sessions: f.sessions, RBAC: f.engine, Domain: identity.Domain,
 		RecoveryKey: []byte(strings.Repeat("k", 32)), Hasher: f.hasher, Tokens: f.tokens,
@@ -74,7 +81,7 @@ func signedIn(t *testing.T) (fixture, context.Context, identity.User) {
 		t.Fatal(err)
 	}
 	raw, _, err := f.tokens.Issue(t.Context(), token.IssueInput[webapi.TokenScope]{
-		Name: "test", OwnerID: eve.ID, Scope: webapi.TokenScope{Permissions: []rbac.Permission{{Object: "*", Action: "*"}}},
+		Name: "test", OwnerID: u.ID, Scope: webapi.TokenScope{Permissions: []rbac.Permission{{Object: "*", Action: "*"}}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -83,10 +90,10 @@ func signedIn(t *testing.T) (fixture, context.Context, identity.User) {
 	r.Header.Set("Authorization", "Bearer "+raw)
 	var ctx context.Context
 	api.Bearer()(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { ctx = r.Context() })).ServeHTTP(httptest.NewRecorder(), r)
-	if p, ok := webapi.PrincipalFrom(ctx); !ok || p.UserID != eve.ID {
+	if p, ok := webapi.PrincipalFrom(ctx); !ok || p.UserID != u.ID {
 		t.Fatalf("not signed in: %+v", p)
 	}
-	return f, ctx, eve
+	return ctx
 }
 
 // denied returns the refused changes in the audit log.
@@ -141,6 +148,21 @@ func TestChangeOfASignedInCaller(t *testing.T) {
 			want: apperr.ErrForbidden, reason: "permission_missing"},
 		{name: "permission of another role", ctx: func(ctx context.Context) context.Context { return store.Require(ctx, identity.UsersManage) },
 			want: apperr.ErrForbidden, reason: "permission_missing"},
+		{name: "two permissions", ctx: func(ctx context.Context) context.Context {
+			return store.Require(ctx, identity.TasksWrite, identity.TasksRun)
+		}},
+		{name: "the first of two is lost", ctx: func(ctx context.Context) context.Context {
+			return store.Require(ctx, identity.TasksWrite, identity.TasksRun)
+		},
+			eve:  &identity.UserInput{Username: "eve", Roles: []rbac.Role{identity.RoleOperator}},
+			want: apperr.ErrForbidden, reason: "permission_missing"},
+		{name: "the second of two is missing", ctx: func(ctx context.Context) context.Context {
+			return store.Require(ctx, identity.TasksWrite, identity.UsersManage)
+		}, want: apperr.ErrForbidden, reason: "permission_missing"},
+		{name: "a later requirement does not drop an earlier one", ctx: func(ctx context.Context) context.Context {
+			return store.Require(store.Require(ctx, identity.UsersManage), identity.TasksWrite)
+		}, want: apperr.ErrForbidden, reason: "permission_missing"},
+		{name: "an empty list of permissions", ctx: func(ctx context.Context) context.Context { return store.Require(ctx) }, want: apperr.ErrInternal},
 		{name: "no permission named", ctx: func(ctx context.Context) context.Context { return ctx }, want: apperr.ErrInternal},
 		{name: "no check", ctx: func(ctx context.Context) context.Context {
 			return webapi.ContextWithCallerCheck(store.Require(ctx, identity.TasksWrite), nil)

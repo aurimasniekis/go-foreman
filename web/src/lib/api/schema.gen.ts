@@ -479,7 +479,15 @@ export interface paths {
          */
         get: operations["list-runs"];
         put?: never;
-        post?: never;
+        /**
+         * Start a one-off run
+         * @description Queues a run of a definition of its own, without a task. One-off runs are named one_off/number, run beside each other and keep no memory, storage or workspace.
+         *
+         *     Send an Idempotency-Key header to retry without starting a second run. For 24 hours a repeat with the same key and definition answers with the first run, as it was when it started, and starts nothing; the key with another definition is refused with 409. A request that failed may be repeated with its key. Keys belong to the user, and each API token has its own. They are kept in memory: a restart of the server forgets them.
+         *
+         *     Requires `tasks:write` and `tasks:run`.
+         */
+        post: operations["start-one-off-run"];
         delete?: never;
         options?: never;
         head?: never;
@@ -561,7 +569,7 @@ export interface paths {
         put?: never;
         /**
          * Run again
-         * @description Starts a new run of the task's current revision with the same input.
+         * @description Starts a new run of the task's current revision with the same input. A one-off run starts again from its own definition, which also requires `tasks:write`.
          *
          *     Requires `tasks:run`.
          */
@@ -1547,6 +1555,10 @@ export interface components {
             /** Format: date-time */
             time?: string;
         };
+        HttpapiOneOffBody: {
+            /** @description As a task's, without input_schema, concurrency, persistence and a kept workspace. An empty name becomes the first line of the prompt. */
+            spec: components["schemas"]["SpecTask"];
+        };
         HttpapiPreviewBody: {
             /** @description Input to render the prompt with; defaults are filled in */
             input?: unknown;
@@ -1811,6 +1823,8 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             created_by?: string;
+            /** @description What a one-off run was started from; shown with the permission tasks:read */
+            definition?: components["schemas"]["SpecTask"];
             /** Format: date-time */
             finished_at?: string;
             id: string;
@@ -1829,6 +1843,8 @@ export interface components {
             name: string;
             /** Format: int64 */
             number: number;
+            /** @description Started without a task, from its own definition */
+            one_off?: boolean;
             policy: components["schemas"]["SpecPolicy"];
             reason?: string;
             rerun_of?: string;
@@ -1925,6 +1941,8 @@ export interface components {
             name: string;
             /** Format: int64 */
             number: number;
+            /** @description Started without a task, from its own definition */
+            one_off?: boolean;
             reason?: string;
             rerun_of?: string;
             /** Format: int64 */
@@ -3657,7 +3675,7 @@ export interface operations {
     "list-runs": {
         parameters: {
             query?: {
-                /** @description Task ID or slug */
+                /** @description Task ID or slug; one_off: one-off runs */
                 task?: string;
                 /** @description Only runs in these states; active means any unfinished one */
                 state?: string[] | null;
@@ -3680,6 +3698,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunsPage"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "start-one-off-run": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Retry-safe request: 8-128 printable ASCII characters; a repeat of the same request returns the original result */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HttpapiOneOffBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunsRun"];
                 };
             };
             /** @description Error */

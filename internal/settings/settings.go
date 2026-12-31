@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/aurimasniekis/go-x/apperr"
 	"github.com/aurimasniekis/go-x/sqlitedb"
@@ -22,7 +23,7 @@ import (
 
 // General are settings that fit nowhere else.
 type General struct {
-	DefaultModel string `json:"default_model" doc:"Model of tasks that name none; empty: Claude Code's own default"`
+	DefaultModel string `json:"default_model" maxLength:"200" doc:"Model of tasks that name none; empty: Claude Code's own default"`
 	MaxRuns      int    `json:"max_runs" minimum:"0" doc:"Runs at once on all agents together; 0: no limit"`
 	// Instructions are added to the system instructions of every run.
 	Instructions string `json:"instructions" doc:"Added to the system instructions of every run"`
@@ -260,6 +261,8 @@ func Reset[T Section](ctx context.Context, st *store.Store) error {
 func validate(in any) error {
 	var v apperr.Validation
 	switch s := in.(type) {
+	case General:
+		v.Check(utf8.RuneCountInString(s.DefaultModel) <= spec.MaxModelName, "default_model", "must be at most %d characters", spec.MaxModelName)
 	case Containers:
 		v.Check(claudecode.Valid(s.ClaudeCode), "claude_code", "%q is not stable, latest, image or a version such as 2.1.351", s.ClaudeCode)
 		v.Check(claudecode.Valid(s.ClaudeCode), "claude_code", "%q is not stable, latest, image or a version such as 2.1.351", s.ClaudeCode)

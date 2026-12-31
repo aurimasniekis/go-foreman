@@ -11,6 +11,8 @@ interface Options<V, D> {
   success?: string | ((data: D, vars: V) => string)
   /** The caller shows errors itself, next to the form. */
   silentErrors?: boolean
+  /** 'always': send also while the browser says it is offline, to fail at once rather than wait. */
+  networkMode?: 'always'
   onSuccess?: (data: D, vars: V) => void
   /** The result holds a secret that is shown once: drop it from the cache. */
   forget?: boolean
@@ -24,6 +26,7 @@ export function useAppMutation<V = void, D = unknown>(o: Options<V, D>) {
   const qc = useQueryClient()
   return useMutation<D, Error, V>({
     gcTime: o.forget ? 0 : undefined,
+    networkMode: o.networkMode,
     mutationFn: (v) => withReauth(() => o.mutationFn(v)),
     onSuccess: async (data, vars) => {
       await Promise.all((o.invalidate ?? []).map((queryKey) => qc.invalidateQueries({ queryKey })))

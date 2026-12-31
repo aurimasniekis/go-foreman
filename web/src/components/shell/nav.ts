@@ -1,3 +1,4 @@
+import { useRouterState } from '@tanstack/react-router'
 import type { LucideIcon } from 'lucide-react'
 import { ChartColumnStacked, House, ListChecks, Play, Settings } from 'lucide-react'
 import type { Me } from '@/lib/api/auth-types'
@@ -22,6 +23,19 @@ export const mainNav: NavItem[] = [
   { id: 'usage', to: '/usage', label: 'Usage', icon: ChartColumnStacked, shortcut: 'g u', perm: 'runs:read', keywords: ['tokens', 'cost', 'spend', 'models'] },
   { id: 'settings', to: '/settings', label: 'Settings', icon: Settings, shortcut: 'g s', keywords: ['preferences', 'administration'] },
 ]
+
+/**
+ * useNavLinkProps says which entry a navigation link marks. A one-off run's
+ * page is under /tasks, but it belongs to no task: it is marked as one of Runs.
+ */
+export function useNavLinkProps(): (to: NavItem['to']) => { activeOptions: { exact: boolean }; 'data-status'?: 'active'; 'aria-current'?: 'page' } {
+  const oneOffRun = useRouterState({ select: (s) => s.location.pathname.startsWith('/tasks/one_off/runs/') })
+  return (to) => ({
+    // Exact: /tasks does not count the one-off run's page as its own.
+    activeOptions: { exact: to === '/' || (oneOffRun && to === '/tasks') },
+    ...(oneOffRun && to === '/runs' && { 'data-status': 'active', 'aria-current': 'page' }),
+  })
+}
 
 /** visible keeps the entries the session may open. */
 export function visible<T extends { perm?: Permission }>(items: readonly T[], me: Me | undefined): T[] {

@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/aurimasniekis/go-x/apperr"
 
@@ -60,6 +61,7 @@ func validate(ctx context.Context, q Querier, t *spec.Task, v *apperr.Validation
 	CheckLabels(v, "spec.labels", t.Labels)
 	validateInput(t, v)
 	validateResult(t.Result, v)
+	v.Check(utf8.RuneCountInString(t.Runtime.Model) <= spec.MaxModelName, "spec.runtime.model", "must be at most %d characters", spec.MaxModelName)
 	if t.Runtime.Name == "" {
 		t.Runtime.Name = spec.RuntimeClaudeCode
 	}

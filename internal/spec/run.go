@@ -38,10 +38,14 @@ func itoa(n int64) string { b, _ := json.Marshal(n); return string(b) }
 // RuntimeClaudeCode is the only AI runtime.
 const RuntimeClaudeCode = "claude-code"
 
+// MaxModelName is the longest model ID, in characters; the maxLength tags on
+// model names say the same.
+const MaxModelName = 200
+
 // Runtime selects the AI runtime.
 type Runtime struct {
 	Name   string `json:"name,omitempty" enum:"claude-code"`
-	Model  string `json:"model,omitempty" doc:"Model ID; empty uses the default of the settings"`
+	Model  string `json:"model,omitempty" maxLength:"200" doc:"Model ID; empty uses the default of the settings"`
 	Effort string `json:"effort,omitempty" enum:"low,medium,high,xhigh,max"`
 }
 

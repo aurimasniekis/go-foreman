@@ -57,11 +57,11 @@ describe('recentFailures', () => {
 
 describe('buildAttention', () => {
   it('says nothing when all is well', () => {
-    expect(buildAttention({ now: NOW, failures: [], credentials: [credential()], agents: [agent()], hasTasks: true })).toEqual([])
+    expect(buildAttention({ now: NOW, failures: [], credentials: [credential()], agents: [agent()], inUse: true })).toEqual([])
   })
 
-  it('says nothing about setup before any task exists', () => {
-    expect(buildAttention({ now: NOW, failures: [], credentials: [], agents: [], hasTasks: false })).toEqual([])
+  it('says nothing about setup on a fresh install', () => {
+    expect(buildAttention({ now: NOW, failures: [], credentials: [], agents: [], inUse: false })).toEqual([])
   })
 
   it('puts what stops every run first, then credentials, then failed runs', () => {
@@ -71,20 +71,20 @@ describe('buildAttention', () => {
       credentials: [credential({ id: 'cool', health: 'cooldown', cooldown_until: ago(-H) }), credential({ id: 'bad', health: 'rejected' }), credential({ id: 'off', enabled: false, health: 'rejected' })],
       agents: [agent({ online: false }), agent({ id: 'agt_2', draining: true })],
       queued: 4,
-      hasTasks: true,
+      inUse: true,
     })
     expect(items.map((i) => i.id)).toEqual(['no-agent', 'credential-bad', 'credential-cool', 'run-r1'])
     expect(items[0]).toMatchObject({ agents: 2, queued: 4 })
   })
 
   it('reports a missing credential and a cooldown that has passed is not', () => {
-    const items = buildAttention({ now: NOW, credentials: [credential({ enabled: false }), credential({ id: 'x', enabled: false })], hasTasks: true })
+    const items = buildAttention({ now: NOW, credentials: [credential({ enabled: false }), credential({ id: 'x', enabled: false })], inUse: true })
     expect(items.map((i) => i.id)).toEqual(['no-credential'])
-    expect(buildAttention({ now: NOW, credentials: [credential({ health: 'cooldown', cooldown_until: ago(H) })], hasTasks: true })).toEqual([])
+    expect(buildAttention({ now: NOW, credentials: [credential({ health: 'cooldown', cooldown_until: ago(H) })], inUse: true })).toEqual([])
   })
 
   it('leaves out what may not be read', () => {
-    expect(buildAttention({ now: NOW, failures: [run()], hasTasks: true }).map((i) => i.kind)).toEqual(['run'])
+    expect(buildAttention({ now: NOW, failures: [run()], inUse: true }).map((i) => i.kind)).toEqual(['run'])
   })
 })
 

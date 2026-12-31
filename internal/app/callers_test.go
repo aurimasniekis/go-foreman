@@ -305,6 +305,7 @@ func changes(t *testing.T) (*rig, map[string]request) {
 		"POST /tasks/{task}/state/{kind}/versions/{version}/restore": {path: task + "/state/memory/versions/1/restore"},
 		"DELETE /tasks/{task}/state/{kind}":                          {path: task + "/state/memory"},
 		"POST /tasks/{task}/runs":                                    {path: task + "/runs", body: map[string]any{"input": map[string]any{"url": "https://example.com"}}},
+		"POST /runs":                                                 {path: "/runs", body: map[string]any{"spec": map[string]any{"name": "Once", "prompt": "Hi."}}},
 		"POST /runs/{run}/cancel":                                    {path: "/runs/" + run + "/cancel"},
 		"POST /runs/{run}/rerun":                                     {path: "/runs/" + run + "/rerun"},
 

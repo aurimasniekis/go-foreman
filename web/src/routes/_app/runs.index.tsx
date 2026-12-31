@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { Play } from 'lucide-react'
+import { Play, Plus } from 'lucide-react'
 import { PageContainer, PageHeader } from '@/components/shell/PageHeader'
 import { Button } from '@/components/ui/button'
 import { DataTable, type Column } from '@/components/ui/data-table'
@@ -11,10 +11,12 @@ import { RunStatus } from '@/components/ui/run-status'
 import { Segmented } from '@/components/ui/segmented'
 import { Duration, RelativeTime } from '@/components/ui/time'
 import { triggerLabel } from '@/features/runs/labels'
+import { useCanStartOneOff } from '@/features/runs/permissions'
 import { runsQuery, tasksQuery } from '@/lib/api/queries'
 import type { Run } from '@/lib/api/types'
 import { formatMoney, formatTokens } from '@/lib/format'
 import { requirePermission } from '@/lib/require'
+import { useCan } from '@/lib/session'
 
 /** Groups of states the list can show. */
 const GROUPS = {
@@ -31,7 +33,7 @@ interface Search {
   show?: Exclude<Group, 'all'>
 }
 
-export const Route = createFileRoute('/_app/runs')({
+export const Route = createFileRoute('/_app/runs/')({
   beforeLoad: requirePermission('runs:read'),
   validateSearch: (s: Record<string, unknown>): Search => ({
     ...(typeof s.task === 'string' && s.task ? { task: s.task } : {}),
@@ -43,6 +45,8 @@ export const Route = createFileRoute('/_app/runs')({
 function Runs() {
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
+  const canStart = useCanStartOneOff()
+  const canRun = useCan('tasks:run')
   const group: Group = search.show ?? 'all'
   const states = GROUPS[group].states
   const q = useInfiniteQuery(runsQuery({ task: search.task, state: states ? [...states] : undefined }))
@@ -64,6 +68,7 @@ function Runs() {
               {r.task_name} <span className="text-secondary tabular">#{r.number}</span>
             </Link>
             <span className="truncate text-meta text-muted" title={message}>
+              {r.one_off && 'One-off · '}
               {triggerLabel(r.trigger.kind)}
               {message ? ` · ${message}` : ''}
             </span>
@@ -79,7 +84,20 @@ function Runs() {
 
   return (
     <PageContainer wide>
-      <PageHeader title="Runs" icon={Play} description="Every time a task ran, is running or waits to run." />
+      <PageHeader
+        title="Runs"
+        icon={Play}
+        description="Every run of a task and every one-off run: finished, running or waiting."
+        actions={
+          canStart && (
+            <Button asChild variant="primary">
+              <Link to="/runs/new">
+                <Plus aria-hidden="true" /> One-off run
+              </Link>
+            </Button>
+          )
+        }
+      />
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <Segmented
           label="Show"
@@ -94,6 +112,8 @@ function Runs() {
           onChange={(e) => void navigate({ search: (s) => ({ ...s, task: e.target.value || undefined }), replace: true })}
         >
           <option value="">All tasks</option>
+          {/* They belong to no task of the list; the server knows them by this name. */}
+          <option value="one_off">One-off runs</option>
           {tasks.data
             ?.slice()
             .sort((a, b) => a.spec.name.localeCompare(b.spec.name))
@@ -107,7 +127,14 @@ function Runs() {
       {q.isError && !q.data ? (
         <ErrorState title="The runs could not be loaded" error={q.error} onRetry={() => void q.refetch()} />
       ) : rows?.length === 0 && !filtered ? (
-        <EmptyState icon={Play} title="No runs yet" description="Every time a task is started, its run is listed here. Open a task and choose Run." />
+        <EmptyState icon={Play} title="No runs yet" description={
+            canStart
+              ? 'Open a task and choose Run, or start a one-off run, and it is listed here.'
+              : canRun
+                ? 'Runs of tasks and one-off runs are listed here; to start one of a task, open it and choose Run.'
+                : 'Runs of tasks and one-off runs are listed here.'
+          }
+        />
       ) : (
         <div className="flex flex-col gap-3">
           <DataTable
