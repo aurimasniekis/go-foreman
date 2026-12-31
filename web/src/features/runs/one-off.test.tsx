@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Run, RunDetail } from '@/lib/api/types'
@@ -198,6 +198,27 @@ describe('one-off runs', () => {
     open('/')
     expect(await screen.findByRole('heading', { level: 2, name: 'Set up Foreman' })).toBeInTheDocument()
     expect(screen.queryByRole('list', { name: 'Active runs' })).not.toBeInTheDocument()
+  })
+
+  it('waits on Home for the runs before it says there is nothing', async () => {
+    server.answers['GET /runs'] = { body: { items: [] }, after: new Promise(() => {}) }
+    open('/')
+    await waitFor(() => expect(sent('GET /runs')).not.toHaveLength(0))
+    expect(screen.getByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Needs attention' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Set up Foreman' })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    [['tasks:write', 'tasks:run'], true],
+    [[], false],
+  ])('speaks of one-off runs on an empty Runs page, offering one with %j: %s', async (permissions, offered) => {
+    server.answers['GET /runs'] = { body: { items: [] } }
+    signedInWith('runs:read', 'tasks:read', ...permissions)
+    open('/runs')
+    const empty = await screen.findByText(/listed here/)
+    expect(empty).toHaveTextContent(/one-off run/)
+    expect(/start a one-off run/.test(empty.textContent)).toBe(offered)
   })
 
   it('marks them on Home among what needs attention', async () => {

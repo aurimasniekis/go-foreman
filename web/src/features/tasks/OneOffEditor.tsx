@@ -17,11 +17,14 @@ import { useDraftForm, useLeaveGuard } from './useDraftForm'
 /** newKey is a key no other request has. crypto.randomUUID needs HTTPS, which not every installation has. */
 const newKey = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('')
 
+/** unanswered tells that the server may have started the run all the same. */
+const unanswered = (e: unknown) => e instanceof ApiError && (e.status === 0 || e.status >= 500)
+
 /** failure says why a run was not started, or what is not known about it. */
 function failure(e: unknown): string {
   if (e instanceof ApiError && e.status === 409) return `${errorMessage(e)}. A run may already have been started: look in Runs before you press Run again.`
-  if (e instanceof ApiError && (e.status === 0 || e.status >= 500))
-    return `${errorMessage(e)} It is not known whether the run started. Pressing Run again without changing anything does not start a second one, unless Foreman has restarted since: if in doubt, look in Runs.`
+  if (unanswered(e))
+    return `${errorMessage(e)} It is not known whether the run started. Running the same definition again does not start a second one, unless Foreman has restarted since: if in doubt, look in Runs.`
   return errorMessage(e)
 }
 
@@ -30,11 +33,14 @@ export function OneOffEditor({ tab, onTab }: { tab: TabId; onTab: (t: TabId) => 
   const navigate = useNavigate()
   const { draft, errors, set, showErrors, dirty } = useDraftForm(() => toDraft(), tab, onTab, ONE_OFF_TABS)
   const [formError, setFormError] = React.useState<string>()
+  // Said until a start succeeds: a later refusal does not tell what became of an unanswered one.
+  const [unsure, setUnsure] = React.useState<string>()
   const { leaving, blocker } = useLeaveGuard(dirty)
 
-  // The key of the last request: the same definition is sent with the same key.
-  const sent = React.useRef<{ spec: string; key: string }>(undefined)
-  // Set from the click until the answer, and for good once a run has started.
+  // The key of every definition sent from here: going back to one sends its key
+  // again, so that an unanswered start cannot begin a second run.
+  const keys = React.useRef(new Map<string, string>())
+  // Set from the click until the answer, or until the started run's page is shown.
   const busy = React.useRef(false)
   const here = React.useRef(true)
   React.useEffect(() => {
@@ -54,12 +60,18 @@ export function OneOffEditor({ tab, onTab }: { tab: TabId; onTab: (t: TabId) => 
     // A lost connection is told, not waited out.
     networkMode: 'always',
     success: (r) => `${runLabel(r)} was queued.`,
-    onSuccess: (r) => {
-      sent.current = undefined
+    onSuccess: (r, { spec }) => {
+      keys.current.delete(JSON.stringify(spec))
+      setUnsure(undefined)
       // Who has left the page meanwhile is not taken away from where they are.
       if (!here.current) return
       leaving.current = true
-      void navigate({ to: '/tasks/$task/runs/$number', params: { task: r.task_slug, number: String(r.number) }, search: {} })
+      void navigate({ to: '/tasks/$task/runs/$number', params: { task: r.task_slug, number: String(r.number) }, search: {} }).finally(() => {
+        // Still here when Back overtook the run's page: the form works again.
+        leaving.current = false
+        busy.current = false
+        start.reset()
+      })
     },
   })
 
@@ -69,15 +81,17 @@ export function OneOffEditor({ tab, onTab }: { tab: TabId; onTab: (t: TabId) => 
     const out = fromOneOffDraft(draft)
     if (out.errors) return showErrors(out.errors)
     const spec = JSON.stringify(out.spec)
-    if (sent.current?.spec !== spec) sent.current = { spec, key: newKey() }
+    const key = keys.current.get(spec) ?? newKey()
+    keys.current.set(spec, key)
     busy.current = true
     start.mutate(
-      { spec: out.spec, key: sent.current.key },
+      { spec: out.spec, key },
       {
         onError: (e) => {
           busy.current = false
-          if (e instanceof ApiError && e.status === 409) sent.current = undefined
-          if (e instanceof ApiError && e.fields.length) {
+          if (e instanceof ApiError && e.status === 409) keys.current.delete(spec)
+          if (unanswered(e)) setUnsure(failure(e))
+          else if (e instanceof ApiError && e.fields.length) {
             const { mapped, rest } = placeErrors(e.fieldErrors(), ONE_OFF_TABS)
             if (rest.length) setFormError(rest.join('; '))
             showErrors(mapped)
@@ -90,25 +104,24 @@ export function OneOffEditor({ tab, onTab }: { tab: TabId; onTab: (t: TabId) => 
   const starting = start.isPending || start.isSuccess
   return (
     <EditorProvider value={{ draft, set, errors, readOnly: false, oneOff: true }}>
-      <form
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault()
-          run()
-        }}
-        className="pb-6"
-      >
+      {/* Enter in a field submits a form, and a run costs money: only the Run button starts one. */}
+      <form noValidate onSubmit={(e) => e.preventDefault()} className="pb-6">
+        {unsure && (
+          <Notice tone="danger" className="mb-4">
+            {unsure}
+          </Notice>
+        )}
         {formError && (
           <Notice tone="danger" className="mb-4">
             {formError}
           </Notice>
         )}
-        <FormTabs tabs={ONE_OFF_TABS} tab={tab} onTab={onTab} errors={errors} />
+        <FormTabs label="Run settings" tabs={ONE_OFF_TABS} tab={tab} onTab={onTab} errors={errors} />
         <FormBar>
           <span className="text-[13px] text-secondary">One-off run</span>
           <div className="ml-auto flex gap-2">
             <Button onClick={() => void navigate({ to: '/runs' })}>Cancel</Button>
-            <Button type="submit" variant="primary" disabled={starting}>
+            <Button variant="primary" onClick={run} disabled={starting}>
               {starting ? <Spinner size={14} label="Starting" /> : <Play aria-hidden="true" />} Run
             </Button>
           </div>

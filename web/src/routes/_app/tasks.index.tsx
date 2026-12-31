@@ -86,7 +86,7 @@ function Tasks() {
             {canStart && (
               <Button asChild>
                 <Link to="/runs/new">
-                  <Play aria-hidden="true" /> Run once
+                  <Play aria-hidden="true" /> One-off run
                 </Link>
               </Button>
             )}

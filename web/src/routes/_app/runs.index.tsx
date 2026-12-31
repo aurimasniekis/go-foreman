@@ -85,7 +85,7 @@ function Runs() {
       <PageHeader
         title="Runs"
         icon={Play}
-        description="Every time a task ran, is running or waits to run."
+        description="Every run of a task and every one-off run: finished, running or waiting."
         actions={
           canStart && (
             <Button asChild variant="primary">
@@ -125,7 +125,7 @@ function Runs() {
       {q.isError && !q.data ? (
         <ErrorState title="The runs could not be loaded" error={q.error} onRetry={() => void q.refetch()} />
       ) : rows?.length === 0 && !filtered ? (
-        <EmptyState icon={Play} title="No runs yet" description="Every time a task is started, its run is listed here. Open a task and choose Run." />
+        <EmptyState icon={Play} title="No runs yet" description={canStart ? 'Open a task and choose Run, or start a one-off run, and it is listed here.' : 'Runs of tasks and one-off runs are listed here; to start one of a task, open it and choose Run.'} />
       ) : (
         <div className="flex flex-col gap-3">
           <DataTable

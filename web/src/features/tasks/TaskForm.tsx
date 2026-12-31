@@ -39,6 +39,8 @@ interface FormTabsProps {
   tab: TabId
   onTab: (t: TabId) => void
   errors: Errors
+  /** The name of the tab list. */
+  label?: string
   /** How many triggers the task has, shown on their tab. */
   triggerCount?: number
   /** The tabs only a saved or new task has. */
@@ -52,7 +54,7 @@ interface FormTabsProps {
  * FormTabs is the form of a definition, in tabs. It reads and changes the draft
  * of the EditorProvider around it.
  */
-export function FormTabs({ tabs, tab, onTab, errors, triggerCount, general, triggers, slug }: FormTabsProps) {
+export function FormTabs({ tabs, tab, onTab, errors, triggerCount, general, triggers, slug, label = 'Task settings' }: FormTabsProps) {
   const errorTabs = new Set(Object.keys(errors).map((k) => tabOf(k, tabs)))
   const shown = tabs.some((t) => t.id === tab) ? tab : tabs[0]!.id
   // On narrow screens the tabs scroll sideways: keep the open one in sight, such as Triggers opened from a link.
@@ -68,7 +70,7 @@ export function FormTabs({ tabs, tab, onTab, errors, triggerCount, general, trig
 
   return (
     <Tabs value={shown} onValueChange={(t) => onTab(t as TabId)}>
-      <TabsList ref={tabList} aria-label="Task settings">
+      <TabsList ref={tabList} aria-label={label}>
         {tabs.map((t) => (
           <TabsTrigger key={t.id} value={t.id}>
             {t.label}

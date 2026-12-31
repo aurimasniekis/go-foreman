@@ -1,9 +1,17 @@
+import { onlineManager } from '@tanstack/react-query'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { collectPaletteEntries } from '@/components/shell/palette'
 import type { Me } from '@/lib/api/auth-types'
 import { open, sent, server, signedInWith, startServer } from '@/test/app'
+
+// Holds back the code of the run page, as on a slow connection.
+const page = vi.hoisted(() => ({ held: undefined as Promise<void> | undefined }))
+vi.mock('@/features/runs/RunResult', async (original) => {
+  await page.held
+  return original()
+})
 
 // The development builds' devtools need a real browser.
 vi.mock('@/components/dev/Devtools', () => ({ default: () => null }))
@@ -39,10 +47,35 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
+// First: the run page's code is loaded once, and only here can it still be held back.
+describe('leaving for the started run', () => {
+  it('works again when Back overtakes the page of the started run', async () => {
+    let load = () => {}
+    page.held = new Promise<void>((done) => (load = done))
+    const router = open('/runs')
+    await userEvent.click(await screen.findByRole('link', { name: 'One-off run' }))
+    await userEvent.type(await prompt(), 'Read the news.')
+    await userEvent.click(runButton())
+    await waitFor(() => expect(router.state.location.pathname).toBe('/tasks/one_off/runs/9'))
+    router.history.back()
+    load()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Run' })).toBeEnabled())
+    expect(router.state.location.pathname).toBe('/runs/new')
+
+    // It asks again before what was written is lost, and starts another run.
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
+    await userEvent.click(runButton())
+    await waitFor(() => expect(starts()).toHaveLength(2))
+    expect(keys()[1]).not.toBe(keys()[0])
+  })
+
+})
+
 describe('who is offered a one-off run', () => {
   const places = [
     ['/runs', 'One-off run'],
-    ['/tasks', 'Run once'],
+    ['/tasks', 'One-off run'],
   ] as const
 
   it.each(places)('links to it from %s with both permissions', async (url, name) => {
@@ -80,6 +113,7 @@ describe('the one-off editor', () => {
     await prompt()
     expect(screen.getByRole('tab', { name: 'Prompt' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Prompt', 'Agent & Docker', 'Tools & MCP', 'Results', 'Budgets & Limits', 'Advanced'])
+    expect(screen.getByRole('tablist', { name: 'Run settings' })).toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: 'Name' })).not.toBeRequired()
     for (const label of [/^Slug/, 'Description', 'Labels', 'Enabled', 'Input schema', 'Example input', 'When runs overlap', 'Runs at once', 'Keep the workspace', /^Workspace/])
       expect(screen.queryByLabelText(label), String(label)).not.toBeInTheDocument()
@@ -126,6 +160,71 @@ describe('the one-off editor', () => {
     const [first, again, changed] = keys()
     expect(again).toBe(first)
     expect(changed).not.toBe(first)
+  })
+
+  it('sends the key of an unanswered start again after a change that was refused', async () => {
+    server.answers['POST /runs'] = { lost: true }
+    await filled()
+    const name = screen.getByRole('textbox', { name: 'Name' })
+    await userEvent.click(runButton())
+    await screen.findByText(/It is not known whether the run started/)
+
+    server.answers['POST /runs'] = { status: 422, body: { code: 'validation_failed', detail: 'invalid', errors: [{ field: 'spec.name', message: 'is not allowed here' }] } }
+    await userEvent.type(name, 'x')
+    await userEvent.click(runButton())
+    await screen.findByText('is not allowed here')
+    // The refusal says nothing about the unanswered start.
+    expect(screen.getByText(/It is not known whether the run started/)).toBeInTheDocument()
+
+    server.answers['POST /runs'] = { status: 201, body: started }
+    await userEvent.clear(name)
+    await userEvent.click(runButton())
+    await waitFor(() => expect(starts()).toHaveLength(3))
+    const [lost, refused, again] = keys()
+    expect(refused).not.toBe(lost)
+    expect(again).toBe(lost)
+  })
+
+  it('leaves who has gone elsewhere there when the run starts', async () => {
+    let answer = () => {}
+    server.answers['POST /runs'] = { status: 201, body: started, after: new Promise<void>((done) => (answer = done)) }
+    const router = await filled()
+    await userEvent.click(runButton())
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Leave' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/runs'))
+    answer()
+    expect((await screen.findAllByText('Read the news. #9 was queued.')).length).toBeGreaterThan(0)
+    expect(router.state.location.pathname).toBe('/runs')
+  })
+
+  it('tries at once also while the browser says it is offline', async () => {
+    await filled()
+    onlineManager.setOnline(false)
+    try {
+      await userEvent.click(runButton())
+      await waitFor(() => expect(starts()).toHaveLength(1))
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+
+  it('starts a run by its button only, not by Enter in a field', async () => {
+    await filled()
+    await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'News{Enter}')
+    expect(runButton()).toBeEnabled()
+    expect(starts()).toHaveLength(0)
+    runButton().focus()
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(starts()).toHaveLength(1))
+  })
+
+  it('still saves a task by Enter in a field', async () => {
+    open('/tasks/new')
+    await userEvent.type(await prompt(), 'Read the news.')
+    await userEvent.click(screen.getByRole('tab', { name: 'General' }))
+    await userEvent.type(screen.getByRole('textbox', { name: /^Name/ }), 'News{Enter}')
+    await waitFor(() => expect(sent('POST /tasks')).toHaveLength(1))
   })
 
   it('says what a conflict means, and takes a new key after it', async () => {

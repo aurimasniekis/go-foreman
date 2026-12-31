@@ -181,7 +181,7 @@ test('a one-off run is written and started, from each place that offers it', asy
   const number = Number(page.url().split('/').pop())
 
   await page.goto('/tasks')
-  await page.getByRole('link', { name: 'Run once' }).click()
+  await page.getByRole('link', { name: 'One-off run' }).click()
   await expect(page).toHaveURL(/\/runs\/new$/)
 
   await page.goto('/')
