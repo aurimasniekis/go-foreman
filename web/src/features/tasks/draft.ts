@@ -44,6 +44,11 @@ const pairs = (m: Record<string, string> | undefined) =>
     .join('\n')
 const lines = (l: readonly string[] | null | undefined) => (l ?? []).join('\n')
 
+/** A line break inside an environment value, as its one line of text shows it. */
+export const LINE_BREAK = '⏎'
+const oneLine = (v: string) => v.replace(/\r\n|\r|\n/g, LINE_BREAK)
+export const hasLineBreaks = (env: Record<string, string> | undefined) => Object.values(env ?? {}).some((v) => /[\r\n]/.test(v))
+
 export function toDraft(task?: Pick<Task, 'slug' | 'enabled' | 'spec'>): Draft {
   const spec = structuredClone(task?.spec ?? NEW_SPEC)
   const builtin = spec.tools?.builtin ?? []
@@ -56,7 +61,7 @@ export function toDraft(task?: Pick<Task, 'slug' | 'enabled' | 'spec'>): Draft {
       inputSchema: json(spec.input_schema),
       resultSchema: json(spec.result?.schema),
       labels: pairs(spec.labels),
-      env: pairs(spec.container?.env),
+      env: pairs(Object.fromEntries(Object.entries(spec.container?.env ?? {}).map(([k, v]) => [k, oneLine(v)]))),
       hosts: lines(spec.container?.network?.hosts),
       placementLabels: pairs(spec.placement?.labels),
       agents: lines(spec.placement?.agents),
@@ -112,7 +117,7 @@ function parseJSON(text: string, field: string, errors: Errors): unknown {
   }
 }
 
-function parsePairs(text: string, field: string, errors: Errors): Record<string, string> | undefined {
+function parsePairs(text: string, field: string, errors: Errors, read: (name: string, value: string, raw: string) => string = (_, v) => v): Record<string, string> | undefined {
   const out: Record<string, string> = {}
   text.split('\n').forEach((raw, i) => {
     const line = raw.trim()
@@ -122,9 +127,25 @@ function parsePairs(text: string, field: string, errors: Errors): Record<string,
       errors[field] ??= `Line ${i + 1}: write key=value`
       return
     }
-    out[line.slice(0, eq).trim()] = line.slice(eq + 1).trim()
+    const name = line.slice(0, eq).trim()
+    out[name] = read(name, line.slice(eq + 1).trim(), raw)
   })
   return Object.keys(out).length ? out : undefined
+}
+
+/**
+ * parseEnv reads the environment. A variable whose line is as it was filled in
+ * keeps its value exactly: spaces around it and line breaks survive a change to
+ * another line. In a changed line of an environment that has a value of several
+ * lines, LINE_BREAK stands for a line break, also under a new name.
+ */
+function parseEnv(text: string, stored: Record<string, string> | undefined, errors: Errors) {
+  const breaks = hasLineBreaks(stored)
+  return parsePairs(text, 'text.env', errors, (name, value, raw) => {
+    const was = stored && Object.hasOwn(stored, name) ? stored[name]! : undefined
+    if (was !== undefined && raw === `${name}=${oneLine(was)}`) return was
+    return breaks ? value.replaceAll(LINE_BREAK, '\n') : value
+  })
 }
 
 const parseLines = (text: string) => {
@@ -156,7 +177,6 @@ export function prune<T>(v: T): T {
  */
 const LOSSY = [
   ['labels', 'labels'],
-  ['env', 'container.env'],
   ['hosts', 'container.network.hosts'],
   ['placementLabels', 'placement.labels'],
   ['agents', 'placement.agents'],
@@ -183,7 +203,7 @@ export function fromDraft(d: Draft): { input: TaskInput; errors?: undefined } | 
   for (const [k, path] of LOSSY) if (kept.some(([p]) => p === path)) text[k] = ''
   s.input_schema = parseJSON(d.text.inputSchema, 'text.inputSchema', errors)
   s.labels = parsePairs(text.labels, 'text.labels', errors)
-  s.container = { ...s.container, env: parsePairs(text.env, 'text.env', errors), network: { ...s.container?.network, hosts: parseLines(text.hosts) } }
+  s.container = { ...s.container, env: parseEnv(d.text.env, d.spec.container?.env, errors), network: { ...s.container?.network, hosts: parseLines(text.hosts) } }
   s.placement = { ...s.placement, labels: parsePairs(text.placementLabels, 'text.placementLabels', errors), agents: parseLines(text.agents) }
   s.result = { ...s.result, schema: s.result?.type === 'json' ? parseJSON(d.text.resultSchema, 'text.resultSchema', errors) : undefined, required: parseLines(text.required) }
   const tools = [...d.tools, ...(parseLines(d.text.otherTools) ?? [])]
@@ -191,11 +211,12 @@ export function fromDraft(d: Draft): { input: TaskInput; errors?: undefined } | 
   s.tools = { ...s.tools, builtin: tools.length ? tools : undefined, mcp: mcp?.length ? mcp : undefined }
   s.persistence = withPersistence(s.persistence, {})
   if (Object.keys(errors).length) return { errors }
-  // A schema is sent exactly as it was typed or stored: an empty object or string
-  // in it says something.
+  // Schemas and variables are sent exactly as they were read: an empty object or
+  // string in them says something.
   const whole: typeof kept = [
     ['input_schema', s.input_schema],
     ['result.schema', s.result.schema],
+    ['container.env', s.container.env],
     ...kept,
   ]
   const spec = whole.reduce((out, [path, value]) => (value === undefined ? out : setIn(out, path, value)), prune(s))

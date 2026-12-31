@@ -16,8 +16,10 @@ import { useCan } from '@/lib/session'
 import { cn } from '@/lib/utils'
 import {
   COMMON_TOOLS,
+  LINE_BREAK,
   STORAGE_DEFAULT_MB,
   credentialChoice,
+  hasLineBreaks,
   keepsState,
   oneAtATime,
   overlapsRuns,
@@ -239,7 +241,7 @@ function Agent() {
             ]}
           />
         </Row>
-        <TextAreaField path="text.env" label="Environment" mono minRows={2} placeholder="LOG_LEVEL=debug" hint={`One NAME=value per line. Not for secrets: they are visible to everyone who can ${oneOff ? 'see the run' : 'read the task'}.`} />
+        <TextAreaField path="text.env" label="Environment" mono minRows={2} placeholder="LOG_LEVEL=debug" hint={`One NAME=value per line.${hasLineBreaks(draft.spec.container?.env) ? ` ${LINE_BREAK} stands for a line break in a value.` : ''} Not for secrets: they are visible to everyone who can ${oneOff ? 'see the run' : 'read the task'}.`} />
       </Group>
       <Group title="Network" description="The container never reaches the host or the local network.">
         <Row>

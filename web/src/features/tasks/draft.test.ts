@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { McpServer } from '@/lib/api/types'
-import { credentialChoice, draftFromRun, fieldFor, fromDraft, fromOneOffDraft, getIn, grantView, keepsState, nameFromPrompt, oneAtATime, overlapsRuns, prune, setGrant, setIn, slugFrom, tabOf, toDraft, withCredentialChoice, withGrant, withPersistence } from './draft'
+import { type Draft, credentialChoice, draftFromRun, fieldFor, fromDraft, fromOneOffDraft, getIn, grantView, keepsState, nameFromPrompt, oneAtATime, overlapsRuns, prune, setGrant, setIn, slugFrom, tabOf, toDraft, withCredentialChoice, withGrant, withPersistence } from './draft'
 
 const task = {
   slug: 'parse-feed',
@@ -269,6 +269,42 @@ describe('one-off drafts', () => {
     d.text.inputSchema = '{'
     d.text.labels = 'x'
     expect(fromOneOffDraft(d).errors).toBeUndefined()
+  })
+})
+
+describe('environment variables', () => {
+  const env = { EMPTY: '', PADDED: ' x ', CERT: 'one\r\ntwo=2\n', MARK: 'a ⏎ b' }
+  const spec = { ...task.spec, container: { env } }
+  const sentBy = {
+    'Edit task': (change: (t: string) => string) => fromDraft(changed(toDraft({ ...task, spec }), change)).input!.spec,
+    'Edit and run again': (change: (t: string) => string) => fromOneOffDraft(changed(draftFromRun(spec, 'run'), change)).spec!,
+    'Save as a task': (change: (t: string) => string) => fromDraft(changed(draftFromRun(spec, 'task'), change)).input!.spec,
+  }
+  const changed = (d: Draft, change: (t: string) => string) => ({ ...d, text: { ...d.text, env: change(d.text.env) } })
+
+  it('shows one line for each, also for a value of several', () => {
+    expect(toDraft({ ...task, spec }).text.env).toBe('EMPTY=\nPADDED= x \nCERT=one⏎two=2⏎\nMARK=a ⏎ b')
+  })
+
+  it.each(Object.entries(sentBy))('keeps what was stored of the unchanged lines in %s', (_, send) => {
+    expect(send((t) => t).container!.env).toEqual(env)
+    expect(send((t) => `${t}\nMORE=1\nNONE=`).container!.env).toEqual({ ...env, MORE: '1', NONE: '' })
+    expect(send((t) => t.replace('PADDED= x \n', '')).container!.env).toEqual({ EMPTY: '', CERT: env.CERT, MARK: env.MARK })
+  })
+
+  it('reads ⏎ in a changed or new line as a line break when a value has several lines', () => {
+    const out = sentBy['Edit task']((t) => t.replace('two=2', 'three').replace('PADDED= x ', 'PADDED= y ') + '\nCOPY=a⏎b')
+    expect(out.container!.env).toEqual({ EMPTY: '', PADDED: 'y', CERT: 'one\nthree\n', MARK: env.MARK, COPY: 'a\nb' })
+  })
+
+  it('takes ⏎ as it is when no value has several lines', () => {
+    const d = changed(toDraft({ ...task, spec: { ...spec, container: { env: { A: '1' } } } }), () => 'A=x⏎y')
+    expect(fromDraft(d).input!.spec.container!.env).toEqual({ A: 'x⏎y' })
+  })
+
+  it('keeps an empty value that was typed', () => {
+    const d = changed(toDraft(), () => 'EMPTY=')
+    expect(fromDraft(d).input!.spec.container).toEqual({ env: { EMPTY: '' } })
   })
 })
 

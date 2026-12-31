@@ -19,6 +19,9 @@ workflow copies it into the release notes.
 
 - Saving a task in the web app keeps empty parts of its result and input schema, such as a property without keywords or an
   empty default. They were dropped, which could leave a result that no run can deliver.
+- Changing the environment variables of a task in the web app no longer changes the others: empty values are kept, a
+  variable keeps its exact value while its line is unchanged, and a value of several lines is shown on one line, with
+  `⏎` for each line break.
 
 ## [0.4.2] - 2026-12-31
 
