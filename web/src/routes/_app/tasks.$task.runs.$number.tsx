@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Ban, Download, FileDiff, Play, RotateCcw } from 'lucide-react'
+import { Ban, Download, Ellipsis, FileDiff, Play, Save, RotateCcw, SquarePen } from 'lucide-react'
 import { PageContainer, PageHeader } from '@/components/shell/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -9,6 +9,7 @@ import { CodeBlock } from '@/components/ui/code-block'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DataTable, type Column } from '@/components/ui/data-table'
 import { DiffView } from '@/components/ui/diff-view'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/feedback'
 import { KVList } from '@/components/ui/kv-list'
 import { Markdown } from '@/components/ui/markdown'
@@ -27,6 +28,7 @@ import type { RunArtifact, RunAttempt, RunDetail } from '@/lib/api/types'
 import { formatBytes, formatDateTime, formatMoney, formatTokens } from '@/lib/format'
 import { modelLabel } from '@/lib/models'
 import { useAppMutation } from '@/lib/mutation'
+import { useIsMobile } from '@/lib/platform'
 import { requirePermission } from '@/lib/require'
 import { useCan } from '@/lib/session'
 import { Segmented } from '@/components/ui/segmented'
@@ -131,6 +133,7 @@ function RunHeader({ run }: { run: RunDetail }) {
   const canWrite = useCan('tasks:write')
   // A one-off run chooses its own prompt, image and tools, so starting it again takes what writing a task takes.
   const canRunAgain = canRun && (!run.one_off || canWrite)
+  const canRead = useCan('tasks:read')
   const [cancelling, setCancelling] = React.useState(false)
   const cancel = useAppMutation({
     mutationFn: () => api.post('/runs/{run}/cancel', { path: { run: run.id } }),
@@ -146,6 +149,16 @@ function RunHeader({ run }: { run: RunDetail }) {
     onSuccess: (r) => void navigate({ to: '/tasks/$task/runs/$number', params: { task: r.task_slug, number: String(r.number) }, search: {} }),
   })
   const active = isActive(run.state)
+  const mobile = useIsMobile()
+  // What a finished one-off run was started with can be used again, by who may
+  // read it and write tasks.
+  const reuse = run.one_off && !active && canWrite && canRead
+  const others = reuse
+    ? [
+        canRun && { label: 'Edit and run again', icon: SquarePen, link: { to: '/runs/new', search: { from: run.id } } as const },
+        { label: 'Save as a task', icon: Save, link: { to: '/tasks/new', search: { from_run: run.id } } as const },
+      ].filter((o) => !!o)
+    : []
   return (
     <>
       <PageHeader
@@ -181,6 +194,31 @@ function RunHeader({ run }: { run: RunDetail }) {
               <Button onClick={() => rerun.mutate(run.id)} disabled={rerun.isPending}>
                 <RotateCcw aria-hidden="true" /> Run again
               </Button>
+            )}
+            {/* Phones have no room for them beside the title: they go in a menu. */}
+            {!mobile &&
+              others.map(({ label, icon: Icon, link }) => (
+                <Button key={label} asChild>
+                  <Link {...link}>
+                    <Icon aria-hidden="true" /> {label}
+                  </Link>
+                </Button>
+              ))}
+            {mobile && others.length > 0 && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button size="icon" aria-label="More actions">
+                    <Ellipsis aria-hidden="true" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {others.map(({ label, icon: Icon, link }) => (
+                    <DropdownMenuItem key={label} onSelect={() => void navigate(link)}>
+                      <Icon aria-hidden="true" /> {label}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
           </>
         }

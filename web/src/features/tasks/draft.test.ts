@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { McpServer } from '@/lib/api/types'
-import { credentialChoice, fieldFor, fromDraft, fromOneOffDraft, getIn, grantView, keepsState, oneAtATime, overlapsRuns, prune, setGrant, setIn, tabOf, toDraft, withCredentialChoice, withGrant, withPersistence } from './draft'
+import { credentialChoice, draftFromRun, fieldFor, fromDraft, fromOneOffDraft, getIn, grantView, keepsState, nameFromPrompt, oneAtATime, overlapsRuns, prune, setGrant, setIn, slugFrom, tabOf, toDraft, withCredentialChoice, withGrant, withPersistence } from './draft'
 
 const task = {
   slug: 'parse-feed',
@@ -249,5 +249,49 @@ describe('one-off drafts', () => {
     d.text.inputSchema = '{'
     d.text.labels = 'x'
     expect(fromOneOffDraft(d).errors).toBeUndefined()
+  })
+})
+
+describe('a draft filled in from a run', () => {
+  const stored = {
+    name: 'News',
+    prompt: 'Read the news.',
+    container: { env: { CERT: 'one\ntwo', EMPTY: '' } },
+    tools: { builtin: ['Bash(git *)', 'Read'] },
+  }
+
+  it('sends what was not touched as it was stored', () => {
+    expect(fromOneOffDraft(draftFromRun(stored, 'run')).spec).toEqual(stored)
+    expect(fromDraft(draftFromRun(stored, 'task')).input!.spec).toEqual(stored)
+  })
+
+  it('reads the text of what was changed', () => {
+    const d = draftFromRun(stored, 'run')
+    const out = fromOneOffDraft({ ...d, tools: ['Read', 'Write'], text: { ...d.text, env: 'MODE=fast', otherTools: '' } }).spec!
+    expect(out.container!.env).toEqual({ MODE: 'fast' })
+    expect(out.tools!.builtin).toEqual(['Read', 'Write'])
+  })
+
+  it('gives nothing to a definition that left it out', () => {
+    expect(fromOneOffDraft(draftFromRun({ name: 'News', prompt: 'Read.' }, 'run')).spec).toEqual({ name: 'News', prompt: 'Read.' })
+  })
+
+  it.each([
+    ['Read the news.', 'Read the news.'],
+    ['\n  \n  Read the news.  \nThen stop.', 'Read the news.'],
+    ['é'.repeat(100), 'é'.repeat(80)],
+    ['😀'.repeat(100), '😀'.repeat(80)],
+    ['', 'One-off run'],
+  ])('knows the name the server takes from %j', (prompt, name) => {
+    expect(nameFromPrompt(prompt)).toBe(name)
+  })
+
+  it.each([
+    ['Compare two changelogs', 'compare-two-changelogs'],
+    ['  Read: the news! ', 'read-the-news'],
+    [`${'a'.repeat(63)} b`, 'a'.repeat(63)],
+    ['新闻', ''],
+  ])('suggests for %j the slug %j', (name, slug) => {
+    expect(slugFrom(name)).toBe(slug)
   })
 })

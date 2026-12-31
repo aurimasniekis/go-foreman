@@ -107,6 +107,8 @@ export function SelectField({ path, label, hint, className, options, empty }: Co
               {o.label}
             </option>
           ))}
+          {/* A value that is no longer offered is shown, not passed off as the first option. */}
+          {!!value && !options.some((o) => o.value === value) && <option value={value}>{value}</option>}
         </NativeSelect>
       )}
     </Field>

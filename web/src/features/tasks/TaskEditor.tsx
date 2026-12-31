@@ -6,9 +6,9 @@ import { Input } from '@/components/ui/input'
 import { Notice } from '@/components/ui/notice'
 import { ApiError, api, errorMessage, type Versioned } from '@/lib/api/client'
 import { triggersQuery } from '@/lib/api/queries'
-import type { Task } from '@/lib/api/types'
+import type { Task, TaskSpec } from '@/lib/api/types'
 import { announce } from '@/lib/announce'
-import { TABS, fromDraft, placeErrors, toDraft, type TabId } from './draft'
+import { TABS, draftFromRun, fromDraft, placeErrors, slugFrom, slugify, toDraft, type TabId } from './draft'
 import { EditorProvider, Group, Row, SwitchField, TextAreaField, TextField, useEditor } from './fields'
 import { TaskTriggers } from '@/features/triggers/TaskTriggers'
 import { FormBar, FormTabs, LeaveDialog } from './TaskForm'
@@ -20,24 +20,20 @@ interface Props {
   tab: TabId
   onTab: (t: TabId) => void
   readOnly?: boolean
+  /** What a new task starts from: the definition of a one-off run. */
+  from?: TaskSpec
 }
-
-const slugify = (v: string) =>
-  v
-    .toLowerCase()
-    .replace(/[^a-z0-9-]+/g, '-')
-    .replace(/-{2,}/g, '-')
 
 /**
  * TaskEditor edits a task in tabs. Changes are kept in the page until saved;
  * a save makes a new revision and names the version it was based on, so two
  * people cannot overwrite each other unnoticed.
  */
-export function TaskEditor({ task, tab, onTab, readOnly = false }: Props) {
+export function TaskEditor({ task, tab, onTab, readOnly = false, from }: Props) {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [base, setBase] = React.useState(task)
-  const { initial, setInitial, draft, setDraft, errors, setErrors, set, showErrors, dirty } = useDraftForm(() => toDraft(task?.data), tab, onTab)
+  const { initial, setInitial, draft, setDraft, errors, setErrors, set, showErrors, dirty } = useDraftForm(() => (from && !task ? draftFromRun(from, 'task') : toDraft(task?.data)), tab, onTab)
   const [formError, setFormError] = React.useState<string>()
   const [conflict, setConflict] = React.useState(false)
   const [saving, setSaving] = React.useState(false)
@@ -178,10 +174,11 @@ export function TaskEditor({ task, tab, onTab, readOnly = false }: Props) {
 
 function General({ isNew }: { isNew: boolean }) {
   const { draft, set } = useEditor()
-  const [slugTouched, setSlugTouched] = React.useState(!isNew)
+  // A slug the name does not suggest, such as one of a task filled in for a nameless run, stays.
+  const [slugTouched, setSlugTouched] = React.useState(() => !isNew || draft.slug !== slugFrom(draft.spec.name))
   // A new task's slug follows its name until it is edited by hand.
   React.useEffect(() => {
-    if (!slugTouched) set('slug', slugify(draft.spec.name).replace(/^-|-$/g, '').slice(0, 64))
+    if (!slugTouched) set('slug', slugFrom(draft.spec.name))
   }, [draft.spec.name, slugTouched, set])
   return (
     <div className="flex flex-col gap-4">

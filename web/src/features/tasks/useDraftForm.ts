@@ -29,6 +29,12 @@ export function useDraftForm(start: () => Draft, tab: TabId, onTab: (t: TabId) =
   return { initial, setInitial, draft, setDraft, errors, setErrors, set, showErrors, dirty }
 }
 
+/** source is the run a new form was filled in from: another one is another form. */
+const source = (search: object) => {
+  const { from, from_run } = search as { from?: string; from_run?: string }
+  return from ?? from_run
+}
+
 /**
  * useLeaveGuard asks before the page is left with changes. `leaving` is set
  * while the page itself moves on, such as to what it has just saved.
@@ -37,7 +43,7 @@ export function useLeaveGuard(dirty: boolean) {
   // Only leaving the page asks first: switching tabs changes just the search.
   const leaving = React.useRef(false)
   const blocker = useBlocker({
-    shouldBlockFn: ({ current, next }) => dirty && !leaving.current && current.pathname !== next.pathname,
+    shouldBlockFn: ({ current, next }) => dirty && !leaving.current && (current.pathname !== next.pathname || source(current.search) !== source(next.search)),
     enableBeforeUnload: () => dirty,
     withResolver: true,
   })

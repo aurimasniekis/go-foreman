@@ -22,6 +22,8 @@ export interface Draft {
     otherTools: string
   }
   tools: string[]
+  /** The text and tools as filled in from a stored definition: what is left so is sent as stored. */
+  stored?: { text: Draft['text']; tools: string[] }
 }
 
 /** Built-in tools offered as checkboxes; anything else is written as a rule. */
@@ -63,6 +65,39 @@ export function toDraft(task?: Pick<Task, 'slug' | 'enabled' | 'spec'>): Draft {
     },
     tools: builtin.filter((t) => (COMMON_TOOLS as readonly string[]).includes(t)),
   }
+}
+
+/** slugify is a slug as it is typed: it may still end in a dash. */
+export const slugify = (v: string) =>
+  v
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/-{2,}/g, '-')
+
+/** slugFrom is the slug a task's name suggests; none for a name without letters or digits a slug may have. */
+export const slugFrom = (name: string) =>
+  slugify(name)
+    .slice(0, 64)
+    .replace(/^-|-$/g, '')
+
+/** nameFromPrompt is the name the server gives a one-off run that was given none. */
+export function nameFromPrompt(prompt: string): string {
+  const line = prompt
+    .split('\n')
+    .map((l) => l.trim())
+    .find(Boolean)
+  return line ? [...line].slice(0, 80).join('').trim() : 'One-off run'
+}
+
+/**
+ * draftFromRun fills the form with what a one-off run was started with, to run
+ * it again or to save it as a task. A run keeps the name it took from its
+ * prompt; to run again that name is left out, so it follows the prompt.
+ */
+export function draftFromRun(spec: TaskSpec, as: 'run' | 'task'): Draft {
+  const name = as === 'run' && spec.name === nameFromPrompt(spec.prompt) ? '' : spec.name
+  const d = toDraft({ slug: as === 'task' ? slugFrom(name) || 'one-off-run' : '', enabled: true, spec: { ...spec, name } })
+  return { ...d, stored: { text: d.text, tools: d.tools } }
 }
 
 export type Errors = Record<string, string>
@@ -115,21 +150,49 @@ export function prune<T>(v: T): T {
   return v
 }
 
+/**
+ * The text fields that cannot hold everything a definition can, such as a value
+ * of several lines or an empty one, and where their values are.
+ */
+const LOSSY = [
+  ['labels', 'labels'],
+  ['env', 'container.env'],
+  ['hosts', 'container.network.hosts'],
+  ['placementLabels', 'placement.labels'],
+  ['agents', 'placement.agents'],
+  ['required', 'result.required'],
+] as const
+
+/** asStored lists what was not changed since the form was filled in, with the value to send for it. */
+function asStored(d: Draft): [path: string, value: unknown][] {
+  const { stored } = d
+  if (!stored) return []
+  const kept = LOSSY.filter(([k]) => d.text[k] === stored.text[k]).map(([, path]): string => path)
+  // The order of the tools too.
+  if (d.text.otherTools === stored.text.otherTools && JSON.stringify(d.tools) === JSON.stringify(stored.tools)) kept.push('tools.builtin')
+  return kept.map((path) => [path, getIn(d.spec, path)])
+}
+
 /** fromDraft builds what is sent to the server, or the fields that cannot be read. */
 export function fromDraft(d: Draft): { input: TaskInput; errors?: undefined } | { input?: undefined; errors: Errors } {
   const errors: Errors = {}
   const s = structuredClone(d.spec)
+  const kept = asStored(d)
+  // What is kept is not read back from its text.
+  const text = { ...d.text }
+  for (const [k, path] of LOSSY) if (kept.some(([p]) => p === path)) text[k] = ''
   s.input_schema = parseJSON(d.text.inputSchema, 'text.inputSchema', errors)
-  s.labels = parsePairs(d.text.labels, 'text.labels', errors)
-  s.container = { ...s.container, env: parsePairs(d.text.env, 'text.env', errors), network: { ...s.container?.network, hosts: parseLines(d.text.hosts) } }
-  s.placement = { ...s.placement, labels: parsePairs(d.text.placementLabels, 'text.placementLabels', errors), agents: parseLines(d.text.agents) }
-  s.result = { ...s.result, schema: s.result?.type === 'json' ? parseJSON(d.text.resultSchema, 'text.resultSchema', errors) : undefined, required: parseLines(d.text.required) }
+  s.labels = parsePairs(text.labels, 'text.labels', errors)
+  s.container = { ...s.container, env: parsePairs(text.env, 'text.env', errors), network: { ...s.container?.network, hosts: parseLines(text.hosts) } }
+  s.placement = { ...s.placement, labels: parsePairs(text.placementLabels, 'text.placementLabels', errors), agents: parseLines(text.agents) }
+  s.result = { ...s.result, schema: s.result?.type === 'json' ? parseJSON(d.text.resultSchema, 'text.resultSchema', errors) : undefined, required: parseLines(text.required) }
   const tools = [...d.tools, ...(parseLines(d.text.otherTools) ?? [])]
   const mcp = s.tools?.mcp?.filter((g) => g.tools?.length)
   s.tools = { ...s.tools, builtin: tools.length ? tools : undefined, mcp: mcp?.length ? mcp : undefined }
   s.persistence = withPersistence(s.persistence, {})
   if (Object.keys(errors).length) return { errors }
-  return { input: { slug: d.slug.trim(), enabled: d.enabled, note: d.note.trim() || undefined, spec: prune(s) } }
+  const spec = kept.reduce((out, [path, value]) => (value === undefined ? out : setIn(out, path, value)), prune(s))
+  return { input: { slug: d.slug.trim(), enabled: d.enabled, note: d.note.trim() || undefined, spec } }
 }
 
 /** Server field names that are edited as text under another name. */
@@ -217,7 +280,9 @@ export function fromOneOffDraft(d: Draft): { spec: TaskSpec; errors?: undefined 
   delete spec.persistence
   delete spec.retention?.keep_workspace
   delete spec.retention?.workspace_days
-  return { spec: { ...prune({ ...spec, retention: { ...spec.retention } }), name: spec.name ?? '', prompt: spec.prompt ?? '' } }
+  // Not pruned once more: that would drop what is kept as stored, such as an empty value.
+  if (spec.retention && !Object.values(spec.retention).some((v) => v !== undefined)) delete spec.retention
+  return { spec: { ...spec, name: spec.name ?? '', prompt: spec.prompt ?? '' } }
 }
 
 /** getIn and setIn read and replace a value at a dotted path, copying the objects on the way. */

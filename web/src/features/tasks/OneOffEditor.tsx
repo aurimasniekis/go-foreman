@@ -9,7 +9,7 @@ import { announce } from '@/lib/announce'
 import { ApiError, api, errorMessage } from '@/lib/api/client'
 import type { TaskSpec } from '@/lib/api/types'
 import { useAppMutation } from '@/lib/mutation'
-import { ONE_OFF_TABS, fromOneOffDraft, placeErrors, toDraft, type TabId } from './draft'
+import { ONE_OFF_TABS, draftFromRun, fromOneOffDraft, placeErrors, toDraft, type TabId } from './draft'
 import { EditorProvider } from './fields'
 import { FormBar, FormTabs, LeaveDialog } from './TaskForm'
 import { useDraftForm, useLeaveGuard } from './useDraftForm'
@@ -33,10 +33,14 @@ function failure(e: unknown, formGone = false): string {
   return errorMessage(e)
 }
 
-/** OneOffEditor is the form of a run that belongs to no task: it is filled in, started once and not saved. */
-export function OneOffEditor({ tab, onTab }: { tab: TabId; onTab: (t: TabId) => void }) {
+/**
+ * OneOffEditor is the form of a run that belongs to no task: it is filled in,
+ * started once and not saved. `from` is the definition it starts with, when an
+ * earlier run is edited to run again.
+ */
+export function OneOffEditor({ tab, onTab, from }: { tab: TabId; onTab: (t: TabId) => void; from?: TaskSpec }) {
   const navigate = useNavigate()
-  const { draft, errors, set, showErrors, dirty } = useDraftForm(() => toDraft(), tab, onTab, ONE_OFF_TABS)
+  const { draft, errors, set, showErrors, dirty } = useDraftForm(() => (from ? draftFromRun(from, 'run') : toDraft()), tab, onTab, ONE_OFF_TABS)
   const [formError, setFormError] = React.useState<string>()
   // Said until a start succeeds: a later refusal does not tell what became of an unanswered one.
   const [unsure, setUnsure] = React.useState<string>()
