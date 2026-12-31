@@ -185,6 +185,8 @@ test('a one-off run is written and started, from each place that offers it', asy
   await expect(page).toHaveURL(/\/runs\/new$/)
 
   await page.goto('/')
+  // The shortcut is listened for once the app is up.
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
   if (isPhone(page)) await page.getByRole('button', { name: 'Search' }).click()
   else await page.keyboard.press('ControlOrMeta+k')
   await page.getByRole('option', { name: 'One-off run' }).click()
