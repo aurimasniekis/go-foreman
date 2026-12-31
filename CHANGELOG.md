@@ -9,7 +9,7 @@ workflow copies it into the release notes.
 ### Added
 
 - One-off runs: `POST /runs` starts a run from its own definition, without a task. It needs `tasks:write` and
-  `tasks:run`.
+  `tasks:run`. With an `Idempotency-Key` header a retry starts no second run; a restart of the server forgets the keys.
 
 ## [0.4.2] - 2026-12-31
 

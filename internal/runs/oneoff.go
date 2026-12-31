@@ -24,6 +24,13 @@ func (s *Service) StartOneOff(ctx context.Context, def spec.Task) (Run, error) {
 	return s.oneOff(ctx, Trigger{Kind: "manual"}, "", func(*sqlitedb.Tx) (spec.Task, error) { return def, nil })
 }
 
+// CheckCaller refuses a caller who may no longer make the change that ctx
+// names the permissions of. It is for an answer that is given again without
+// storing anything.
+func (s *Service) CheckCaller(ctx context.Context) error {
+	return s.st.Tx(ctx, "run.create", func(*sqlitedb.Tx) error { return nil })
+}
+
 // RerunOneOff starts a one-off run again from the definition it keeps.
 func (s *Service) RerunOneOff(ctx context.Context, id string) (Run, error) {
 	return s.oneOff(ctx, Trigger{Kind: "rerun", ID: id}, id, func(tx *sqlitedb.Tx) (spec.Task, error) {
@@ -74,7 +81,9 @@ func (s *Service) oneOff(ctx context.Context, trigger Trigger, rerunOf string, d
 	if err != nil {
 		return Run{}, err
 	}
-	return s.created(ctx, id)
+	// The run is stored, so it is reported also to a caller who has gone: a
+	// failure would not keep the answer for a retry, which would start another.
+	return s.created(context.WithoutCancel(ctx), id)
 }
 
 // oneOffDetails is what the audit log keeps of a one-off run, whose definition

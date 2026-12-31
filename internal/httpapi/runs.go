@@ -13,6 +13,8 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/aurimasniekis/go-x/apperr"
+	"github.com/aurimasniekis/go-x/auth/webapi"
+	"github.com/aurimasniekis/go-x/humakit"
 	"github.com/aurimasniekis/go-x/sse"
 
 	"github.com/aurimasniekis/go-foreman/internal/identity"
@@ -54,6 +56,8 @@ func AddRuns(ops *Operations, svc *runs.Service) {
 	// A one-off run chooses its own prompt, image, credential, network and
 	// tools: that is writing a task and running it.
 	oneOff := Can(identity.TasksWrite, identity.TasksRun)
+	// A lost answer and a retry must not start a second paid run.
+	keys := newIdempotency()
 	Add(ops, huma.Operation{OperationID: "get-usage", Method: http.MethodGet, Path: "/usage", Summary: "Model usage",
 		Description: "Tokens, provider requests and cost over the last 24 hours or 7, 30 or 90 days, split by task, credential, model, agent or how runs were started. Costs are at the prices of the time; it is an estimate, not a bill.", Tags: tags}, read,
 		func(ctx context.Context, in *runs.UsageQuery) (*struct{ Body runs.UsageReport }, error) {
@@ -92,10 +96,23 @@ func AddRuns(ops *Operations, svc *runs.Service) {
 			return &struct{ Body runs.Run }{r}, err
 		})
 	Add(ops, huma.Operation{OperationID: "start-one-off-run", Method: http.MethodPost, Path: "/runs", Summary: "Start a one-off run",
-		Description: "Queues a run of a definition of its own, without a task. One-off runs are named one_off/number, run beside each other and keep no memory, storage or workspace.",
-		Tags:        tags, DefaultStatus: http.StatusCreated}, oneOff,
-		func(ctx context.Context, in *struct{ Body OneOffBody }) (*struct{ Body runs.Run }, error) {
-			r, err := svc.StartOneOff(ctx, in.Body.Spec)
+		Description: "Queues a run of a definition of its own, without a task. One-off runs are named one_off/number, run beside each other and keep no memory, storage or workspace." +
+			"\n\nSend an Idempotency-Key header to retry without starting a second run. For 24 hours a repeat with the same key and definition answers with the first run, as it was when it started, and starts nothing; the key with another definition is refused with 409. A request that failed may be repeated with its key. Keys belong to the user, and each API token has its own. They are kept in memory: a restart of the server forgets them.",
+		Tags: tags, DefaultStatus: http.StatusCreated}, oneOff,
+		func(ctx context.Context, in *struct {
+			humakit.IdempotencyKeyInput
+			Body OneOffBody
+		}) (*struct{ Body runs.Run }, error) {
+			p, _ := webapi.PrincipalFrom(ctx)
+			scope := "start-one-off-run\x00" + p.UserID + "\x00" + p.TokenID
+			r, replayed, err := humakit.Idempotent(ctx, keys, scope, in.Key, in.Body.Spec, func() (runs.Run, error) {
+				return svc.StartOneOff(ctx, in.Body.Spec)
+			})
+			// A replay writes nothing, so nothing has checked the caller since the
+			// request came in, and it may have waited for the first one.
+			if err == nil && replayed {
+				err = svc.CheckCaller(ctx)
+			}
 			return &struct{ Body runs.Run }{r}, err
 		})
 	Add(ops, huma.Operation{OperationID: "get-run", Method: http.MethodGet, Path: "/runs/{run}", Summary: "Get a run", Tags: tags}, read,
@@ -141,6 +158,15 @@ func AddRuns(ops *Operations, svc *runs.Service) {
 			p, err := svc.Events(ctx, in.ID, in.After, in.Limit)
 			return &struct{ Body runs.EventPage }{p}, err
 		})
+}
+
+// newIdempotency keeps the answers of keyed requests in memory, for a day.
+func newIdempotency() *humakit.Idempotency {
+	answers, err := humakit.NewMemoryIdempotencyStore()
+	if err != nil {
+		panic(err) // only an option can be refused, and none is given
+	}
+	return &humakit.Idempotency{Store: answers}
 }
 
 // detail reads a run. The definition of a one-off run is what a revision is to

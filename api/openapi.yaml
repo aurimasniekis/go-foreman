@@ -4111,8 +4111,17 @@ paths:
       description: |-
         Queues a run of a definition of its own, without a task. One-off runs are named one_off/number, run beside each other and keep no memory, storage or workspace.
 
+        Send an Idempotency-Key header to retry without starting a second run. For 24 hours a repeat with the same key and definition answers with the first run, as it was when it started, and starts nothing; the key with another definition is refused with 409. A request that failed may be repeated with its key. Keys belong to the user, and each API token has its own. They are kept in memory: a restart of the server forgets them.
+
         Requires `tasks:write` and `tasks:run`.
       operationId: start-one-off-run
+      parameters:
+        - description: "Retry-safe request: 8-128 printable ASCII characters; a repeat of the same request returns the original result"
+          in: header
+          name: Idempotency-Key
+          schema:
+            description: "Retry-safe request: 8-128 printable ASCII characters; a repeat of the same request returns the original result"
+            type: string
       requestBody:
         content:
           application/json:

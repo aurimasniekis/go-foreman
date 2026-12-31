@@ -483,6 +483,8 @@ export interface paths {
          * Start a one-off run
          * @description Queues a run of a definition of its own, without a task. One-off runs are named one_off/number, run beside each other and keep no memory, storage or workspace.
          *
+         *     Send an Idempotency-Key header to retry without starting a second run. For 24 hours a repeat with the same key and definition answers with the first run, as it was when it started, and starts nothing; the key with another definition is refused with 409. A request that failed may be repeated with its key. Keys belong to the user, and each API token has its own. They are kept in memory: a restart of the server forgets them.
+         *
          *     Requires `tasks:write` and `tasks:run`.
          */
         post: operations["start-one-off-run"];
@@ -3712,7 +3714,10 @@ export interface operations {
     "start-one-off-run": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Retry-safe request: 8-128 printable ASCII characters; a repeat of the same request returns the original result */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
