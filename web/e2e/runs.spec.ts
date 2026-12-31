@@ -151,7 +151,7 @@ test('a one-off run is written and started, from each place that offers it', asy
   const images = (await call(page, 'GET', '/images')) as { items: { ref: string }[] }
   if (!images.items.some((i) => i.ref === 'foreman-claude:dev')) await call(page, 'POST', '/images', { ref: 'foreman-claude:dev', name: 'Claude Code', default: true })
 
-  const form = page.getByRole('tablist', { name: 'Task settings' })
+  const form = page.getByRole('tablist', { name: 'Run settings' })
   const run = page.getByRole('button', { name: 'Run', exact: true })
 
   await page.goto('/runs')
