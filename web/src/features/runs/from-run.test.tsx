@@ -229,6 +229,54 @@ describe('save as a task', () => {
   })
 })
 
+describe('a schema with empty parts', () => {
+  const schema = { type: 'object', properties: { title: { type: 'string', default: '' }, extra: {} }, required: ['extra'] }
+  const stored: TaskSpec = { ...definition, container: undefined, result: { type: 'json', schema } }
+  const task = { id: 'tsk_2', slug: 'news', enabled: true, revision: 1, spec: { ...stored, input_schema: schema } }
+
+  beforeEach(() => {
+    server.answers['GET /runs/run_1'] = { body: { ...run, definition: stored } }
+    server.answers['POST /tasks'] = { status: 201, body: task }
+  })
+
+  it('is sent as stored by Edit and run again', async () => {
+    open('/runs/new?from=run_1')
+    await prompt()
+    await userEvent.click(screen.getByRole('button', { name: 'Run' }))
+    await waitFor(() => expect(sent('POST /runs')).toHaveLength(1))
+    expect((sent('POST /runs')[0]!.body as { spec: TaskSpec }).spec.result!.schema).toEqual(schema)
+  })
+
+  it('is sent as stored by Save as a task', async () => {
+    open('/tasks/new?from_run=run_1')
+    await userEvent.click(await screen.findByRole('button', { name: 'Create task' }))
+    await waitFor(() => expect(sent('POST /tasks')).toHaveLength(1))
+    expect((sent('POST /tasks')[0]!.body as { spec: TaskSpec }).spec.result!.schema).toEqual(schema)
+  })
+
+  it('is sent as typed by New task', async () => {
+    open('/tasks/new')
+    await userEvent.type(await screen.findByRole('textbox', { name: /^Name/ }), 'News')
+    await userEvent.click(screen.getByRole('tab', { name: 'Input & Prompt' }))
+    await userEvent.click(await screen.findByRole('textbox', { name: 'Input schema' }))
+    await userEvent.paste(JSON.stringify(schema))
+    await userEvent.click(screen.getByRole('button', { name: 'Create task' }))
+    await waitFor(() => expect(sent('POST /tasks')).toHaveLength(1))
+    expect((sent('POST /tasks')[0]!.body as { spec: TaskSpec }).spec.input_schema).toEqual(schema)
+  })
+
+  it('is sent as stored by Edit task', async () => {
+    server.answers['GET /tasks/news'] = { body: task }
+    server.answers['PUT /tasks/tsk_2'] = { body: { ...task, revision: 2 } }
+    open('/tasks/news?tab=general')
+    await userEvent.type(await screen.findByRole('textbox', { name: /^Name/ }), ' daily')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(server.asked.map((r) => r.line).filter((l) => !l.startsWith('GET '))).toEqual(['PUT /tasks/tsk_2']))
+    const out = (sent('PUT /tasks/tsk_2')[0]!.body as { spec: TaskSpec }).spec
+    expect([out.input_schema, out.result!.schema]).toEqual([schema, schema])
+  })
+})
+
 describe('a link that cannot fill in a form', () => {
   const pages = [
     ['/runs/new?from=', 'Start an empty one', '/runs/new'],

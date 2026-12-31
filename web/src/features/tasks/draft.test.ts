@@ -60,7 +60,27 @@ describe('task drafts', () => {
     const b = setIn(a, 'spec.limits.max_turns', 5)
     expect(a).toEqual({ spec: { name: 'a' } })
     expect(getIn(b, 'spec.limits.max_turns')).toBe(5)
-    expect(prune({ a: '', b: { c: undefined }, d: [1], input_schema: {} })).toEqual({ d: [1], input_schema: {} })
+    expect(prune({ a: '', b: { c: undefined }, d: [1] })).toEqual({ d: [1] })
+  })
+
+  it.each([
+    ['an empty property and an empty default', { type: 'object', properties: { title: { type: 'string', default: '' }, extra: {} }, required: ['extra'] }],
+    ['nothing but an empty object', {}],
+  ])('sends a schema with %s as stored, or as typed', (_, schema) => {
+    const spec = { ...task.spec, input_schema: schema, result: { type: 'json' as const, schema } }
+    const d = toDraft({ ...task, spec })
+    for (const sentSpec of [fromDraft(d).input!.spec, fromOneOffDraft(draftFromRun({ ...spec, input_schema: undefined }, 'run')).spec!, fromDraft(draftFromRun(spec, 'task')).input!.spec]) {
+      expect(sentSpec.result!.schema).toEqual(schema)
+    }
+    expect(fromDraft(d).input!.spec.input_schema).toEqual(schema)
+    expect(fromDraft(draftFromRun(spec, 'task')).input!.spec.input_schema).toEqual(schema)
+
+    const typed = toDraft()
+    typed.spec.result = { type: 'json' }
+    typed.text.inputSchema = JSON.stringify(schema)
+    typed.text.resultSchema = JSON.stringify(schema)
+    const out = fromDraft(typed).input!.spec
+    expect([out.input_schema, out.result!.schema]).toEqual([schema, schema])
   })
 })
 

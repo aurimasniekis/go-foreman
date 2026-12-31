@@ -15,6 +15,11 @@ workflow copies it into the release notes.
 
 - A model name (`runtime.model`, and the default model in the settings) may be at most 200 characters.
 
+### Fixed
+
+- Saving a task in the web app keeps empty parts of its result and input schema, such as a property without keywords or an
+  empty default. They were dropped, which could leave a result that no run can deliver.
+
 ## [0.4.2] - 2026-12-31
 
 ### Fixed

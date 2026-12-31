@@ -142,7 +142,7 @@ export function prune<T>(v: T): T {
     const out: Record<string, unknown> = {}
     for (const [k, x] of Object.entries(v)) {
       const p = prune(x)
-      if (p === undefined || p === '' || (p && typeof p === 'object' && !Array.isArray(p) && Object.keys(p).length === 0 && k !== 'input_schema' && k !== 'schema')) continue
+      if (p === undefined || p === '' || (p && typeof p === 'object' && !Array.isArray(p) && Object.keys(p).length === 0)) continue
       out[k] = p
     }
     return out as T
@@ -191,7 +191,14 @@ export function fromDraft(d: Draft): { input: TaskInput; errors?: undefined } | 
   s.tools = { ...s.tools, builtin: tools.length ? tools : undefined, mcp: mcp?.length ? mcp : undefined }
   s.persistence = withPersistence(s.persistence, {})
   if (Object.keys(errors).length) return { errors }
-  const spec = kept.reduce((out, [path, value]) => (value === undefined ? out : setIn(out, path, value)), prune(s))
+  // A schema is sent exactly as it was typed or stored: an empty object or string
+  // in it says something.
+  const whole: typeof kept = [
+    ['input_schema', s.input_schema],
+    ['result.schema', s.result.schema],
+    ...kept,
+  ]
+  const spec = whole.reduce((out, [path, value]) => (value === undefined ? out : setIn(out, path, value)), prune(s))
   return { input: { slug: d.slug.trim(), enabled: d.enabled, note: d.note.trim() || undefined, spec } }
 }
 
