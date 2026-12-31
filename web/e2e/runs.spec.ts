@@ -122,6 +122,10 @@ test('a one-off run is listed, filtered and run again, and leads to no task page
   await expect(page).toHaveURL(new RegExp(`${address}$`))
   await expect(page.getByRole('heading', { level: 1, name: `${name} #${run.number}` })).toBeVisible()
   await expect(page.getByText('One-off run', { exact: true })).toBeVisible()
+  // The menu has it under Runs, although its address is under Tasks.
+  const menu = page.getByRole('navigation', { name: 'Primary' })
+  await expect(menu.getByRole('link', { name: 'Runs' })).toHaveAttribute('aria-current', 'page')
+  await expect(menu.getByRole('link', { name: 'Tasks' })).not.toHaveAttribute('aria-current')
   await page.getByRole('tab', { name: 'Configuration' }).click()
   await expect(page.getByText('It was started without a task.')).toBeVisible()
   await expect(toNoTask).toHaveCount(0)

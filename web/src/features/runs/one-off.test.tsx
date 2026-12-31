@@ -198,6 +198,18 @@ describe('one-off runs', () => {
     expect(screen.queryByText('Revision') !== null).toBe(named)
   })
 
+  it.each([
+    ['one-off', '/tasks/one_off/runs/7', 'Runs'],
+    ['task', '/tasks/parse-feed/runs/1', 'Tasks'],
+  ])('marks the place in the menu on a %s run at %s: %s', async (_, url, place) => {
+    open(url)
+    await screen.findByRole('heading', { level: 1, name: /#/ })
+    const current = within(screen.getByRole('navigation', { name: 'Primary' }))
+      .getAllByRole('link')
+      .filter((a) => a.getAttribute('aria-current') === 'page')
+    expect(current.map((a) => a.textContent || a.getAttribute('aria-label'))).toEqual([place])
+  })
+
   it('marks them on Home among what needs attention', async () => {
     const failed = { state: 'failed', message: 'The model refused.', finished_at: new Date().toISOString() } as const
     answers['GET /runs'] = { body: { items: [{ ...oneOff, ...failed }] } }

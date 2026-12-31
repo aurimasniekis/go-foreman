@@ -8,7 +8,7 @@ import { useConnection } from '@/lib/connection'
 import { useSession } from '@/lib/session'
 import { toggleSidebar } from '@/lib/ui-store'
 import { cn } from '@/lib/utils'
-import { mainNav, visible, type NavItem } from './nav'
+import { mainNav, useNavLinkProps, visible, type NavItem } from './nav'
 import { openPalette } from './palette'
 import { ConnectionDot, UserMenu } from './UserMenu'
 
@@ -83,10 +83,11 @@ export function Sidebar({ collapsed, canToggle }: { collapsed: boolean; canToggl
 }
 
 function NavLink({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
+  const linkProps = useNavLinkProps()
   const link = (
     <Link
       to={item.to}
-      activeOptions={{ exact: item.to === '/' }}
+      {...linkProps(item.to)}
       aria-label={collapsed ? item.label : undefined}
       className={cn(
         'group flex items-center rounded-md text-[14px] font-medium text-secondary transition-colors duration-150 ease-standard',
