@@ -17,6 +17,7 @@ import (
 
 	"github.com/aurimasniekis/go-foreman/internal/identity"
 	"github.com/aurimasniekis/go-foreman/internal/runs"
+	"github.com/aurimasniekis/go-foreman/internal/spec"
 )
 
 // RunPath names a run by ID.
@@ -35,6 +36,11 @@ type StartBody struct {
 	Input json.RawMessage `json:"input,omitempty" doc:"Input matching the task's input schema"`
 }
 
+// OneOffBody is the definition of a one-off run.
+type OneOffBody struct {
+	Spec spec.Task `json:"spec" doc:"As a task's, without input_schema, concurrency, persistence and a kept workspace. An empty name becomes the first line of the prompt."`
+}
+
 // EventsQuery pages a run's events.
 type EventsQuery struct {
 	RunPath
@@ -45,6 +51,9 @@ type EventsQuery struct {
 // AddRuns declares runs.
 func AddRuns(ops *Operations, svc *runs.Service) {
 	read, tags := Can(identity.RunsRead), []string{"Runs"}
+	// A one-off run chooses its own prompt, image, credential, network and
+	// tools: that is writing a task and running it.
+	oneOff := Can(identity.TasksWrite, identity.TasksRun)
 	Add(ops, huma.Operation{OperationID: "get-usage", Method: http.MethodGet, Path: "/usage", Summary: "Model usage",
 		Description: "Tokens, provider requests and cost over the last 24 hours or 7, 30 or 90 days, split by task, credential, model, agent or how runs were started. Costs are at the prices of the time; it is an estimate, not a bill.", Tags: tags}, read,
 		func(ctx context.Context, in *runs.UsageQuery) (*struct{ Body runs.UsageReport }, error) {
@@ -82,9 +91,16 @@ func AddRuns(ops *Operations, svc *runs.Service) {
 			r, err := svc.Create(ctx, runs.Start{Task: in.Key, Input: in.Body.Input, Trigger: runs.Trigger{Kind: "manual"}})
 			return &struct{ Body runs.Run }{r}, err
 		})
+	Add(ops, huma.Operation{OperationID: "start-one-off-run", Method: http.MethodPost, Path: "/runs", Summary: "Start a one-off run",
+		Description: "Queues a run of a definition of its own, without a task. One-off runs are named one_off/number, run beside each other and keep no memory, storage or workspace.",
+		Tags:        tags, DefaultStatus: http.StatusCreated}, oneOff,
+		func(ctx context.Context, in *struct{ Body OneOffBody }) (*struct{ Body runs.Run }, error) {
+			r, err := svc.StartOneOff(ctx, in.Body.Spec)
+			return &struct{ Body runs.Run }{r}, err
+		})
 	Add(ops, huma.Operation{OperationID: "get-run", Method: http.MethodGet, Path: "/runs/{run}", Summary: "Get a run", Tags: tags}, read,
 		func(ctx context.Context, in *RunPath) (*struct{ Body runs.Detail }, error) {
-			d, err := svc.Get(ctx, in.ID)
+			d, err := detail(ctx, svc, in.ID)
 			return &struct{ Body runs.Detail }{d}, err
 		})
 	Add(ops, huma.Operation{OperationID: "get-task-run", Method: http.MethodGet, Path: "/tasks/{task}/runs/{number}", Summary: "Get a run by its number", Tags: tags}, read,
@@ -93,7 +109,7 @@ func AddRuns(ops *Operations, svc *runs.Service) {
 			if err != nil {
 				return nil, err
 			}
-			d, err := svc.Get(ctx, id)
+			d, err := detail(ctx, svc, id)
 			return &struct{ Body runs.Detail }{d}, err
 		})
 	Add(ops, huma.Operation{OperationID: "cancel-run", Method: http.MethodPost, Path: "/runs/{run}/cancel", Summary: "Cancel a run",
@@ -103,9 +119,20 @@ func AddRuns(ops *Operations, svc *runs.Service) {
 			return &struct{ Body runs.Run }{r}, err
 		})
 	Add(ops, huma.Operation{OperationID: "rerun-run", Method: http.MethodPost, Path: "/runs/{run}/rerun", Summary: "Run again",
-		Description: "Starts a new run of the task's current revision with the same input.", Tags: tags, DefaultStatus: http.StatusCreated}, Can(identity.TasksRun),
+		Description: "Starts a new run of the task's current revision with the same input. A one-off run starts again from its own definition, which also requires `tasks:write`.", Tags: tags, DefaultStatus: http.StatusCreated}, Can(identity.TasksRun),
 		func(ctx context.Context, in *RunPath) (*struct{ Body runs.Run }, error) {
-			r, err := svc.Rerun(ctx, in.ID)
+			old, err := runs.Find(ctx, svc.Store().Read(), in.ID)
+			if err != nil {
+				return nil, err
+			}
+			rerun := svc.Rerun
+			if old.OneOff {
+				if ctx, err = oneOff.Enforce(ctx); err != nil {
+					return nil, err
+				}
+				rerun = svc.RerunOneOff
+			}
+			r, err := rerun(ctx, in.ID)
 			return &struct{ Body runs.Run }{r}, err
 		})
 	Add(ops, huma.Operation{OperationID: "list-run-events", Method: http.MethodGet, Path: "/runs/{run}/events", Summary: "Read a run's events",
@@ -114,6 +141,16 @@ func AddRuns(ops *Operations, svc *runs.Service) {
 			p, err := svc.Events(ctx, in.ID, in.After, in.Limit)
 			return &struct{ Body runs.EventPage }{p}, err
 		})
+}
+
+// detail reads a run. The definition of a one-off run is what a revision is to
+// a task, so it takes the same permission to see.
+func detail(ctx context.Context, svc *runs.Service, id string) (runs.Detail, error) {
+	d, err := svc.Get(ctx, id)
+	if Can(identity.TasksRead).Check(ctx) != nil {
+		d.Definition = nil
+	}
+	return d, err
 }
 
 // RunStream follows a run's events as Server-Sent Events, from the one after

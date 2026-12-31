@@ -6,7 +6,7 @@ import "github.com/aurimasniekis/go-x/auth/rbac"
 // Domain is the only RBAC domain: Foreman has no tenants.
 const Domain = "foreman"
 
-// Permissions. Every API operation names exactly one.
+// Permissions. Every API operation names one; starting a one-off run names two.
 //
 //nolint:gochecknoglobals // read-only definitions
 var (

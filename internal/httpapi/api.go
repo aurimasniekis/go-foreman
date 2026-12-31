@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
@@ -26,13 +27,14 @@ const Prefix = "/api/v1"
 // Rule says who may call an operation. The zero Rule lets nobody in.
 type Rule struct {
 	public, signedIn bool
-	perm             rbac.Permission
+	perms            []rbac.Permission
 }
 
-// Public allows everyone, SignedIn every user, and Can the holders of perm.
-func Public() Rule                  { return Rule{public: true} }
-func SignedIn() Rule                { return Rule{signedIn: true} }
-func Can(perm rbac.Permission) Rule { return Rule{perm: perm} }
+// Public allows everyone, SignedIn every user, and Can the holders of all of
+// perms.
+func Public() Rule                      { return Rule{public: true} }
+func SignedIn() Rule                    { return Rule{signedIn: true} }
+func Can(perms ...rbac.Permission) Rule { return Rule{perms: perms} }
 
 // Check authorizes the principal of ctx.
 func (r Rule) Check(ctx context.Context) error {
@@ -45,11 +47,27 @@ func (r Rule) Check(ctx context.Context) error {
 		return apperr.New(apperr.CodeUnauthenticated, "sign in or send an API token")
 	case p.Limited:
 		return apperr.New(apperr.CodeMFARequired, "the second factor is missing")
-	case r.signedIn || r.perm != (rbac.Permission{}) && p.Can(r.perm):
+	case r.signedIn:
 		return nil
-	default:
-		return apperr.New(apperr.CodeForbidden, "this needs the permission %s", r.perm)
+	case len(r.perms) == 0:
+		return apperr.New(apperr.CodeForbidden, "this is not available")
 	}
+	for _, perm := range r.perms {
+		if !p.Can(perm) {
+			return apperr.New(apperr.CodeForbidden, "this needs the permission %s", perm)
+		}
+	}
+	return nil
+}
+
+// Enforce checks the rule inside an operation that needs more than its own
+// rule says, depending on what it is asked to change. What is stored with the
+// context it returns is stored only while the caller holds the permissions.
+func (r Rule) Enforce(ctx context.Context) (context.Context, error) {
+	if err := r.Check(ctx); err != nil {
+		return nil, err
+	}
+	return store.Require(ctx, r.perms...), nil
 }
 
 // Guard applies the rule to a plain handler, for streams and downloads.
@@ -71,7 +89,7 @@ type Operations struct {
 
 // Add declares an operation. A handler returns apperr errors; any other error
 // becomes an opaque 500. What the handler stores is stored only while the
-// caller holds the rule's permission; an operation without one stores nothing.
+// caller holds the rule's permissions; an operation without one stores nothing.
 func Add[I, O any](ops *Operations, op huma.Operation, rule Rule, h func(context.Context, *I) (*O, error)) {
 	if _, dup := ops.rules[op.OperationID]; dup || op.OperationID == "" {
 		panic(fmt.Sprintf("httpapi: operation ID %q is empty or used twice", op.OperationID))
@@ -91,19 +109,23 @@ func Add[I, O any](ops *Operations, op huma.Operation, rule Rule, h func(context
 	if _, set := op.Extensions[mcpserver.ExtClass]; !set {
 		op.Extensions[mcpserver.ExtClass] = mcpClass(op.Method)
 	}
-	if rule.perm != (rbac.Permission{}) {
-		op.Extensions[mcpserver.ExtPermission] = rule.perm.String()
+	if len(rule.perms) > 0 {
+		op.Extensions[mcpserver.ExtPermission] = rule.perms[0].String()
 	}
 	if !rule.public {
 		op.Security = []map[string][]string{{"session": {}}, {"token": {}}}
-		if rule.perm != (rbac.Permission{}) {
-			op.Description = joinParagraphs(op.Description, "Requires `"+rule.perm.String()+"`.")
+		if len(rule.perms) > 0 {
+			var names []string
+			for _, perm := range rule.perms {
+				names = append(names, "`"+perm.String()+"`")
+			}
+			op.Description = joinParagraphs(op.Description, "Requires "+strings.Join(names, " and ")+".")
 		}
 	}
 	ops.register = append(ops.register, func(api huma.API) {
 		huma.Register(api, op, func(ctx context.Context, in *I) (*O, error) {
-			if rule.perm != (rbac.Permission{}) {
-				ctx = store.Require(ctx, rule.perm)
+			if len(rule.perms) > 0 {
+				ctx = store.Require(ctx, rule.perms...)
 			}
 			out, err := h(ctx, in)
 			if err != nil {

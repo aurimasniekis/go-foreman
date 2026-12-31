@@ -75,6 +75,7 @@ type Run struct {
 	Number   int64  `json:"number"`
 	Name     string `json:"name" doc:"task-slug/number"`
 	Revision int64  `json:"revision"`
+	OneOff   bool   `json:"one_off,omitempty" doc:"Started without a task, from its own definition"`
 
 	State   string `json:"state" enum:"queued,assigned,preparing,starting,running,finalizing,succeeded,failed,cancelled,timed_out,budget_exceeded,lost"`
 	Reason  string `json:"reason,omitempty"`
@@ -112,6 +113,10 @@ type Detail struct {
 	Policy    spec.Policy `json:"policy"`
 	Attempts  []Attempt   `json:"attempts"`
 	Artifacts []Artifact  `json:"artifacts"`
+	// Definition is what a one-off run was started from. It is to a one-off
+	// run what the revision is to a task's run, so the API shows it to those
+	// who may read tasks.
+	Definition *spec.Task `json:"definition,omitempty" doc:"What a one-off run was started from; shown with the permission tasks:read"`
 }
 
 // Attempt is one try of a run on an agent.
@@ -185,6 +190,7 @@ func scanRun(row func(...any) error) (Run, error) {
 		return r, err
 	}
 	r.Name = fmt.Sprintf("%s/%d", r.TaskSlug, r.Number)
+	r.OneOff = r.TaskID == task.OneOffID
 	if info != "{}" && info != "" {
 		r.Trigger.Info = json.RawMessage(info)
 	}
@@ -209,9 +215,14 @@ func (s *Service) Get(ctx context.Context, id string) (Detail, error) {
 		return Detail{}, err
 	}
 	d := Detail{Run: r}
-	var sp, pol string
-	if err := q.QueryRowContext(ctx, `SELECT spec, policy FROM runs WHERE id = ?`, id).Scan(&sp, &pol); err != nil {
+	var sp, pol, def string
+	if err := q.QueryRowContext(ctx, `SELECT spec, policy, definition FROM runs WHERE id = ?`, id).Scan(&sp, &pol, &def); err != nil {
 		return d, err
+	}
+	if def != "" {
+		if err := json.Unmarshal([]byte(def), &d.Definition); err != nil {
+			return d, err
+		}
 	}
 	if err := json.Unmarshal([]byte(sp), &d.Spec); err != nil {
 		return d, err
@@ -238,11 +249,20 @@ func (s *Service) Get(ctx context.Context, id string) (Detail, error) {
 	return d, err
 }
 
+// taskKey is the ID or slug to look runs up by. The slug of one-off runs is
+// their task's although that is stored as deleted.
+func taskKey(key string) string {
+	if key == task.OneOffSlug {
+		return task.OneOffID
+	}
+	return key
+}
+
 // ByNumber returns the ID of a task's run.
-func (s *Service) ByNumber(ctx context.Context, taskKey string, n int64) (string, error) {
+func (s *Service) ByNumber(ctx context.Context, key string, n int64) (string, error) {
 	var id string
 	err := s.st.Read().QueryRowContext(ctx, `SELECT r.id FROM runs r JOIN tasks t ON t.id = r.task_id
-		WHERE (t.id = ?1 OR (t.slug = ?1 AND t.deleted_at = 0)) AND r.number = ?2`, taskKey, n).Scan(&id)
+		WHERE (t.id = ?1 OR (t.slug = ?1 AND t.deleted_at = 0)) AND r.number = ?2`, taskKey(key), n).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", apperr.New(apperr.CodeNotFound, "no such run")
 	}
@@ -251,7 +271,7 @@ func (s *Service) ByNumber(ctx context.Context, taskKey string, n int64) (string
 
 // Filter selects runs.
 type Filter struct {
-	Task   string   `query:"task" doc:"Task ID or slug"`
+	Task   string   `query:"task" doc:"Task ID or slug; one_off: one-off runs"`
 	States []string `query:"state" doc:"Only runs in these states; active means any unfinished one"`
 	Before string   `query:"before" doc:"Cursor: the ID of the last run of the previous page"`
 	// FinishedAfter keeps runs that ended after the time.
@@ -271,7 +291,7 @@ func (s *Service) List(ctx context.Context, f Filter) (Page, error) {
 		f.Limit = 50
 	}
 	where, args := []string{"1 = 1"}, []any{}
-	if f.Task != "" {
+	if f.Task = taskKey(f.Task); f.Task != "" {
 		where, args = append(where, "(t.id = ? OR (t.slug = ? AND t.deleted_at = 0))"), append(args, f.Task, f.Task)
 	}
 	if len(f.States) > 0 {
@@ -336,8 +356,8 @@ func (s *Service) Create(ctx context.Context, in Start) (Run, error) {
 		if !t.Enabled {
 			return apperr.New(apperr.CodeConflict, "%s is disabled; enable it to run it", t.Spec.Name)
 		}
-		var number int64
-		if err := tx.QueryRowContext(ctx, `UPDATE tasks SET next_run_number = next_run_number + 1 WHERE id = ? RETURNING next_run_number - 1`, t.ID).Scan(&number); err != nil {
+		number, err := nextNumber(ctx, tx, t.ID)
+		if err != nil {
 			return err
 		}
 		run, policy, err := task.Resolve(ctx, tx, t, in.Input, task.RunMeta{ID: id, Number: number, TriggerKind: in.Trigger.Kind, TriggerName: in.Trigger.ID})
@@ -364,21 +384,7 @@ func (s *Service) Create(ctx context.Context, in Start) (Run, error) {
 				stopped = others
 			}
 		}
-		now := tx.NowMillis()
-		finished := int64(0)
-		if !Active(state) {
-			finished = now
-		}
-		sp, _ := json.Marshal(run)
-		pol, _ := json.Marshal(policy)
-		info := string(in.Trigger.Info)
-		if info == "" {
-			info = "{}"
-		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO runs (id, task_id, number, revision, state, reason, message, trigger_kind, trigger_id, trigger_info,
-			created_by, rerun_of, spec, policy, model, created_at, available_at, finished_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			id, t.ID, number, t.Revision, state, reason, message, in.Trigger.Kind, in.Trigger.ID, info,
-			store.ActorName(ctx), in.RerunOf, string(sp), string(pol), run.Runtime.Model, now, now, finished); err != nil {
+		if err := insert(ctx, tx, newRun{run: run, policy: policy, trigger: in.Trigger, rerunOf: in.RerunOf, state: state, reason: reason, message: message}); err != nil {
 			return err
 		}
 		if in.Claim != nil {
@@ -392,19 +398,67 @@ func (s *Service) Create(ctx context.Context, in Start) (Run, error) {
 	if err != nil {
 		return Run{}, err
 	}
-	s.Wake.Publish("", struct{}{})
-	r, err := Find(ctx, s.st.Read(), id)
+	r, err := s.created(ctx, id)
 	if err != nil {
 		return r, err
 	}
-	s.appendServer(ctx, id, event.RunState{State: r.State, Reason: r.Reason, Message: r.Message})
 	for _, o := range stopped {
 		s.appendServer(ctx, o, event.RunState{State: StateFinalizing, Reason: ReasonReplaced, Message: "A newer run replaced this one."})
 	}
 	return r, nil
 }
 
-// Rerun starts a run again, with the task's current revision and the same input.
+// nextNumber takes the next run number of a task.
+func nextNumber(ctx context.Context, tx *sqlitedb.Tx, taskID string) (int64, error) {
+	var n int64
+	err := tx.QueryRowContext(ctx, `UPDATE tasks SET next_run_number = next_run_number + 1 WHERE id = ? RETURNING next_run_number - 1`, taskID).Scan(&n)
+	return n, err
+}
+
+// newRun is a run to store.
+type newRun struct {
+	run                    spec.Run
+	policy                 spec.Policy
+	trigger                Trigger
+	rerunOf                string
+	state, reason, message string
+	// definition is what a one-off run is started from, as JSON.
+	definition string
+}
+
+func insert(ctx context.Context, tx *sqlitedb.Tx, n newRun) error {
+	now := tx.NowMillis()
+	finished := int64(0)
+	if !Active(n.state) {
+		finished = now
+	}
+	sp, _ := json.Marshal(n.run)
+	pol, _ := json.Marshal(n.policy)
+	info := string(n.trigger.Info)
+	if info == "" {
+		info = "{}"
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO runs (id, task_id, number, revision, state, reason, message, trigger_kind, trigger_id, trigger_info,
+		created_by, rerun_of, spec, policy, definition, model, created_at, available_at, finished_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		n.run.RunID, n.run.TaskID, n.run.Number, n.run.Revision, n.state, n.reason, n.message, n.trigger.Kind, n.trigger.ID, info,
+		store.ActorName(ctx), n.rerunOf, string(sp), string(pol), n.definition, n.run.Runtime.Model, now, now, finished)
+	return err
+}
+
+// created tells the agents about a run that was stored, and writes its first
+// event.
+func (s *Service) created(ctx context.Context, id string) (Run, error) {
+	s.Wake.Publish("", struct{}{})
+	r, err := Find(ctx, s.st.Read(), id)
+	if err != nil {
+		return r, err
+	}
+	s.appendServer(ctx, id, event.RunState{State: r.State, Reason: r.Reason, Message: r.Message})
+	return r, nil
+}
+
+// Rerun starts a run of a task again, with the task's current revision and the
+// same input. One-off runs are not found: they need [Service.RerunOneOff].
 func (s *Service) Rerun(ctx context.Context, id string) (Run, error) {
 	d, err := s.Get(ctx, id)
 	if err != nil {

@@ -559,6 +559,15 @@ components:
         - seq
         - action
       type: object
+    HttpapiOneOffBody:
+      additionalProperties: false
+      properties:
+        spec:
+          $ref: "#/components/schemas/SpecTask"
+          description: As a task's, without input_schema, concurrency, persistence and a kept workspace. An empty name becomes the first line of the prompt.
+      required:
+        - spec
+      type: object
     HttpapiPreviewBody:
       additionalProperties: false
       properties:
@@ -1253,6 +1262,9 @@ components:
           type: string
         created_by:
           type: string
+        definition:
+          $ref: "#/components/schemas/SpecTask"
+          description: What a one-off run was started from; shown with the permission tasks:read
         finished_at:
           format: date-time
           type: string
@@ -1278,6 +1290,9 @@ components:
         number:
           format: int64
           type: integer
+        one_off:
+          description: Started without a task, from its own definition
+          type: boolean
         policy:
           $ref: "#/components/schemas/SpecPolicy"
         reason:
@@ -1500,6 +1515,9 @@ components:
         number:
           format: int64
           type: integer
+        one_off:
+          description: Started without a task, from its own definition
+          type: boolean
         reason:
           type: string
         rerun_of:
@@ -4026,12 +4044,12 @@ paths:
         Requires `runs:read`.
       operationId: list-runs
       parameters:
-        - description: Task ID or slug
+        - description: "Task ID or slug; one_off: one-off runs"
           explode: false
           in: query
           name: task
           schema:
-            description: Task ID or slug
+            description: "Task ID or slug; one_off: one-off runs"
             type: string
         - description: Only runs in these states; active means any unfinished one
           explode: false
@@ -4089,6 +4107,39 @@ paths:
         - Runs
       x-mcp-class: read
       x-mcp-permission: runs:read
+    post:
+      description: |-
+        Queues a run of a definition of its own, without a task. One-off runs are named one_off/number, run beside each other and keep no memory, storage or workspace.
+
+        Requires `tasks:write` and `tasks:run`.
+      operationId: start-one-off-run
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HttpapiOneOffBody"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunsRun"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Start a one-off run
+      tags:
+        - Runs
+      x-mcp-class: write
+      x-mcp-permission: tasks:write
   /runs/{run}:
     get:
       description: Requires `runs:read`.
@@ -4215,7 +4266,7 @@ paths:
   /runs/{run}/rerun:
     post:
       description: |-
-        Starts a new run of the task's current revision with the same input.
+        Starts a new run of the task's current revision with the same input. A one-off run starts again from its own definition, which also requires `tasks:write`.
 
         Requires `tasks:run`.
       operationId: rerun-run

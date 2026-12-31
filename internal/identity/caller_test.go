@@ -141,6 +141,18 @@ func TestChangeOfASignedInCaller(t *testing.T) {
 			want: apperr.ErrForbidden, reason: "permission_missing"},
 		{name: "permission of another role", ctx: func(ctx context.Context) context.Context { return store.Require(ctx, identity.UsersManage) },
 			want: apperr.ErrForbidden, reason: "permission_missing"},
+		{name: "two permissions", ctx: func(ctx context.Context) context.Context {
+			return store.Require(ctx, identity.TasksWrite, identity.TasksRun)
+		}},
+		{name: "the first of two is lost", ctx: func(ctx context.Context) context.Context {
+			return store.Require(ctx, identity.TasksWrite, identity.TasksRun)
+		},
+			eve:  &identity.UserInput{Username: "eve", Roles: []rbac.Role{identity.RoleOperator}},
+			want: apperr.ErrForbidden, reason: "permission_missing"},
+		{name: "the second of two is missing", ctx: func(ctx context.Context) context.Context {
+			return store.Require(ctx, identity.TasksWrite, identity.UsersManage)
+		}, want: apperr.ErrForbidden, reason: "permission_missing"},
+		{name: "an empty list of permissions", ctx: func(ctx context.Context) context.Context { return store.Require(ctx) }, want: apperr.ErrInternal},
 		{name: "no permission named", ctx: func(ctx context.Context) context.Context { return ctx }, want: apperr.ErrInternal},
 		{name: "no check", ctx: func(ctx context.Context) context.Context {
 			return webapi.ContextWithCallerCheck(store.Require(ctx, identity.TasksWrite), nil)

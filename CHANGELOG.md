@@ -6,6 +6,11 @@ workflow copies it into the release notes.
 
 ## [Unreleased]
 
+### Added
+
+- One-off runs: `POST /runs` starts a run from its own definition, without a task. It needs `tasks:write` and
+  `tasks:run`.
+
 ## [0.4.2] - 2026-12-31
 
 ### Fixed

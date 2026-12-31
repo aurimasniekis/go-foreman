@@ -40,6 +40,7 @@ func TestChangesGoThroughTheStore(t *testing.T) {
 		},
 		"Require": { // who checks a request's permission
 			"internal/httpapi/api.go Add",
+			"internal/httpapi/api.go Enforce",
 			"internal/terralink/terralink.go allow",
 		},
 		"route": {

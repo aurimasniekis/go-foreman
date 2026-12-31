@@ -13,6 +13,7 @@ import (
 
 	"github.com/aurimasniekis/go-foreman/internal/money"
 	"github.com/aurimasniekis/go-foreman/internal/store"
+	"github.com/aurimasniekis/go-foreman/internal/task"
 )
 
 // Ways to group usage.
@@ -290,5 +291,6 @@ func (s *Service) usageName(ctx context.Context, group, key string) (string, boo
 	if errors.Is(err, sql.ErrNoRows) {
 		return key, true, nil
 	}
-	return name, deleted, err
+	// The task of one-off runs is stored as deleted but is there for good.
+	return name, deleted && key != task.OneOffID, err
 }
