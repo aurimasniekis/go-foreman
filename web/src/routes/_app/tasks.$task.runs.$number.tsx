@@ -19,7 +19,7 @@ import { Duration, RelativeTime } from '@/components/ui/time'
 import { ExecutionFeed } from '@/features/runs/ExecutionFeed'
 import { buildFeed, type Feed } from '@/features/runs/feed'
 import { RunResult, contentURL } from '@/features/runs/RunResult'
-import { triggerLabel } from '@/features/runs/labels'
+import { triggerLabel, runLabel } from '@/features/runs/labels'
 import { useRunEvents } from '@/features/runs/useRunEvents'
 import { ApiError, api, errorMessage } from '@/lib/api/client'
 import { runQuery } from '@/lib/api/queries'
@@ -135,14 +135,14 @@ function RunHeader({ run }: { run: RunDetail }) {
   const cancel = useAppMutation({
     mutationFn: () => api.post('/runs/{run}/cancel', { path: { run: run.id } }),
     invalidate: [['runs']],
-    success: (r) => (r.state === 'cancelled' ? `${r.name} was cancelled.` : `${r.name} is being stopped.`),
+    success: (r) => (r.state === 'cancelled' ? `${runLabel(r)} was cancelled.` : `${runLabel(r)} is being stopped.`),
   })
   const rerun = useAppMutation({
     mutationFn: (id: string) => api.post('/runs/{run}/rerun', { path: { run: id } }),
     // Today's policy may refuse a definition that a run keeps: the page says why, and keeps saying it.
     silentErrors: run.one_off,
     invalidate: [['runs']],
-    success: (r) => `${r.name} was queued.`,
+    success: (r) => `${runLabel(r)} was queued.`,
     onSuccess: (r) => void navigate({ to: '/tasks/$task/runs/$number', params: { task: r.task_slug, number: String(r.number) }, search: {} }),
   })
   const active = isActive(run.state)
@@ -192,7 +192,7 @@ function RunHeader({ run }: { run: RunDetail }) {
           open
           onOpenChange={() => setCancelling(false)}
           tone="danger"
-          title={`Cancel ${run.name}?`}
+          title={`Cancel ${runLabel(run)}?`}
           description={run.state === 'queued' ? 'It has not started; it ends at once.' : 'The agent stops its container. Files the run has produced so far are kept.'}
           confirmLabel="Cancel run"
           cancelLabel="Keep running"

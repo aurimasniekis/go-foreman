@@ -144,6 +144,27 @@ describe('one-off runs', () => {
   })
 
   it.each([
+    ['one-off', '/tasks/one_off/runs/7', oneOff, 'Compare changelogs #7'],
+    ['task', '/tasks/parse-feed/runs/1', listed({}), 'parse-feed/1'],
+  ])('names a %s run at %s in its notices', async (_, url, run, name) => {
+    signedInWith('runs:read', 'runs:cancel', 'tasks:run', 'tasks:write')
+    server.answers[`GET /tasks/${run.task_slug}/runs/${run.number}`] = { body: detail({ ...run, state: 'queued' }) }
+    server.answers[`POST /runs/${run.id}/cancel`] = { body: { ...run, state: 'cancelled' } }
+    open(url)
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+    const dialog = await screen.findByRole('alertdialog', { name: `Cancel ${name}?` })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel run' }))
+    expect((await screen.findAllByText(`${name} was cancelled.`)).length).toBeGreaterThan(0)
+  })
+
+  it('names a one-off run that was queued again by its own name', async () => {
+    server.answers['POST /runs/run_2/rerun'] = { status: 201, body: { ...oneOff, id: 'run_3', number: 8, name: 'one_off/8', state: 'queued' } }
+    open('/tasks/one_off/runs/7')
+    await userEvent.click(await screen.findByRole('button', { name: 'Run again' }))
+    expect((await screen.findAllByText('Compare changelogs #8 was queued.')).length).toBeGreaterThan(0)
+  })
+
+  it.each([
     ['one-off', '/tasks/one_off/runs/7?tab=activity', false],
     ['task', '/tasks/parse-feed/runs/1?tab=activity', true],
   ])('names a revision in the activity of a %s run at %s: %s', async (_, url, named) => {
