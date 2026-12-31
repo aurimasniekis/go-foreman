@@ -316,7 +316,7 @@ func (s *Service) explainPlacement(ctx context.Context, tx *sqlitedb.Tx, now int
 		switch {
 		case !fit && w.reason == "":
 			changed, err = store.Changed(ctx, tx, `UPDATE runs SET reason = ?, message = ? WHERE id = ? AND state = ?`, ReasonNoAgent,
-				"No online execution agent fits the run's placement, which asks for "+placementText(w.placement)+". Start a matching agent or change an agent's labels, or start a new run with another placement.",
+				"No online execution agent fits the run's placement, which asks for "+placementText(w.placement)+". Start a matching agent or change an agent's labels, or start a new run with another placement (for a task, change the task's placement first).",
 				w.id, StateQueued)
 		case fit && w.reason == ReasonNoAgent:
 			changed, err = store.Changed(ctx, tx, `UPDATE runs SET reason = '', message = '' WHERE id = ? AND state = ?`, w.id, StateQueued)
