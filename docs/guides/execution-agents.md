@@ -118,8 +118,9 @@ glibc build for the Docker host's architecture, so run images must be glibc-base
 
 ## Placement
 
-A run goes to an agent that is enabled, online, not draining, has a free slot, and matches the task's
-`placement.agents` (by ID) and `placement.labels`. A run waits in the queue until one does, and its page says why. A one-off run asks for the placement it was started with; to change that, start a new one-off run with another placement.
+A run goes to an agent that is enabled, online, not draining, has a free slot, and matches the task's `placement.agents`
+(by ID) and `placement.labels`. A run waits in the queue until one does, and its page says why. A one-off run asks for
+the placement it was started with; to change that, start a new one-off run with another placement.
 
 | State | |
 |---|---|

@@ -12,7 +12,8 @@ two things, each optional, set under **Advanced** in the task editor (`persisten
 | `memory` | `/memory` | Claude Code's own [auto memory](https://code.claude.com/docs/en/memory) (`MEMORY.md` and topic files). Claude Code reads it when a session starts and keeps it up to date; at most 16 MB and 1,000 files |
 | `storage` | `/storage` | Files the task keeps for its later runs; the system prompt tells the model so. At most `storage_mb` (default 256, at most 1,024 and the container policy's disk limit) and 100,000 files |
 
-A run starts from the newest version of each and, when it ends, saves what it left as a new version. A [one-off run](runs.md#one-off-runs) keeps neither.
+A run starts from the newest version of each and, when it ends, saves what it left as a new version. A [one-off
+run](runs.md#one-off-runs) keeps neither.
 
 ![Memory of Parse feed: four versions, each saved by a run, the newest selected, with its files and MEMORY.md shown](../../site/public/screenshots/task-memory.png "Memory and storage of a task")
 

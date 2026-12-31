@@ -19,7 +19,8 @@ The browser session is a cookie; requests that change something also carry a CSR
 
 ## Roles and permissions
 
-Most API operations need one permission. Starting a one-off run needs two, and so does running one again. The web app offers only what the person may do.
+Most API operations need one permission. Starting a one-off run needs two, and so does running one again. The web app
+offers only what the person may do.
 
 | Permission | Allows |
 |---|---|
@@ -44,7 +45,8 @@ Most API operations need one permission. Starting a one-off run needs two, and s
 | **editor** | An operator's, and `tasks:write`, `credentials:read`, `mcp:read`, `settings:read` |
 | **admin** | Everything |
 
-Starting a one-off run, and running one again, needs `tasks:write` and `tasks:run` together. An operator may start a task, but may not choose what a one-off run executes.
+Starting a one-off run, and running one again, needs `tasks:write` and `tasks:run` together. An operator may start a
+task, but may not choose what a one-off run executes.
 
 There is one team per installation: roles apply to every task.
 

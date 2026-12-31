@@ -46,7 +46,7 @@ flowchart TD
 | Concept | What it is | Read more |
 |---|---|---|
 | **Task** | A prompt with `{{ input.name }}` placeholders, an input schema, the image and its limits, the allowed tools and MCP grants, the result it must produce, budgets, concurrency and retries. Every change is a revision. | [Tasks](tasks.md) |
-| **Run** | One execution of a task, named like `parse-feed/12`. It moves through `queued`, `running`, `finalizing` to `succeeded`, `failed`, `cancelled`, `timed_out`, `budget_exceeded` or `lost`. | [Runs](runs.md) |
+| **Run** | One execution of a task, named like `parse-feed/12`, or a [one-off run](runs.md#one-off-runs) without a task. It moves through `queued`, `running`, `finalizing` to `succeeded`, `failed`, `cancelled`, `timed_out`, `budget_exceeded` or `lost`. | [Runs](runs.md) |
 | **Trigger** | What starts runs without a person: a schedule (cron with a time zone), a webhook with a secret, or a Pulse event. | [Triggers](triggers.md) |
 | **Execution agent** | `foreman-agent` on a Docker host. It takes runs from the server, starts their containers and relays everything back. | [Execution agents](execution-agents.md) |
 | **Credential and pool** | An Anthropic API key or a Claude subscription token, stored encrypted. A pool spreads runs over several credentials. A run gets one credential, never the pool, and an API key never enters the container. | [Credentials and pools](credentials.md) |
