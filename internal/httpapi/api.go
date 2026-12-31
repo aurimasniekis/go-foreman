@@ -62,7 +62,8 @@ func (r Rule) Check(ctx context.Context) error {
 
 // Enforce checks the rule inside an operation that needs more than its own
 // rule says, depending on what it is asked to change. What is stored with the
-// context it returns is stored only while the caller holds the permissions.
+// context it returns is stored only while the caller holds these permissions
+// and those ctx already requires.
 func (r Rule) Enforce(ctx context.Context) (context.Context, error) {
 	if err := r.Check(ctx); err != nil {
 		return nil, err

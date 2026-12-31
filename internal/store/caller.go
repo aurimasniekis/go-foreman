@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/aurimasniekis/go-x/apperr"
 	"github.com/aurimasniekis/go-x/audit"
@@ -23,10 +24,12 @@ type (
 	followUpKey struct{}
 )
 
-// Require returns ctx with the permissions its caller needs, all of them, for
-// the changes made under it. Whoever checks a request's permissions calls it.
+// Require returns ctx with permissions its caller needs, all of them, for the
+// changes made under it. Whoever checks a request's permissions calls it. The
+// permissions ctx already names are still needed: a later call only tightens.
 func Require(ctx context.Context, perms ...rbac.Permission) context.Context {
-	return context.WithValue(ctx, requireKey{}, perms)
+	have, _ := ctx.Value(requireKey{}).([]rbac.Permission)
+	return context.WithValue(ctx, requireKey{}, append(slices.Clone(have), perms...))
 }
 
 // FollowUp returns ctx for what Foreman itself records about a change that is
