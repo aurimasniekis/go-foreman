@@ -145,6 +145,12 @@ describe('edit and run again', () => {
     expect(server.asked.filter((r) => !r.line.startsWith('GET ')).map((r) => r.line)).toEqual(['POST /runs'])
   })
 
+  it('explains ⏎ in the environment, where a value has several lines', async () => {
+    await form()
+    await userEvent.click(screen.getByRole('tab', { name: /Agent & Docker/ }))
+    expect(screen.getByText(/⏎ stands for a line break in a value/)).toBeVisible()
+  })
+
   it('sends description, icon and labels as stored, which have no field', async () => {
     const stored = { ...definition, description: 'Reads the news.', icon: 'rss', labels: { team: '', area: 'news' } }
     server.answers['GET /runs/run_1'] = { body: { ...run, definition: stored } }
