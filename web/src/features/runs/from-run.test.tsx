@@ -151,6 +151,16 @@ describe('edit and run again', () => {
     expect(screen.getByText(/⏎ stands for a line break in a value/)).toBeVisible()
   })
 
+  it('leaves ⏎ out when no value has several lines', async () => {
+    server.answers['GET /runs/run_1'] = {
+      body: { ...run, definition: { ...definition, container: { ...definition.container, env: { LOG_LEVEL: 'debug', EMPTY: '' } } } },
+    }
+    await form()
+    await userEvent.click(screen.getByRole('tab', { name: /Agent & Docker/ }))
+    expect(screen.getByText(/One NAME=value per line/)).toBeVisible()
+    expect(screen.queryByText(/⏎ stands for a line break/)).not.toBeInTheDocument()
+  })
+
   it('sends description, icon and labels as stored, which have no field', async () => {
     const stored = { ...definition, description: 'Reads the news.', icon: 'rss', labels: { team: '', area: 'news' } }
     server.answers['GET /runs/run_1'] = { body: { ...run, definition: stored } }
