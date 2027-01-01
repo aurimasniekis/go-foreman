@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { McpServer } from '@/lib/api/types'
-import { type Draft, credentialChoice, draftFromRun, fieldFor, fromDraft, fromOneOffDraft, getIn, grantView, keepsState, nameFromPrompt, oneAtATime, overlapsRuns, prune, setGrant, setIn, slugFrom, tabOf, toDraft, withCredentialChoice, withGrant, withPersistence } from './draft'
+import { type Draft, credentialChoice, draftFromRun, fieldFor, fromDraft, fromOneOffDraft, getIn, grantCount, grantView, keepsState, nameFromPrompt, oneAtATime, overlapsRuns, prune, selectTools, setGrant, setIn, slugFrom, tabOf, toDraft, withCredentialChoice, withGrant, withPersistence } from './draft'
 
 const task = {
   slug: 'parse-feed',
@@ -159,6 +159,35 @@ describe('MCP grants', () => {
     ])
     expect(view[2]!.tools).toEqual([{ name: 'search', granted: true, missing: true }])
     expect(grantView(undefined, [])).toEqual([])
+  })
+
+  it('selects all or the read-only tools a server lists, taking nothing out', () => {
+    const issues = server('issues', ['create', 'get', 'list'])
+    for (const t of issues.tools!) t.read_only = t.name !== 'create'
+    const toolsOf = (granted: string[]) => grantView([{ server: 'issues', tools: granted }], [issues])[0]!.tools
+
+    // What was granted keeps its place, and a tool not listed is never added.
+    const granted = ['old_tool', 'list']
+    expect(selectTools(granted, toolsOf(granted), 'all')).toEqual(['old_tool', 'list', 'create', 'get'])
+    expect(selectTools(granted, toolsOf(granted), 'read-only')).toEqual(['old_tool', 'list', 'get'])
+    expect(selectTools(['create'], toolsOf(['create']), 'read-only')).toEqual(['create', 'get', 'list'])
+    expect(selectTools([], toolsOf([]), 'all')).toEqual(['create', 'get', 'list'])
+    // Nothing to add: the same names, in the same order.
+    const all = ['list', 'create', 'get']
+    expect(selectTools(all, toolsOf(all), 'all')).toEqual(all)
+    expect(selectTools(['get', 'list'], toolsOf(['get', 'list']), 'read-only')).toEqual(['get', 'list'])
+
+    expect(grantCount(toolsOf(granted))).toEqual({ listed: 3, selected: 1, notListed: 1 })
+    expect(grantCount(toolsOf([]))).toEqual({ listed: 3, selected: 0, notListed: 0 })
+  })
+
+  it('changes only one server’s grant, in its place', () => {
+    const mcp = [
+      { server: 'issues', tools: ['get'] },
+      { server: 'docs', tools: ['search'] },
+    ]
+    expect(withGrant({ mcp }, 'issues', ['get', 'list'])!.mcp).toEqual([{ server: 'issues', tools: ['get', 'list'] }, mcp[1]])
+    expect(withGrant({ mcp }, 'issues', [])!.mcp).toEqual([mcp[1]])
   })
 
   it('shows grant problems on the Tools tab', () => {

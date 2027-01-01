@@ -25,7 +25,17 @@ marks them read-only. **Refresh** reads them again after the server changes.
 
 ## Grant tools to a task
 
-On a task's **Tools & MCP** tab, pick a server and tick the tools the task may use. In the specification:
+On a task's **Tools & MCP** tab, pick a server and tick the tools the task may use. A one-off run has the same list.
+
+Each server that lists tools has buttons for many tools at once, and shows how many of its tools are selected:
+
+- **Select all** grants every tool the server lists.
+- **Select read-only** also grants every tool the server marks as read-only. It takes nothing out. The mark is what the
+  server says about itself; Foreman does not check it.
+- **Clear** takes out all of this server's tools, those marked **Not listed** included.
+
+The task stores the names of the tools. Tools a server adds later are not granted by themselves, also after **Select
+all**. In the specification:
 
 ```json
 "tools": {

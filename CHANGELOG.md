@@ -6,6 +6,13 @@ workflow copies it into the release notes.
 
 ## [Unreleased]
 
+## [0.6.0] - 2027-01-01
+
+### Added
+
+- **Select all**, **Select read-only** and **Clear** for each MCP server's tools in the task editor, with a count of the
+  selected tools.
+
 ## [0.5.0] - 2026-12-31
 
 ### Upgrading
