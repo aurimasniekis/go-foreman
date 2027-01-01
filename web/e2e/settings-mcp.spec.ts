@@ -196,6 +196,31 @@ test('an MCP server is added with its tools, keeps its headers hidden, is checke
   }
 })
 
+test('a task is granted the read-only tools of an MCP server with one button', async ({ page }, info) => {
+  const mcp = await startMcp([FETCH, POST])
+  try {
+    await signIn(page)
+    await call(page, 'POST', '/mcp-servers', { slug: 'digest', name: 'Digest', url: mcp.url, allow_private: true, enabled: true })
+    await call(page, 'POST', '/tasks', { slug: 'read-digest', enabled: true, spec: { name: 'Read digest', prompt: 'Read the digest.' } })
+
+    await page.goto('/tasks/read-digest?tab=tools')
+    const digest = page.getByRole('group', { name: 'Digest', exact: true })
+    await digest.getByRole('button', { name: 'Select read-only tools of Digest' }).click()
+    await expect(digest).toContainText('1 of 2 selected')
+    await expectGoodPage(page)
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(page.getByText('Unsaved changes')).toBeHidden()
+    await page.reload()
+    await expect(digest.getByRole('checkbox', { name: 'fetch_feed' })).toBeChecked()
+    await expect(digest.getByRole('checkbox', { name: 'post_comment' })).not.toBeChecked()
+    await expect(digest).toContainText('1 of 2 selected')
+    await page.screenshot({ path: info.outputPath('task-mcp-read-only.png'), fullPage: true })
+  } finally {
+    await call(page, 'DELETE', '/mcp-servers/digest')
+    await mcp.close()
+  }
+})
+
 test('a task allows tools of an MCP server, and keeps grants the server no longer backs', async ({ page }, info) => {
   test.setTimeout(120_000)
   const mcp = await startMcp([FETCH, POST])

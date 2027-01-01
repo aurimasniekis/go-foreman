@@ -387,6 +387,23 @@ export function grantView(grants: readonly McpGrant[] | null | undefined, server
 }
 
 /**
+ * selectTools is a server's grant after "Select all" or "Select read-only":
+ * `granted` as it is, in its order, then the tools the server lists now and it
+ * lacked. Nothing is taken out, so as many names as before means no change.
+ */
+export function selectTools(granted: readonly string[], tools: readonly GrantTool[], which: 'all' | 'read-only'): string[] {
+  const have = new Set(granted)
+  const added = tools.filter((t) => !t.missing && (which === 'all' || t.read_only) && !have.has(t.name))
+  return [...granted, ...added.map((t) => t.name)]
+}
+
+/** grantCount counts a server's tools: those it lists, how many of them are granted, and grants it does not list. */
+export function grantCount(tools: readonly GrantTool[]): { listed: number; selected: number; notListed: number } {
+  const listed = tools.filter((t) => !t.missing)
+  return { listed: listed.length, selected: listed.filter((t) => t.granted).length, notListed: tools.length - listed.length }
+}
+
+/**
  * A task signs in with its own pool, one credential, or neither: then the
  * default pool. The choice is one value for a select: '', 'pool:<id>' or
  * 'credential:<id>'.
